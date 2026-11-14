@@ -1,6 +1,7 @@
 # jSMTLIB language server: plan (#93)
 
-Status: draft for review, 2026-11-14. Branch `feat/93-lsp-server`.
+Status: reviewed 2026-11-14 (decisions recorded below); phase 0 and most of phase 1 built. Branch
+`feat/93-lsp-server`.
 
 ## Starting point
 
@@ -23,7 +24,15 @@ The plan keeps the prototype's structure and LSP4J, and changes three things at 
 
 The configuration is a list of arguments in jSMTLIB command-line syntax, parsed by
 `SMT.processCommandLine`. Every present and future option therefore works in the server with no LSP-side code,
-and a user can paste the arguments they already use. Three layers are concatenated, in this order (a later
+and a user can paste the arguments they already use.
+
+Editor GUIs will want to show the options as named items with values on a property page. For that the
+server describes the options (custom command `jsmtlib.describeOptions`): each option's names, kind of value
+(flag, integer, number, string, path, solver name, repeatable), description, and its value in the current
+configuration. A client builds its property page from the description and writes the page back as an
+argument list, so the argument list stays the one representation. The descriptions come from jSMTLIB's own
+option table (`SMT.OPTIONS`, today private and used only for `--help`), made public with the value kinds
+added, so the command line, `--help` and every GUI share one source. Three layers are concatenated, in this order (a later
 occurrence of an option wins, as on a command line; `--set-option` accumulates):
 
 1. the arguments on the server's own command line (`smtlib-lsp [--stdio] <jSMTLIB options>`);
@@ -69,11 +78,20 @@ only (for example `["--solver", "z3-4.16.0", "-t", "10"]`).
 
 ### Language features beyond diagnostics
 
-These need a symbol resolver over the AST that follows SMT-LIB scoping: `push`/`pop`,
-`:global-declarations`, `reset` and `reset-assertions`, binders (`let`, `forall`, `exists`, `match`, function
-parameters) and sort parameters (`par`). Built once, it serves definition, declaration, references, document
-highlight, rename and hover-on-symbol. Completion and signature help add the theory symbols of the logic in
-force (from `SymbolTable` after `set-logic`).
+The type checking that the test solver already does is the source of this information, not a separate
+resolver in the server. It already records each expression's sort on the node (`IExpr.setSort`, done by
+`TypeChecker`), so hover on a term can show its sort as soon as the server keeps the checked commands. What is
+missing is the link from each use of a symbol to its declaration: the declaring command, or the binder
+(`let`, `forall`, `exists`, `match`, function parameters, `par` sort parameters). `TypeChecker` resolves every
+use against `SymbolTable` and its scopes (`push`/`pop`, `:global-declarations`, `reset`), so it is the place
+to record that link on the use (a core change: a declaration reference on symbol nodes, alongside the
+sort). With sorts and links on the nodes, definition, declaration, references, document highlight, rename and
+hover all read the checked AST.
+
+To have one AST, the checker keeps the commands it parses and checks, and the separate parse that the
+server does today for symbols and hover goes away. Commands that fail to parse or check are kept too, with
+whatever sorts and links were recorded before the error. Completion and signature help add the theory symbols
+of the logic in force (from `SymbolTable` after `set-logic`).
 
 ### Tests: over the wire, a separate suite
 
@@ -81,14 +99,29 @@ The suite stays in `SMTTests/lsp/`, with its own Makefile, outside `runjunits`. 
 the server as a separate process (`java -cp ... org.smtlib.lsp.ServerLauncher <args>`, the command the
 `smtlib-lsp` script runs) and `RawLspClient` speaks raw Content-Length-framed JSON over the process's
 stdin and stdout. This adds what the piped setup cannot test: launch arguments, exit status after
-`shutdown`/`exit`, and that nothing but protocol traffic reaches stdout. Solver-run tests use the `test`
-solver; tests with a real solver run when that solver is present and are skipped otherwise.
+`shutdown`/`exit`, and that nothing but protocol traffic reaches stdout.
+
+Most tests are file- and golden-driven: `GoldenTest` runs step scripts (`tests/<area>/<name>.lsp`, with the
+documents as `.smt2` files beside them) and compares each transcript with a golden file
+(`tests/README.md`). JUnit tests with built-in text and assertions are kept for what a script cannot express:
+cancellation, server-to-client requests, and later navigation and popup interactions where a position-by-
+position assertion reads better. Solver-run tests use the `test` solver; tests with a real solver run when
+that solver is present and are skipped otherwise.
+
+### Formatting
+
+Formatting needs a comment-preserving printer, and then a comment-preserving pretty printer. Today the
+parser keeps only some comments: comment lines between commands become comment commands (`C_comment`), and a
+comment on the same line after a command is kept as that command's trailing text, but a comment inside a
+command (between its arguments) is dropped. The plan is for the lexer to record every comment with its
+position, and for the printers to put each comment back by position, so that no AST node needs to carry
+comments. This is core work with its own issue.
 
 ## Phases
 
 Items are numbered continuously across phases.
 
-**Phase 0: foundation (started on this branch)**
+**Phase 0: foundation (done)**
 - **1.** Over-the-wire harness: launch the server process; convert the 35 existing tests; add tests for
   launch arguments, stdout hygiene and exit status.
 - **2.** Launcher: accept `--stdio` (the only transport), its own `--help`/`--version` (which print the
@@ -96,52 +129,52 @@ Items are numbered continuously across phases.
 - **3.** Configuration layers, validation, the rejected options.
 - **4.** Diagnostics from `SMT.exec` with the `test` solver: syntax, validation and sort errors, warnings.
 
-**Phase 1: running solvers**
-- **5.** `jsmtlib.runSolver`: result, transcript, solver diagnostics, progress.
-- **6.** Cancellation (`$/cancelRequest`, `jsmtlib.cancelRun`), one run per document.
-- **7.** Code lens on `check-sat`, with results after a run.
-- **8.** User guide brought up to date with what was built.
+**Phase 1: running solvers and configuration**
+- **5.** `jsmtlib.runSolver`: result, transcript, solver diagnostics (done); work-done progress (open).
+- **6.** Cancellation (`$/cancelRequest`, `jsmtlib.cancelRun`), one run per document (done).
+- **7.** Code lens on `check-sat`, with results after a run (done).
+- **8.** User guide brought up to date with what was built (ongoing).
+- **9.** Pull `jsmtlib.args` with `workspace/configuration` from clients that support it.
+- **10.** `jsmtlib.describeOptions`, from a public jSMTLIB option table with value kinds.
 
 **Phase 2: navigation**
-- **9.** Scope-aware symbol resolver.
-- **10.** Definition, declaration, references, document highlight.
-- **11.** Rename and prepareRename (user-declared symbols only).
-- **12.** Hover on a symbol: its declaration and sort; on a term: its sort.
-- **13.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting).
-- **14.** Hierarchical document symbols (declarations nested under their `push` level).
+- **11.** Core: record on each symbol use its declaration or binder during type checking; the checker keeps
+  the checked commands, replacing the server's separate parse.
+- **12.** Definition, declaration, references, document highlight.
+- **13.** Rename and prepareRename (user-declared symbols only).
+- **14.** Hover on a symbol: its declaration and sort; on a term: its sort.
+- **15.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting).
+- **16.** Hierarchical document symbols (declarations nested under their `push` level).
 
 **Phase 3: editing aids**
-- **15.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
+- **17.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
   user symbols in scope.
-- **16.** Signature help for function applications.
-- **17.** Semantic tokens (theory versus user symbols, keywords, literals).
-- **18.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them.
+- **18.** Signature help for function applications.
+- **19.** Semantic tokens (theory versus user symbols, keywords, literals).
+- **20.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them.
+- **21.** Formatting, once jSMTLIB has the comment-preserving printers (see Formatting).
 
 **Phase 4: clients and packaging**
-- **19.** Shared TextMate grammar for SMT-LIB 2.7.
-- **20.** VS Code extension (launch, `jsmtlib.args` setting, run command, output channel).
-- **21.** Eclipse plug-in on LSP4E and TM4E (possibly replacing `SMTPlugin`'s own editor).
-- **22.** IntelliJ: an LSP4IJ configuration template first, a plug-in later if warranted.
-- **23.** Distribution: a single runnable jar for the clients to bundle.
+- **22.** Shared TextMate grammar for SMT-LIB 2.7.
+- **23.** VS Code extension (launch, `jsmtlib.args` setting, run command, output channel).
+- **24.** Eclipse plug-in on LSP4E and TM4E, on the current Eclipse API: `SMTPlugin` is morphed into it, or
+  replaced by it.
+- **25.** IntelliJ: an LSP4IJ configuration template first, a plug-in later if warranted.
+- **26.** Distribution: a single runnable jar (jSMTLIB, LSP4J and Gson together, carrying both licenses)
+  for the clients to bundle.
 
-## Decisions for review
+The client extensions live in their own repositories, siblings of jSMTLIB.
 
-- **1.** Configuration only as an argument list (recommended), or also structured settings (`solver`,
-  `timeout`, ...)? The list covers every option by construction; structured keys read better in a settings UI
-  and could be added in the VS Code extension alone.
-- **2.** Reject the options listed above, or ignore them with a warning? Recommended: reject, so that a
-  configuration never silently means something other than what it says.
-- **3.** After a solver run, clear its diagnostics on the next edit (recommended), or keep them until the next
-  run?
-- **4.** Formatting is not planned: the printer drops comments. A comment-preserving formatter is a project of
-  its own.
-- **5.** Test style: JUnit over the wire now. Golden transcript files (requests in, pretty-printed JSON out),
-  in the spirit of `.tst` files, could follow if you prefer them for feature tests.
-- **6.** Distribution jar: bundling LSP4J (EPL-2.0) and Gson (Apache-2.0) with the Apache-2.0 jSMTLIB jar
-  is permitted, but the jar then carries two licenses. Alternatively ship the jars side by side.
-- **7.** Positioned warnings: jSMTLIB's warnings are plain diagnostic-channel lines. A core change
-  (`Log.logWarning(String, IPos)`) would let the server place each warning precisely; the server's
-  approximation works without it. Worth an issue?
-- **8.** Where should the client extensions live: in this repository (`SMTlsp/clients/...`) or in their own
-  repositories? The VS Code Marketplace and JetBrains Marketplace each prefer one repository per extension.
-- **9.** `SMTPlugin` (the old Eclipse plug-in): keep, or retire once the LSP4E client exists?
+## Decisions (2026-11-14)
+
+- **1.** Configuration is the argument list, as built; GUIs get named items from `jsmtlib.describeOptions`
+  (item 10).
+- **2.** Options with no meaning in the server are rejected, as built.
+- **3.** A run's diagnostics are cleared by the next edit, as built.
+- **4.** Formatting waits for comment-preserving printers in jSMTLIB (see Formatting).
+- **5.** Tests are file- and golden-driven in a JUnit harness, plus JUnit tests where a script cannot
+  express the check (built).
+- **6.** One distribution jar carrying both licenses.
+- **7.** Positioned warnings: #220 (also for the command-line tool).
+- **8.** Client extensions in their own sibling repositories.
+- **9.** `SMTPlugin` becomes, or is replaced by, a new Eclipse plug-in on the current Eclipse API.
