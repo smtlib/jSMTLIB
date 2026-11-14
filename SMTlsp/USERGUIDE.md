@@ -216,7 +216,8 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/semanticTokens/full/delta` | No | Documents are small enough to send in full. |
 | `workspace/semanticTokens/refresh` | No | |
 | `textDocument/codeAction`, `codeAction/resolve` | No | No automatic fixes are planned yet. |
-| `textDocument/formatting`, `rangeFormatting`, `onTypeFormatting` | No | jSMTLIB's printer drops comments, so it cannot format a document safely. |
+| `textDocument/formatting`, `textDocument/rangeFormatting` | Planned | Pretty-prints, keeping comments; needs jSMTLIB's printers to preserve comments, which they do not yet. |
+| `textDocument/onTypeFormatting` | No | |
 | `textDocument/inlayHint`, `inlayHint/resolve` | No | |
 | `workspace/inlayHint/refresh` | No | |
 | `textDocument/inlineValue`, `workspace/inlineValue/refresh` | No | Debugger feature. |

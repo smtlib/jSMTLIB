@@ -135,12 +135,33 @@ that solver is present and are skipped otherwise.
 
 ### Formatting
 
-Formatting needs a comment-preserving printer, and then a comment-preserving pretty printer. Today the
-parser keeps only some comments: comment lines between commands become comment commands (`C_comment`), and a
-comment on the same line after a command is kept as that command's trailing text, but a comment inside a
-command (between its arguments) is dropped. The plan is for the lexer to record every comment with its
-position, and for the printers to put each comment back by position, so that no AST node needs to carry
-comments. This is core work with its own issue.
+jSMTLIB should keep all the whitespace and comments of its input, so that a parsed script can be printed
+in three ways:
+
+- **exactly as input**, character for character;
+- **pretty-printed with its comments**;
+- **pretty-printed without comments** (what today's printer does, in improved layout).
+
+Today the parser keeps only some comments: comment lines between commands become comment commands
+(`C_comment`), and a comment on the same line after a command is kept as that command's trailing text, but a
+comment inside a command (between its arguments) is dropped, and whitespace is not kept at all.
+
+The plan: the lexer records every span between tokens (whitespace and comments, "trivia") with its position,
+in order, as part of the parse result. Tokens already carry positions on the nodes they become, so tokens and
+trivia together cover the input exactly, and no node has to carry text it does not own.
+
+- The exact printer walks the nodes and emits each token's text and the trivia that follows it. For an
+  unmodified parse this reproduces the input; a node built or changed through the API, which has no source
+  position, is printed by the pretty printer and its neighbors' trivia is kept.
+- The pretty printer with comments lays out the nodes by its rules and puts each comment back next to the
+  node it preceded or followed (a comment on its own line before the node, a same-line comment after it),
+  discarding the original whitespace.
+- The pretty printer without comments ignores the trivia.
+
+A round-trip test checks the exact printer on every script in the test suites (input equals output), and
+golden files check the two pretty printers. This is core work with its own issue; the language server's
+formatting requests (`textDocument/formatting` and `rangeFormatting`) then use the pretty printer with
+comments.
 
 ## Phases
 
@@ -179,7 +200,7 @@ Items are numbered continuously across phases.
 - **19.** Signature help for function applications.
 - **20.** Semantic tokens (theory versus user symbols, keywords, literals).
 - **21.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them.
-- **22.** Formatting, once jSMTLIB has the comment-preserving printers (see Formatting).
+- **22.** Formatting, once jSMTLIB keeps whitespace and comments and has the printers (see Formatting).
 
 **Phase 4: clients and packaging**
 - **23.** Shared TextMate grammar for SMT-LIB 2.7.
@@ -198,7 +219,8 @@ The client extensions live in their own repositories, siblings of jSMTLIB.
   (item 10).
 - **2.** Options with no meaning in the server are rejected, as built.
 - **3.** A run's diagnostics are cleared by the next edit, as built.
-- **4.** Formatting waits for comment-preserving printers in jSMTLIB (see Formatting).
+- **4.** jSMTLIB keeps all whitespace and comments, so a script can be printed exactly as input, pretty-printed
+  with comments, or pretty-printed without them; formatting in the server waits for that (see Formatting).
 - **5.** Tests are file- and golden-driven in a JUnit harness, plus JUnit tests where a script cannot
   express the check (built).
 - **6.** One distribution jar carrying both licenses.
