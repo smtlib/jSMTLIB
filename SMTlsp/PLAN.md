@@ -211,10 +211,23 @@ Attaching it as *trailing* text would also cover the input, but leading is bette
 Attachment is per token, including parentheses, which are not nodes; so it lives in the lexer's trivia table
 keyed by position, and a node's leading text is that of its first token.
 
-A round-trip test checks the exact printer on every script in the test suites (input equals output), and
-golden files check the two pretty printers. This is core work with its own issue; the language server's
-formatting requests (`textDocument/formatting` and `rangeFormatting`) then use the pretty printer with
-comments.
+Testing has three layers:
+
+- **Baseline**: the exact printer must reproduce every script in the test suites. Most of them have few
+  comments and nearly pretty whitespace already, so this is easy, not a stress test.
+- **Stress corpus**: dedicated scripts with comments and whitespace in every position the grammar allows:
+  between every pair of tokens, inside every kind of command and term, before the first and after the last
+  token; tabs, CRLF and mixed line ends; no whitespace where none is needed (`(assert(and p q))`); no final
+  newline; empty and comment-only files; `;` inside strings and bar-quoted symbols; non-ASCII text; deep
+  nesting and long lines. Part of it can be generated: from each existing test, variants with a comment, or
+  odd whitespace, inserted at each token boundary in turn.
+- **Properties** checked on every script of both: the exact printer reproduces the input; parsing the output of
+  either pretty printer gives the same commands as the input (compared by the plain printer); the pretty
+  printers are idempotent (printing their output again changes nothing); the pretty printer with comments
+  keeps every comment, in order. Golden files fix the pretty printers' layout for a chosen few.
+
+Coverage measurement (JaCoCo, already set up in `SMTTests`) of the lexer and printers under the stress corpus
+shows which branches it misses; cases are added until the remaining gaps are understood.
 
 ## Phases
 
