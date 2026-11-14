@@ -112,6 +112,7 @@ Starting a new run on a document stops the one in progress.
 | --- | --- | --- |
 | `jsmtlib.runSolver` | `{ "uri": <document URI>, "args": [<extra jSMTLIB options>] }`; `args` is optional and applies to this run only | `{ "solver": "<name>", "exitCode": n, "status": "sat" \| "unsat" \| "unknown" \| null, "cancelled": false, "transcript": [{ "line": n, "kind": "response" \| "error" \| "output" \| "diagnostic", "text": "..." }] }` |
 | `jsmtlib.cancelRun` | `{ "uri": <document URI> }` | `true` if a run was stopped |
+| `jsmtlib.runSolverBatch` (planned) | the documents, or a folder and a file pattern, and extra options | a summary per document; progress counts documents finished |
 
 `exitCode` has the command-line tool's meaning: 0 if every command succeeded, 1 if any command reported an
 error or the solver could not be started, 2 if processing failed outright. `status` is the answer of the last
@@ -171,7 +172,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `shutdown` | Yes | Stops any solver runs. |
 | `exit` | Yes | Exit status 0 after `shutdown`, 1 otherwise, as the protocol requires. |
 | `$/cancelRequest` | Yes | Stops a solver run; the request answers with error -32800 (RequestCancelled). Other requests finish too quickly to need it. |
-| `$/progress` (server to client) | Planned | Work-done progress for solver runs. |
+| `$/progress` (server to client) | Planned | Progress of solver runs: queries answered of those in the document, or, for a batch run, documents finished of those requested; with a cancel button. Solvers report no progress of their own. |
 | `$/setTrace`, `$/logTrace` | No | The server's log goes to stderr. |
 | `client/registerCapability`, `client/unregisterCapability` | Planned | Used to watch `jsmtlib.args` where the client supports it. |
 | `telemetry/event` | No | |

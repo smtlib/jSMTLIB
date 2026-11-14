@@ -26,19 +26,12 @@ The configuration is a list of arguments in jSMTLIB command-line syntax, parsed 
 `SMT.processCommandLine`. Every present and future option therefore works in the server with no LSP-side code,
 and a user can paste the arguments they already use.
 
-Editor GUIs will want to show the options as named items with values on a property page. For that the
-server describes the options (custom command `jsmtlib.describeOptions`): each option's names, kind of value
-(flag, integer, number, string, path, solver name, repeatable), description, and its value in the current
-configuration. A client builds its property page from the description and writes the page back as an
-argument list, so the argument list stays the one representation. The descriptions come from jSMTLIB's own
-option table (`SMT.OPTIONS`, today private and used only for `--help`), made public with the value kinds
-added, so the command line, `--help` and every GUI share one source. Three layers are concatenated, in this order (a later
-occurrence of an option wins, as on a command line; `--set-option` accumulates):
+Three layers are concatenated, in this order (a later occurrence of an option wins, as on a command line;
+`--set-option` accumulates):
 
 1. the arguments on the server's own command line (`smtlib-lsp [--stdio] <jSMTLIB options>`);
 2. `initializationOptions.args` in the `initialize` request;
-3. the client setting `jsmtlib.args` (pushed by `workspace/didChangeConfiguration`, or pulled with
-   `workspace/configuration` when the client supports it).
+3. the client setting `jsmtlib.args` (see Reading the setting, below).
 
 A layer that fails to parse is rejected as a whole: the server reports the error with `window/showMessage`
 and keeps the previous configuration. A bad layer 1 makes the server exit with status 1 and the message on
@@ -48,6 +41,36 @@ Options that make no sense inside a server are rejected with an explanation: fil
 (the document is the text), `--out` and `--diag` (output is captured for the client), and `--help` and
 `--version` (handled by the launcher itself). The guide's option table gives the server's treatment of each
 option.
+
+Editor GUIs will want to show the options as named items with values on a property page. For that the
+server describes the options (custom command `jsmtlib.describeOptions`): each option's names, kind of value
+(flag, integer, number, string, path, solver name, repeatable), description, and its value in the current
+configuration. A client builds its property page from the description and writes the page back as an
+argument list, so the argument list stays the one representation. The descriptions come from jSMTLIB's own
+option table (`SMT.OPTIONS`, today private and used only for `--help`), made public with the value kinds
+added, so the command line, `--help` and every GUI share one source.
+
+#### Reading the setting
+
+LSP has two ways for a server to learn a client setting, and clients differ in which they use.
+
+- **Push (built).** The client sends `workspace/didChangeConfiguration` with the settings in its payload. The
+  server takes `jsmtlib.args` from it (a `jsmtlib` section, or `args` at the top level), ignores payloads
+  without `args`, and rechecks the open documents. VS Code's language client pushes only the sections the
+  extension names (`synchronize.configurationSection`), and only when they change, so the server sees nothing
+  until the first change unless the extension also passes the value in `initializationOptions`.
+- **Pull (planned, item 9).** The server asks with `workspace/configuration`, naming the section
+  (`jsmtlib.args`) and optionally a scope (a document URI). This is now the recommended pattern: many clients
+  send `didChangeConfiguration` with an empty payload as a mere "something changed" signal, expecting the
+  server to pull. The server will pull once after `initialized`, and again on every `didChangeConfiguration`
+  (ignoring its payload), when the client declares `workspace.configuration` support. To be sent
+  `didChangeConfiguration` at all, some clients require the server to register for it dynamically
+  (`client/registerCapability`, when the client supports dynamic registration).
+- **Scope.** A pull can name a document, so a client with several workspace folders can return a different
+  `jsmtlib.args` for each (for example a different solver per folder). Supporting that makes layer 3 per
+  document: the server would pull per open document and check and run each with its own arguments. Whether
+  per-folder configuration is wanted is open question 3.
+- Clients that neither push nor answer pulls still get layers 1 and 2.
 
 ### Diagnostics
 
@@ -70,8 +93,19 @@ only (for example `["--solver", "z3-4.16.0", "-t", "10"]`).
 - **Generic clients**: a client without jSMTLIB-specific code still sees the outcome. The transcript goes to
   `window/logMessage`, a one-line summary to `window/showMessage`, and errors the solver reports become
   diagnostics with source `jsmtlib:<solver>` until the next edit of that document.
-- **Progress and cancellation**: the run reports work-done progress. `$/cancelRequest`, or the command
-  `jsmtlib.cancelRun`, stops the solver process. One run per document at a time; a new run cancels the old.
+- **Cancellation**: `$/cancelRequest`, or the command `jsmtlib.cancelRun`, stops the solver process. One run
+  per document at a time; a new run cancels the old.
+- **Progress**: solvers report no progress of their own, so the only measurable progress is in units the
+  server counts. Within one run, that is the check-sat commands answered out of those in the document (known
+  from the parse; each answer passes through `report`): "2 of 5 queries". For several documents, it is the
+  documents finished out of those requested (next item). Either way the progress notification also carries a
+  cancel button, which for a long single query is its main use, with elapsed time as its only message.
+- **Batch runs**: `jsmtlib.runSolverBatch { uris | folder + glob, args }` runs many documents (for example
+  every `.smt2` file in a folder), several at a time up to a limit, each with its own solver process. An
+  open document is run from the editor's text, any other from disk. It reports "k of n documents" as work-done
+  progress, publishes each document's solver errors as diagnostics (clients show diagnostics of unopened
+  files in their problems view), and returns a summary per document: status, exit code, time. Cancelling
+  stops all the runs.
 - **Code lens**: a "Run <solver>" lens above each `check-sat` invokes the command (in generic clients that
   is the only way to reach it). After a run, each lens shows that check-sat's answer (`sat`, `unsat`,
   `unknown`, or an error).
@@ -158,6 +192,25 @@ trivia together cover the input exactly, and no node has to carry text it does n
   discarding the original whitespace.
 - The pretty printer without comments ignores the trivia.
 
+**Leading or trailing whitespace.** Each stretch of whitespace and comments is attached as the *leading*
+text of the token that follows it, with an end-of-input token holding whatever follows the last real token.
+Attaching it as *trailing* text would also cover the input, but leading is better here:
+
+- *Streaming.* The lexer scans the whitespace before a token in order to find the token, so it has the
+  leading text when it returns the token. Trailing text would need reading past a command's closing
+  parenthesis before the command is complete; on interactive input that read blocks for the user's next line
+  before the command runs. The parser already defers its same-line comment attachment for exactly this
+  reason.
+- *Meaning.* A comment on its own line usually describes what follows it, so leading attachment keeps it with
+  that node when the node is moved, deleted or pretty-printed.
+- The one case that reads the other way, a same-line comment after a command (`(assert p) ; why`), is
+  handled by the pretty printer rather than by storage: the part of a token's leading text up to its first
+  line break belongs, for layout, to the previous token. So storage stays uniform while layout follows how
+  people write comments, the same split that `C_comment` and a command's trailing text make today.
+
+Attachment is per token, including parentheses, which are not nodes; so it lives in the lexer's trivia table
+keyed by position, and a node's leading text is that of its first token.
+
 A round-trip test checks the exact printer on every script in the test suites (input equals output), and
 golden files check the two pretty printers. This is core work with its own issue; the language server's
 formatting requests (`textDocument/formatting` and `rangeFormatting`) then use the pretty printer with
@@ -176,39 +229,42 @@ Items are numbered continuously across phases.
 - **4.** Diagnostics from `SMT.exec` with the `test` solver: syntax, validation and sort errors, warnings.
 
 **Phase 1: running solvers and configuration**
-- **5.** `jsmtlib.runSolver`: result, transcript, solver diagnostics (done); work-done progress (open).
+- **5.** `jsmtlib.runSolver`: result, transcript, solver diagnostics (done); progress as queries answered,
+  with a cancel button (open).
 - **6.** Cancellation (`$/cancelRequest`, `jsmtlib.cancelRun`), one run per document (done).
 - **7.** Code lens on `check-sat`, with results after a run (done).
 - **8.** User guide brought up to date with what was built (ongoing).
 - **9.** Pull `jsmtlib.args` with `workspace/configuration` from clients that support it.
 - **10.** `jsmtlib.describeOptions`, from a public jSMTLIB option table with value kinds.
-- **11.** Interactive sessions: core hook to keep the solver after a run; `jsmtlib.query`; model values on
+- **11.** `jsmtlib.runSolverBatch`: many documents, bounded parallelism, "k of n" progress, per-document
+  summary and diagnostics.
+- **12.** Interactive sessions: core hook to keep the solver after a run; `jsmtlib.query`; model values on
   hover, `get-model`, unsat-core lens; "Run to here"; a limit on live sessions.
 
 **Phase 2: navigation**
-- **12.** Core: record on each symbol use its declaration or binder during type checking; the checker keeps
+- **13.** Core: record on each symbol use its declaration or binder during type checking; the checker keeps
   the checked commands, replacing the server's separate parse.
-- **13.** Definition, declaration, references, document highlight.
-- **14.** Rename and prepareRename (user-declared symbols only).
-- **15.** Hover on a symbol: its declaration and sort; on a term: its sort.
-- **16.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting).
-- **17.** Hierarchical document symbols (declarations nested under their `push` level).
+- **14.** Definition, declaration, references, document highlight.
+- **15.** Rename and prepareRename (user-declared symbols only).
+- **16.** Hover on a symbol: its declaration and sort; on a term: its sort.
+- **17.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting).
+- **18.** Hierarchical document symbols (declarations nested under their `push` level).
 
 **Phase 3: editing aids**
-- **18.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
+- **19.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
   user symbols in scope.
-- **19.** Signature help for function applications.
-- **20.** Semantic tokens (theory versus user symbols, keywords, literals).
-- **21.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them.
-- **22.** Formatting, once jSMTLIB keeps whitespace and comments and has the printers (see Formatting).
+- **20.** Signature help for function applications.
+- **21.** Semantic tokens (theory versus user symbols, keywords, literals).
+- **22.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them.
+- **23.** Formatting, once jSMTLIB keeps whitespace and comments and has the printers (see Formatting).
 
 **Phase 4: clients and packaging**
-- **23.** Shared TextMate grammar for SMT-LIB 2.7.
-- **24.** VS Code extension (launch, `jsmtlib.args` setting, run command, output channel).
-- **25.** Eclipse plug-in on LSP4E and TM4E, on the current Eclipse API: `SMTPlugin` is morphed into it, or
+- **24.** Shared TextMate grammar for SMT-LIB 2.7.
+- **25.** VS Code extension (launch, `jsmtlib.args` setting, run command, output channel).
+- **26.** Eclipse plug-in on LSP4E and TM4E, on the current Eclipse API: `SMTPlugin` is morphed into it, or
   replaced by it.
-- **26.** IntelliJ: an LSP4IJ configuration template first, a plug-in later if warranted.
-- **27.** Distribution: a single runnable jar (jSMTLIB, LSP4J and Gson together, carrying both licenses)
+- **27.** IntelliJ: an LSP4IJ configuration template first, a plug-in later if warranted.
+- **28.** Distribution: a single runnable jar (jSMTLIB, LSP4J and Gson together, carrying both licenses)
   for the clients to bundle.
 
 The client extensions live in their own repositories, siblings of jSMTLIB.
@@ -238,3 +294,5 @@ The client extensions live in their own repositories, siblings of jSMTLIB.
   only when the user asks for sessions, or leave them to the script?
 - **2.** The limit on live sessions is a server setting, not a jSMTLIB option, so it cannot live in the
   argument list. A second setting (`jsmtlib.maxSessions`), or a server launch option?
+- **3.** Should `jsmtlib.args` be allowed to differ per workspace folder (pulled per document), or is one
+  value per server enough?
