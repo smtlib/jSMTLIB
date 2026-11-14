@@ -2,26 +2,30 @@ package org.smtlib.lsp.test;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.junit.After;
 import org.junit.Before;
-import org.smtlib.lsp.SMTLanguageServer;
 
-import java.io.PipedInputStream;
-import java.io.PipedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 
 /**
- * Base class for over-the-wire SMT-LIB LSP protocol tests.
+ * Base class for over-the-wire LSP tests.
  *
- * Sets up a full in-process server/client pair connected via {@link java.io.PipedInputStream} /
- * {@link java.io.PipedOutputStream}.  All JSON-RPC Content-Length framing, serialization, and
- * deserialization is exercised on every message — the communication mechanisms are tested
- * alongside the LSP functionality.
+ * Each test launches the server as a separate process, with the command the smtlib-lsp script runs, and
+ * talks to it through the process's stdin and stdout with {@link RawLspClient}. The class path comes from
+ * the system property lsp.server.classpath (set by the Makefile). After each test the server must not have
+ * written anything but protocol messages to stdout.
  *
- * Each test method gets a fresh server via {@code @Before} / {@code @After}.
+ * By default {@code setUp} launches the server with no arguments and completes the initialize handshake;
+ * a test class that needs to control either overrides {@link #autoStart}.
  */
 public abstract class ProtocolTestBase {
 
@@ -29,47 +33,114 @@ public abstract class ProtocolTestBase {
     protected static final long SHORT_TIMEOUT = 5;
 
     /** Timeout for operations that involve a parse+debounce cycle. */
-    protected static final long PARSE_TIMEOUT = 3;
+    protected static final long PARSE_TIMEOUT = 5;
 
-    protected SMTLanguageServer server;
-    protected RawLspClient      client;
+    protected Process      server;
+    protected RawLspClient client;
+    private final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+
+    /** Whether setUp launches and initializes the server */
+    protected boolean autoStart() {
+        return true;
+    }
 
     @Before
     public void setUp() throws Exception {
-        startServer();
+        if (autoStart()) startServer();
     }
 
     @After
-    public void tearDown() {
-        if (client != null) client.stop();
+    public void tearDown() throws Exception {
+        stopServer();
+    }
+
+    /** Shuts the server down, checking that it wrote nothing but protocol messages to stdout */
+    protected void stopServer() throws Exception {
+        if (server == null) return;
+        try {
+            if (server.isAlive()) {
+                try {
+                    client.sendRequest("shutdown", null);
+                    client.sendNotification("exit", null);
+                } catch (IOException e) {
+                    // already gone
+                }
+                if (!server.waitFor(SHORT_TIMEOUT, TimeUnit.SECONDS)) server.destroyForcibly();
+            }
+            assertEquals("protocol violations on the server's stdout; server stderr:\n" + stderr(),
+                    List.of(), client.violations());
+        } finally {
+            client.stop();
+            server.destroyForcibly();
+            server = null;
+        }
     }
 
     // -----------------------------------------------------------------------
     // Server lifecycle
     // -----------------------------------------------------------------------
 
-    /**
-     * Create a server/client pipe pair and complete the LSP initialize handshake.
-     * Call this from {@code setUp()} or at the start of a test that needs to
-     * control initialization options.
-     */
-    protected void startServer() throws Exception {
-        PipedInputStream  serverIn  = new PipedInputStream(65536);
-        PipedOutputStream clientOut = new PipedOutputStream(serverIn);
-        PipedInputStream  clientIn  = new PipedInputStream(65536);
-        PipedOutputStream serverOut = new PipedOutputStream(clientIn);
+    /** The command that launches the server with the given arguments */
+    protected static List<String> serverCommand(String... args) {
+        String cp = System.getProperty("lsp.server.classpath");
+        assertNotNull("system property lsp.server.classpath must be set", cp);
+        List<String> cmd = new ArrayList<>();
+        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+        cmd.add("-cp");
+        cmd.add(cp);
+        cmd.add("org.smtlib.lsp.ServerLauncher");
+        cmd.addAll(List.of(args));
+        return cmd;
+    }
 
-        server = new SMTLanguageServer();
-        var launcher = LSPLauncher.createServerLauncher(server, serverIn, serverOut);
-        server.connect(launcher.getRemoteProxy());
-        launcher.startListening();
+    /** Launches the server process with the given arguments, without initializing it */
+    protected void launch(String... args) throws IOException {
+        server = new ProcessBuilder(serverCommand(args)).start();
+        drain(server.getErrorStream(), stderr);
+        client = new RawLspClient(server.getOutputStream(), server.getInputStream());
+    }
 
-        client = new RawLspClient(clientOut, clientIn);
-        client.sendRequest("initialize",
-                "{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}");
-        assertNotNull("Server must respond to initialize",
-                client.nextResponse(SHORT_TIMEOUT, TimeUnit.SECONDS));
+    /** Sends initialize (with the given initializationOptions JSON, or none if null) and returns the response */
+    protected JsonObject initialize(String initializationOptions) throws Exception {
+        int id = client.sendRequest("initialize",
+                "{\"processId\":null,\"rootUri\":null,\"capabilities\":{}"
+                + (initializationOptions == null ? "" : ",\"initializationOptions\":" + initializationOptions)
+                + "}");
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("Server must respond to initialize; stderr:\n" + stderr(), resp);
         client.sendNotification("initialized", "{}");
+        return resp;
+    }
+
+    /** Launches the server with the given arguments and completes the initialize handshake */
+    protected void startServer(String... args) throws Exception {
+        launch(args);
+        initialize(null);
+    }
+
+    /** What the server has written to stderr so far */
+    protected String stderr() {
+        synchronized (stderr) {
+            return stderr.toString();
+        }
+    }
+
+    private static void drain(InputStream in, ByteArrayOutputStream sink) {
+        Thread t = new Thread(() -> {
+            byte[] buf = new byte[4096];
+            try {
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    synchronized (sink) {
+                        sink.write(buf, 0, n);
+                    }
+                }
+            } catch (IOException e) {
+                // process ended
+            }
+        }, "server-stderr");
+        t.setDaemon(true);
+        t.start();
     }
 
     // -----------------------------------------------------------------------
@@ -187,6 +258,25 @@ public abstract class ProtocolTestBase {
     /** Return the diagnostic array from a {@code publishDiagnostics} notification. */
     protected static JsonArray diagsFrom(JsonObject notification) {
         return notification.getAsJsonObject("params").getAsJsonArray("diagnostics");
+    }
+
+    /** Opens a document and returns the diagnostics first published for it */
+    protected JsonArray openAndCheck(String uri, String text) throws Exception {
+        didOpen(uri, text);
+        JsonObject notif = nextDiagsForUri(uri, PARSE_TIMEOUT);
+        assertNotNull("Expected publishDiagnostics for " + uri + "; stderr:\n" + stderr(), notif);
+        return diagsFrom(notif);
+    }
+
+    /** "line:severity:message" for each diagnostic (severity 1 is Error, 2 Warning) */
+    protected static List<String> summary(JsonArray diags) {
+        List<String> result = new ArrayList<>();
+        for (int i = 0; i < diags.size(); i++) {
+            JsonObject d = diags.get(i).getAsJsonObject();
+            result.add(d.getAsJsonObject("range").getAsJsonObject("start").get("line").getAsInt()
+                    + ":" + d.get("severity").getAsInt() + ":" + d.get("message").getAsString());
+        }
+        return result;
     }
 
     /** Return the zero-based start line of the first diagnostic, or -1. */

@@ -18,31 +18,16 @@ import static org.junit.Assert.*;
  */
 public class InitializeTest extends ProtocolTestBase {
 
+    @Override
+    protected boolean autoStart() {
+        return false;
+    }
+
     @Test
     public void initializeReturnsCapabilities() throws Exception {
-        // The handshake is already done in setUp() via startServer().
-        // Start a fresh exchange to inspect the raw initialize response.
-        client.stop();
+        launch();
+        JsonObject resp = initialize(null);
 
-        var serverIn  = new java.io.PipedInputStream(65536);
-        var clientOut = new java.io.PipedOutputStream(serverIn);
-        var clientIn  = new java.io.PipedInputStream(65536);
-        var serverOut = new java.io.PipedOutputStream(clientIn);
-
-        var freshServer = new org.smtlib.lsp.SMTLanguageServer();
-        var launcher = org.eclipse.lsp4j.launch.LSPLauncher.createServerLauncher(
-                freshServer, serverIn, serverOut);
-        freshServer.connect(launcher.getRemoteProxy());
-        launcher.startListening();
-
-        var freshClient = new RawLspClient(clientOut, clientIn);
-        freshClient.sendRequest("initialize",
-                "{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}");
-
-        JsonObject resp = freshClient.nextResponse(SHORT_TIMEOUT, TimeUnit.SECONDS);
-        assertNotNull("Expected initialize response", resp);
-
-        // Must be a successful result (no "error" field)
         assertFalse("Initialize must not return an error", resp.has("error"));
         assertTrue("Initialize must return a result", resp.has("result"));
 
@@ -59,12 +44,29 @@ public class InitializeTest extends ProtocolTestBase {
                 caps.get("documentSymbolProvider").getAsBoolean());
         assertTrue("workspaceSymbolProvider must be true",
                 caps.get("workspaceSymbolProvider").getAsBoolean());
+    }
 
-        freshClient.stop();
+    @Test
+    public void exitAfterShutdownHasStatusZero() throws Exception {
+        startServer();
+        int id = client.sendRequest("shutdown", null);
+        assertNotNull(client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS));
+        client.sendNotification("exit", null);
+        assertTrue("server must exit", server.waitFor(SHORT_TIMEOUT, TimeUnit.SECONDS));
+        assertEquals(0, server.exitValue());
+    }
+
+    @Test
+    public void exitWithoutShutdownHasStatusOne() throws Exception {
+        startServer();
+        client.sendNotification("exit", null);
+        assertTrue("server must exit", server.waitFor(SHORT_TIMEOUT, TimeUnit.SECONDS));
+        assertEquals(1, server.exitValue());
     }
 
     @Test
     public void shutdownReturnsNull() throws Exception {
+        startServer();
         client.sendRequest("shutdown", null);
         JsonObject resp = client.nextResponse(SHORT_TIMEOUT, TimeUnit.SECONDS);
         assertNotNull("Expected shutdown response", resp);
@@ -76,6 +78,7 @@ public class InitializeTest extends ProtocolTestBase {
 
     @Test
     public void unknownRequestReturnsMethodNotFound() throws Exception {
+        startServer();
         client.sendRequest("smtlib/nonExistentMethod", "{}");
         JsonObject resp = client.nextResponse(SHORT_TIMEOUT, TimeUnit.SECONDS);
         assertNotNull("Expected a response to unknown method", resp);

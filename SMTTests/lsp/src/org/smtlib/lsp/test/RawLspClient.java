@@ -1,5 +1,6 @@
 package org.smtlib.lsp.test;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -7,20 +8,19 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Minimal synchronous JSON-RPC client for over-the-wire LSP protocol testing.
+ * Minimal JSON-RPC client for over-the-wire LSP testing.
  *
- * Writes and reads raw Content-Length-framed JSON messages directly, exercising
- * the server's full JSON-RPC receive / process / respond path without using
- * LSP4J's client-side serialization.
- *
- * Notifications (messages with "method" and no "id") are queued and retrieved via
- * {@link #nextNotification}.  Responses (messages with "id" and no "method") are
- * queued and retrieved via {@link #nextResponse}.
+ * Writes and reads raw Content-Length-framed JSON, without LSP4J's client-side serialization. Incoming
+ * messages are sorted into three queues: notifications (method, no id), responses (id, no method) and
+ * server-to-client requests (both). Anything on the stream that is not a well-formed message is recorded
+ * as a protocol violation (see {@link #violations()}): stray output on the server's stdout shows up there.
  */
 public class RawLspClient {
 
@@ -30,26 +30,33 @@ public class RawLspClient {
 
     private final BlockingQueue<JsonObject> notifications = new LinkedBlockingQueue<>();
     private final BlockingQueue<JsonObject> responses     = new LinkedBlockingQueue<>();
+    private final BlockingQueue<JsonObject> requests      = new LinkedBlockingQueue<>();
+    private final List<String> violations = new CopyOnWriteArrayList<>();
 
-    private final Thread reader;
     private volatile boolean running = true;
 
     public RawLspClient(OutputStream serverInput, InputStream serverOutput) {
         this.out = serverInput;
         this.in  = serverOutput;
 
-        reader = new Thread(() -> {
+        Thread reader = new Thread(() -> {
             while (running) {
                 try {
                     String raw = readMessage();
                     if (raw == null) break;
-                    JsonObject msg = JsonParser.parseString(raw).getAsJsonObject();
-                    if (msg.has("method") && !msg.has("id")) {
-                        notifications.offer(msg);
-                    } else if (msg.has("id") && !msg.has("method")) {
-                        responses.offer(msg);
+                    JsonObject msg;
+                    try {
+                        msg = JsonParser.parseString(raw).getAsJsonObject();
+                    } catch (RuntimeException e) {
+                        violations.add("not a JSON object: " + raw);
+                        continue;
                     }
-                    // Server-to-client requests (have both "id" and "method") are ignored.
+                    boolean hasId = msg.has("id");
+                    boolean hasMethod = msg.has("method");
+                    if (hasMethod && !hasId) notifications.offer(msg);
+                    else if (hasId && !hasMethod) responses.offer(msg);
+                    else if (hasId) requests.offer(msg);
+                    else violations.add("neither request, response nor notification: " + raw);
                 } catch (IOException e) {
                     break;
                 }
@@ -59,11 +66,7 @@ public class RawLspClient {
         reader.start();
     }
 
-    /**
-     * Send a JSON-RPC request with an auto-assigned id.
-     *
-     * @return the id assigned (pass to {@link #nextResponse} to read the reply)
-     */
+    /** Sends a request with a new id and returns the id */
     public int sendRequest(String method, String params) throws IOException {
         int id = nextId++;
         String body = params == null
@@ -73,7 +76,7 @@ public class RawLspClient {
         return id;
     }
 
-    /** Send a JSON-RPC notification (no id, no response expected). */
+    /** Sends a notification */
     public void sendNotification(String method, String params) throws IOException {
         String body = params == null
                 ? "{\"jsonrpc\":\"2.0\",\"method\":\"" + method + "\"}"
@@ -81,36 +84,58 @@ public class RawLspClient {
         writeMessage(body);
     }
 
-    /**
-     * Wait for the next server response. Responses arrive in send order.
-     *
-     * @return the full response JSON, or {@code null} on timeout
-     */
+    /** Answers a server-to-client request with the given JSON result */
+    public void respond(JsonElement id, String resultJson) throws IOException {
+        writeMessage("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + resultJson + "}");
+    }
+
+    /** The next response, in arrival order, or null on timeout */
     public JsonObject nextResponse(long timeout, TimeUnit unit) throws InterruptedException {
         return responses.poll(timeout, unit);
     }
 
-    /**
-     * Wait for the next notification with the given method name.
-     * Discards notifications with other methods while waiting.
-     *
-     * @return the notification JSON, or {@code null} on timeout
-     */
+    /** The response with the given id, discarding others, or null on timeout */
+    public JsonObject responseTo(int id, long timeout, TimeUnit unit) throws InterruptedException {
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        while (true) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) return null;
+            JsonObject msg = responses.poll(remaining, TimeUnit.NANOSECONDS);
+            if (msg == null) return null;
+            if (msg.get("id").getAsInt() == id) return msg;
+        }
+    }
+
+    /** The next notification with the given method, discarding others, or null on timeout */
     public JsonObject nextNotification(String method, long timeout, TimeUnit unit)
+            throws InterruptedException {
+        return next(notifications, method, timeout, unit);
+    }
+
+    /** The next server-to-client request with the given method, discarding others, or null on timeout */
+    public JsonObject nextRequest(String method, long timeout, TimeUnit unit) throws InterruptedException {
+        return next(requests, method, timeout, unit);
+    }
+
+    private static JsonObject next(BlockingQueue<JsonObject> queue, String method, long timeout, TimeUnit unit)
             throws InterruptedException {
         long deadline = System.nanoTime() + unit.toNanos(timeout);
         while (true) {
             long remaining = deadline - System.nanoTime();
             if (remaining <= 0) return null;
-            JsonObject msg = notifications.poll(remaining, TimeUnit.NANOSECONDS);
+            JsonObject msg = queue.poll(remaining, TimeUnit.NANOSECONDS);
             if (msg == null) return null;
             if (method.equals(msg.get("method").getAsString())) return msg;
         }
     }
 
+    /** Malformed input seen on the server's output stream */
+    public List<String> violations() {
+        return violations;
+    }
+
     public void stop() {
         running = false;
-        reader.interrupt();
     }
 
     // -----------------------------------------------------------------------
@@ -133,10 +158,16 @@ public class RawLspClient {
             String line = readLine();
             if (line == null) return null;    // EOF
             if (line.isEmpty()) break;         // blank line ends headers
-            if (line.startsWith("Content-Length:"))
+            if (line.startsWith("Content-Length:")) {
                 contentLength = Integer.parseInt(line.substring("Content-Length:".length()).trim());
+            } else if (!line.startsWith("Content-Type:")) {
+                violations.add("not a header line: " + line);
+            }
         }
-        if (contentLength < 0) return null;
+        if (contentLength < 0) {
+            violations.add("message without Content-Length");
+            return readMessage();
+        }
 
         byte[] buf = new byte[contentLength];
         int read = 0;
@@ -148,19 +179,19 @@ public class RawLspClient {
         return new String(buf, StandardCharsets.UTF_8);
     }
 
-    /** Read a CRLF-terminated line; returns {@code null} on EOF. */
+    /** Reads a CRLF-terminated line; a bare LF also ends a line (stray println output); null on EOF */
     private String readLine() throws IOException {
         StringBuilder sb = new StringBuilder();
-        int prev = -1;
         while (true) {
             int b = in.read();
             if (b < 0) return sb.length() == 0 ? null : sb.toString();
-            if (b == '\n' && prev == '\r') {
-                sb.setLength(sb.length() - 1);
+            if (b == '\n') {
+                int n = sb.length();
+                if (n > 0 && sb.charAt(n - 1) == '\r') sb.setLength(n - 1);
+                else violations.add("line not ended by CRLF: " + sb);
                 return sb.toString();
             }
             sb.append((char) b);
-            prev = b;
         }
     }
 }

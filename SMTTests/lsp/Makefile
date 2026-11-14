@@ -33,7 +33,10 @@ TEST_SRCS  := $(shell find $(TESTROOT)/test -name '*.java')
 
 ## All test classes — each runs in its own JVM for isolation.
 TEST_CLASSES := \
+  LauncherTest \
   InitializeTest \
+  CheckingTest \
+  ConfigurationTest \
   DiagnosticsTest \
   DocumentSymbolTest \
   WorkspaceSymbolTest \
@@ -59,7 +62,7 @@ $(LSP_JAR): $(LSP_SRCS)
 compile: libs $(LSP_JAR)
 	@mkdir -p $(CLASSES)
 	$(JAVAC) \
-	    -cp $(LSP_JAR):$(SMTLIB_JAR):$(LSP4J_CP):$(JUNIT_CP) \
+	    -cp $(LSP4J_CP):$(JUNIT_CP) \
 	    -d $(CLASSES) \
 	    $(INFRA_SRCS) $(TEST_SRCS)
 
@@ -73,7 +76,8 @@ $(RESULT_DIR)/%.log: $(RESULT_DIR)/.compiled
 	@echo "[TEST] $*"
 	@_start=$$(date +%s); \
 	if ( $(JAVA) \
-	      -cp "$(CLASSES):$(LSP_JAR):$(SMTLIB_JAR):$(LSP4J_CP):$(JUNIT_CP)" \
+	      -cp "$(CLASSES):$(LSP4J_CP):$(JUNIT_CP)" \
+	      -Dlsp.server.classpath="$(LSP_JAR):$(SMTLIB_JAR):$(LSP4J_CP)" \
 	      org.junit.runner.JUnitCore \
 	      org.smtlib.lsp.test.$* \
 	  ) > $@ 2>&1; \

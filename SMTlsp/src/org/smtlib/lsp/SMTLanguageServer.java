@@ -3,6 +3,7 @@ package org.smtlib.lsp;
 import org.eclipse.lsp4j.*;
 import org.eclipse.lsp4j.services.*;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -18,14 +19,36 @@ import java.util.concurrent.CompletableFuture;
  */
 public class SMTLanguageServer implements LanguageServer, LanguageClientAware {
 
-    private final SMTTextDocumentService textDocumentService = new SMTTextDocumentService();
-    private final SMTWorkspaceService    workspaceService    = new SMTWorkspaceService(textDocumentService);
+    private final ServerConfiguration    configuration;
+    private final SMTTextDocumentService textDocumentService;
+    private final SMTWorkspaceService    workspaceService;
+    private volatile LanguageClient client;
 
     private int exitCode = 1;
+
+    public SMTLanguageServer(ServerConfiguration configuration) {
+        this.configuration = configuration;
+        textDocumentService = new SMTTextDocumentService(configuration);
+        workspaceService = new SMTWorkspaceService(textDocumentService, configuration);
+    }
+
+    /** Reports a rejected configuration to the user and in the log */
+    static void reportConfigurationError(LanguageClient client, String where,
+            ServerConfiguration.ConfigurationException e) {
+        String msg = "jSMTLIB: " + where + " not applied: " + e.getMessage();
+        ServerLog.serverLog(msg);
+        if (client != null) client.showMessage(new MessageParams(MessageType.Error, msg));
+    }
 
     @Override
     public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
         ServerLog.serverLog("[initialize] rootUri=" + params.getRootUri());
+        try {
+            List<String> args = ServerConfiguration.argsFrom(params.getInitializationOptions());
+            if (args != null) configuration.setInitArgs(args);
+        } catch (ServerConfiguration.ConfigurationException e) {
+            reportConfigurationError(client, "initializationOptions.args", e);
+        }
 
         var caps = new ServerCapabilities();
         caps.setTextDocumentSync(TextDocumentSyncKind.Full);
@@ -65,6 +88,8 @@ public class SMTLanguageServer implements LanguageServer, LanguageClientAware {
 
     @Override
     public void connect(LanguageClient client) {
+        this.client = client;
         textDocumentService.connect(client);
+        workspaceService.connect(client);
     }
 }

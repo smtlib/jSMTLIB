@@ -109,7 +109,7 @@ public class DocumentLifecycleTest extends ProtocolTestBase {
         String uri2 = "file:///test/b.smt2";
 
         didOpen(uri1, "(assert )\n");           // error in doc1
-        didOpen(uri2, "(check-sat)\n");         // clean doc2
+        didOpen(uri2, "(set-logic QF_UF)\n(check-sat)\n");   // clean doc2
 
         JsonObject diags1 = nextNonEmptyDiagsForUri(uri1, PARSE_TIMEOUT);
         JsonObject diags2 = nextDiagsForUri(uri2, PARSE_TIMEOUT);

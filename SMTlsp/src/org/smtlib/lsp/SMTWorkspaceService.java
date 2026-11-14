@@ -6,6 +6,7 @@ import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.WorkspaceService;
 
 import java.util.List;
@@ -19,14 +20,31 @@ import java.util.concurrent.CompletableFuture;
 public class SMTWorkspaceService implements WorkspaceService {
 
     private final SMTTextDocumentService textDocumentService;
+    private final ServerConfiguration configuration;
+    private volatile LanguageClient client;
 
-    public SMTWorkspaceService(SMTTextDocumentService textDocumentService) {
+    public SMTWorkspaceService(SMTTextDocumentService textDocumentService, ServerConfiguration configuration) {
         this.textDocumentService = textDocumentService;
+        this.configuration = configuration;
     }
 
+    public void connect(LanguageClient client) {
+        this.client = client;
+    }
+
+    /** Takes jsmtlib.args from the settings, if present; a rejected list leaves the configuration unchanged */
     @Override
     public void didChangeConfiguration(DidChangeConfigurationParams params) {
         ServerLog.serverLog("[workspace/didChangeConfiguration]");
+        try {
+            List<String> args = ServerConfiguration.argsFrom(params.getSettings());
+            if (args == null) return;
+            configuration.setSettingsArgs(args);
+        } catch (ServerConfiguration.ConfigurationException e) {
+            SMTLanguageServer.reportConfigurationError(client, "jsmtlib.args", e);
+            return;
+        }
+        textDocumentService.recheckAll();
     }
 
     @Override

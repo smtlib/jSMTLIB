@@ -42,10 +42,21 @@ public class SMTTextDocumentService implements TextDocumentService {
                 return t;
             });
 
+    private final ServerConfiguration configuration;
+
     private volatile LanguageClient client;
+
+    public SMTTextDocumentService(ServerConfiguration configuration) {
+        this.configuration = configuration;
+    }
 
     public void connect(LanguageClient client) {
         this.client = client;
+    }
+
+    /** Checks every open document again (after a configuration change) */
+    void recheckAll() {
+        for (ParsedDocument doc : documents.values()) scheduleReparse(doc.uri(), doc.text());
     }
 
     // -----------------------------------------------------------------------
@@ -188,7 +199,18 @@ public class SMTTextDocumentService implements TextDocumentService {
 
     private void doReparse(String uri, String text) {
         pending.remove(uri);
-        ParsedDocument doc = DocumentParser.parse(uri, text);
+        ParsedDocument doc;
+        try {
+            List<String> args = configuration.args(List.of());
+            doc = DocumentParser.parse(uri, text, args, Checker.check(uri, text, args));
+        } catch (ServerConfiguration.ConfigurationException e) {
+            // the configuration was checked when it was set
+            ServerLog.serverLog("configuration rejected while checking " + uri + ": " + e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            ServerLog.serverLog("failed to check " + uri + ": " + e);
+            return;
+        }
         documents.put(uri, doc);
         if (client != null) {
             client.publishDiagnostics(new PublishDiagnosticsParams(uri, doc.diagnostics()));
