@@ -95,7 +95,9 @@ public abstract class ProtocolTestBase {
 
     /** Launches the server process with the given arguments, without initializing it */
     protected void launch(String... args) throws IOException {
-        server = new ProcessBuilder(serverCommand(args)).start();
+        ProcessBuilder pb = new ProcessBuilder(serverCommand(args));
+        pb.environment().put("SMTLIB_LSP_LOG", "stderr");
+        server = pb.start();
         drain(server.getErrorStream(), stderr);
         client = new RawLspClient(server.getOutputStream(), server.getInputStream());
     }

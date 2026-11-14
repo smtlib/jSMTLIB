@@ -44,11 +44,24 @@ compile: libs
 	    -d $(CLASSES) \
 	    $(JAVASRC)
 
-## Package into an executable jar with embedded classpath manifest
+## Package the server and everything it needs (jSMTLIB, LSP4J, Gson) into one runnable jar.
+## Each dependency's manifest, signature and module-info are dropped; its license files go to
+## META-INF/licenses/<dependency>/, beside THIRD-PARTY-NOTICES.txt. The stage is build/stage.
 jar: compile
+	cd $(LSPROOT) && rm -rf build/stage && mkdir -p build/stage/META-INF/licenses
+	cd $(LSPROOT)/build/stage && $(JAR) xf $(LSP4J_JAR) && mkdir -p META-INF/licenses/lsp4j \
+	    && mv about.html META-INF/licenses/lsp4j/ && rm -f META-INF/MANIFEST.MF META-INF/ECLIPSE_.SF META-INF/ECLIPSE_.RSA
+	cd $(LSPROOT)/build/stage && $(JAR) xf $(LSP4J_RPC_JAR) && mkdir -p META-INF/licenses/lsp4j.jsonrpc \
+	    && mv about.html META-INF/licenses/lsp4j.jsonrpc/ && rm -f META-INF/MANIFEST.MF META-INF/ECLIPSE_.SF META-INF/ECLIPSE_.RSA
+	cd $(LSPROOT)/build/stage && $(JAR) xf $(GSON_JAR) && rm -f META-INF/MANIFEST.MF \
+	    && rm -rf META-INF/versions META-INF/proguard META-INF/maven
+	cd $(LSPROOT)/build/stage && $(JAR) xf $(SMTLIB_JAR) && mkdir -p META-INF/licenses/jSMTLIB \
+	    && mv META-INF/LICENSE META-INF/licenses/jSMTLIB/ && rm -f META-INF/MANIFEST.MF
+	cp -R $(CLASSES)/. $(LSPROOT)/build/stage/
+	cp $(LSPROOT)/THIRD-PARTY-NOTICES.txt $(LSPROOT)/build/stage/META-INF/
 	$(JAR) --create --file=$(JARFILE) \
 	       --main-class=org.smtlib.lsp.ServerLauncher \
-	       -C $(CLASSES) .
+	       -C $(LSPROOT)/build/stage .
 
 clean: .FORCE
 	rm -rf $(LSPROOT)/build

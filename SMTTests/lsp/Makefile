@@ -61,8 +61,8 @@ all: run-tests
 libs:
 	bash $(LSPROOT)/fetch-jars $(LIBS) $(TESTROOT)/libs.sha256
 
-## Build the LSP server jar when sources are newer than the jar
-$(LSP_JAR): $(LSP_SRCS)
+## Build the LSP server jar (which contains jSMTLIB) when it is older than its sources or the jSMTLIB jar
+$(LSP_JAR): $(LSP_SRCS) $(SMTLIB_JAR)
 	$(MAKE) -C $(LSPROOT) jar
 
 ## Compile test infrastructure and test cases
@@ -84,7 +84,7 @@ $(RESULT_DIR)/%.log: $(RESULT_DIR)/.compiled
 	@_start=$$(date +%s); \
 	if ( $(JAVA) \
 	      -cp "$(CLASSES):$(LSP4J_CP):$(JUNIT_CP)" \
-	      -Dlsp.server.classpath="$(LSP_JAR):$(SMTLIB_JAR):$(LSP4J_CP)" \
+	      -Dlsp.server.classpath="$(LSP_JAR)" \
 	      -Dlsp.tests.dir="$(TESTROOT)/tests" \
 	      org.junit.runner.JUnitCore \
 	      org.smtlib.lsp.test.$* \
