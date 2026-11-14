@@ -180,17 +180,13 @@ Today the parser keeps only some comments: comment lines between commands become
 (`C_comment`), and a comment on the same line after a command is kept as that command's trailing text, but a
 comment inside a command (between its arguments) is dropped, and whitespace is not kept at all.
 
-The plan: the lexer records every span between tokens (whitespace and comments, "trivia") with its position,
-in order, as part of the parse result. Tokens already carry positions on the nodes they become, so tokens and
-trivia together cover the input exactly, and no node has to carry text it does not own.
-
-- The exact printer walks the nodes and emits each token's text and the trivia that follows it. For an
-  unmodified parse this reproduces the input; a node built or changed through the API, which has no source
-  position, is printed by the pretty printer and its neighbors' trivia is kept.
-- The pretty printer with comments lays out the nodes by its rules and puts each comment back next to the
-  node it preceded or followed (a comment on its own line before the node, a same-line comment after it),
-  discarding the original whitespace.
-- The pretty printer without comments ignores the trivia.
+As built (#222, branch `feat/222-trivia-printers`): `ScriptText` splits a script into the lexer's tokens,
+each with the whitespace and comments ("trivia") before it, plus an end-of-input token holding the rest, so
+the exact text is reproduced by construction. `PrettyPrinter` lays out the tree of lists that the
+parentheses form, with or without comments. Working on tokens rather than parsed commands keeps every
+token's exact text (the AST printer normalizes numerals, strings and symbols), works on documents with
+parse errors (which an editor needs), and needs no change to the lexer or parser. A script with a lexical
+error is printed unchanged, since added whitespace could change how the erroneous text is read.
 
 **Leading or trailing whitespace.** Each stretch of whitespace and comments is attached as the *leading*
 text of the token that follows it, with an end-of-input token holding whatever follows the last real token.
@@ -208,8 +204,7 @@ Attaching it as *trailing* text would also cover the input, but leading is bette
   line break belongs, for layout, to the previous token. So storage stays uniform while layout follows how
   people write comments, the same split that `C_comment` and a command's trailing text make today.
 
-Attachment is per token, including parentheses, which are not nodes; so it lives in the lexer's trivia table
-keyed by position, and a node's leading text is that of its first token.
+Attachment is per token, including parentheses, which are not AST nodes.
 
 Testing has three layers:
 
