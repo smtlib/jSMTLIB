@@ -5,25 +5,29 @@ that speaks the Language Server Protocol (LSP), such as VS Code, Eclipse, Intell
 you type, it reports syntax errors, ill-sorted terms and other violations of the SMT-LIB standard. On request
 it runs an SMT solver on the script and shows the solver's answers.
 
-This guide describes the server as planned in [PLAN.md](PLAN.md). The [method table](#supported-lsp-methods)
-shows which parts already exist.
+Some features described here are still planned; the [method table](#supported-lsp-methods) shows which.
 
-## Requirements and building
+## Requirements
 
 - Java 21 or later.
-- The jSMTLIB jar, built in `SMT/` with `make build`.
-- The server jar, built in `SMTlsp/` with `make`. The first build downloads LSP4J and Gson from Maven Central
-  into `SMTlsp/libs/` and checks each jar's SHA-256. Later builds work offline.
+- The server jar, `smtlib-lsp.jar`. It is self-contained: it includes jSMTLIB and the libraries the server
+  uses (LSP4J and Gson), whose licenses are in the jar under `META-INF/licenses/`.
 - For solver runs: the solver executables, found as the jSMTLIB command-line tool finds them
   (`jsmtlib.properties`, `SMT_SOLVER_DIR`, or `--exec`).
+
+To build the jar from source, run `make build` in `SMT/`, then `make` in `SMTlsp/`; the jar is
+`SMTlsp/build/smtlib-lsp.jar`. The first build downloads LSP4J and Gson from Maven Central and checks each
+jar's SHA-256; later builds work offline.
 
 ## Starting the server
 
 Editors start the server themselves; you give the editor this command:
 
 ```
-SMTlsp/smtlib-lsp [--stdio] [jSMTLIB options]
+java -jar smtlib-lsp.jar [--stdio] [jSMTLIB options]
 ```
+
+(In a source checkout, `SMTlsp/smtlib-lsp [--stdio] [jSMTLIB options]` runs the same.)
 
 The server talks to the editor over its standard input and output. `--stdio` names that transport and is
 accepted because many clients pass it; it is the only transport. Every other argument is a jSMTLIB
@@ -36,8 +40,10 @@ options:
 | `--help` | Print usage and exit. |
 | `--version` | Print the server's and jSMTLIB's versions and exit. |
 
-The server writes its log to stderr. The `smtlib-lsp` script sends stderr to the file named by
-`SMTLIB_LSP_LOG` (default `/tmp/smtlib-lsp-debug.log`).
+The server writes its log to `/tmp/smtlib-lsp-<pid>.log`, where `<pid>` is the server's process ID (on
+Windows, the file is in the temporary directory), and says on stderr where the log is. Each server process
+thus has its own log. The environment variable `SMTLIB_LSP_LOG` names a different file, or `stderr` to keep
+the log on standard error.
 
 ## Configuration
 
@@ -97,8 +103,8 @@ After a run:
 - errors the solver reported appear as diagnostics with source `jsmtlib:<solver>`, until you next edit the
   document.
 
-A run can be stopped with the editor's cancel action (where it offers one, such as on the progress
-notification) or with `jsmtlib.cancelRun`. Starting a new run on a document stops the one in progress.
+A run can be stopped by cancelling the request (where the editor offers that) or with `jsmtlib.cancelRun`.
+Starting a new run on a document stops the one in progress.
 
 ### Custom commands
 
@@ -117,6 +123,28 @@ answers, with `cancelled` true; one cancelled with `$/cancelRequest` answers wit
 A run's diagnostics and lens answers belong to the text that was run: they are discarded when the document
 changes, and a run whose document changed while it ran shows only its summary and transcript.
 
+## Several documents
+
+The server keeps each open document separately: its text, its checking diagnostics, its run in progress and
+the results of its last run. Runs of different documents are independent and may proceed at the same time,
+each with its own solver process.
+
+## Interactive queries (planned)
+
+After a run, the server will keep that document's solver process open, as a session, until the next run of
+the document, until the document is closed, or until the server shuts down. Further queries go to the
+session without running the document again:
+
+- after a `sat` answer, hovering over a declared constant or function shows its value in the model
+  (`get-value`); a command shows the whole model (`get-model`);
+- after an `unsat` answer, a lens on the `check-sat` shows the unsat core (`get-unsat-core`);
+- a custom command sends any SMT-LIB command to the session and returns its response.
+
+The session's state is the state at the end of the run, so values and cores refer to the last `check-sat`
+executed; a lens will also run the document only up to a chosen `check-sat`, so that the session holds that
+query's state. Values and cores require `:produce-models` and `:produce-unsat-cores`, which must be set
+before `set-logic`. Each document has its own session, and so its own solver process.
+
 ## Editor setup
 
 | Editor | How |
@@ -131,8 +159,8 @@ To pass options, add them to the command, or set `jsmtlib.args` where the client
 
 ## Supported LSP methods
 
-Status: **Yes** is implemented; **Partial** is implemented with the limitation given; **P1** to **P3** is
-planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is the reference.
+Status: **Yes** is implemented; **Partial** is implemented with the limitation given; **Planned** is not yet
+implemented; **No** is not planned. LSP 3.17 is the reference.
 
 ### Lifecycle and general messages
 
@@ -143,9 +171,9 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 | `shutdown` | Yes | Stops any solver runs. |
 | `exit` | Yes | Exit status 0 after `shutdown`, 1 otherwise, as the protocol requires. |
 | `$/cancelRequest` | Yes | Stops a solver run; the request answers with error -32800 (RequestCancelled). Other requests finish too quickly to need it. |
-| `$/progress` (server to client) | P1 | Work-done progress for solver runs. |
+| `$/progress` (server to client) | Planned | Work-done progress for solver runs. |
 | `$/setTrace`, `$/logTrace` | No | The server's log goes to stderr. |
-| `client/registerCapability`, `client/unregisterCapability` | P1 | Used to watch `jsmtlib.args` where the client supports it. |
+| `client/registerCapability`, `client/unregisterCapability` | Planned | Used to watch `jsmtlib.args` where the client supports it. |
 | `telemetry/event` | No | |
 
 ### Document synchronization
@@ -165,26 +193,26 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 | Method | Status | Notes |
 | --- | --- | --- |
 | `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. Warnings from a logic's restrictions (e.g. QF_RDL decimals under `--relax`) are missing: see Limitations. |
-| `textDocument/diagnostic`, `workspace/diagnostic` (pull) | P3 | Diagnostics are pushed. |
+| `textDocument/diagnostic`, `workspace/diagnostic` (pull) | Planned | Diagnostics are pushed. |
 | `workspace/diagnostic/refresh` | No | |
-| `textDocument/hover` | Partial | Shows the enclosing command, printed. P2: on a symbol, its declaration and sort; on a term, its sort. |
-| `textDocument/documentSymbol` | Partial | Declarations, definitions and `set-logic`, as a flat list. P2: nested by `push` level. |
+| `textDocument/hover` | Partial | Shows the enclosing command, printed. Planned: on a symbol, its declaration and sort, and after a `sat` run its value in the model; on a term, its sort. |
+| `textDocument/documentSymbol` | Partial | Declarations, definitions and `set-logic`, as a flat list. Planned: nested by `push` level. |
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming`; after a run, also that command's answer. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
 | `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |
-| `textDocument/definition` | P2 | Goes to the declaration or binder of a symbol. |
-| `textDocument/declaration` | P2 | Same as definition: SMT-LIB does not separate the two. |
-| `textDocument/typeDefinition` | P2 | Goes to the declaration of a term's sort, where it is user-declared. |
+| `textDocument/definition` | Planned | Goes to the declaration or binder of a symbol. |
+| `textDocument/declaration` | Planned | Same as definition: SMT-LIB does not separate the two. |
+| `textDocument/typeDefinition` | Planned | Goes to the declaration of a term's sort, where it is user-declared. |
 | `textDocument/implementation` | No | No such concept in SMT-LIB. |
-| `textDocument/references` | P2 | Within the document; scope-aware. |
-| `textDocument/documentHighlight` | P2 | Occurrences of the symbol under the cursor in its scope. |
-| `textDocument/prepareRename`, `textDocument/rename` | P2 | User-declared symbols and binders only; theory symbols cannot be renamed. |
-| `textDocument/foldingRange` | P2 | Multi-line commands and `push`/`pop` blocks. |
-| `textDocument/selectionRange` | P2 | Expands through enclosing s-expressions. |
-| `textDocument/completion` | P3 | Commands, logics, keywords, theory symbols of the logic, user symbols in scope. |
-| `completionItem/resolve` | P3 | Documentation for theory symbols. |
-| `textDocument/signatureHelp` | P3 | Argument sorts of the function being applied. |
-| `textDocument/semanticTokens/full`, `/range` | P3 | Theory and user symbols, keywords, literals. |
+| `textDocument/references` | Planned | Within the document; scope-aware. |
+| `textDocument/documentHighlight` | Planned | Occurrences of the symbol under the cursor in its scope. |
+| `textDocument/prepareRename`, `textDocument/rename` | Planned | User-declared symbols and binders only; theory symbols cannot be renamed. |
+| `textDocument/foldingRange` | Planned | Multi-line commands and `push`/`pop` blocks. |
+| `textDocument/selectionRange` | Planned | Expands through enclosing s-expressions. |
+| `textDocument/completion` | Planned | Commands, logics, keywords, theory symbols of the logic, user symbols in scope. |
+| `completionItem/resolve` | Planned | Documentation for theory symbols. |
+| `textDocument/signatureHelp` | Planned | Argument sorts of the function being applied. |
+| `textDocument/semanticTokens/full`, `/range` | Planned | Theory and user symbols, keywords, literals. |
 | `textDocument/semanticTokens/full/delta` | No | Documents are small enough to send in full. |
 | `workspace/semanticTokens/refresh` | No | |
 | `textDocument/codeAction`, `codeAction/resolve` | No | No automatic fixes are planned yet. |
@@ -207,7 +235,7 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 | `workspaceSymbol/resolve` | No | |
 | `workspace/executeCommand` | Yes | The custom commands above. |
 | `workspace/didChangeConfiguration` | Yes | Reads `jsmtlib.args` (in a `jsmtlib` section, or at the top level), then rechecks the open documents. Settings without `args` are ignored. |
-| `workspace/configuration` (server to client) | P1 | Pulls `jsmtlib.args` from clients that support it. |
+| `workspace/configuration` (server to client) | Planned | Pulls `jsmtlib.args` from clients that support it. |
 | `workspace/didChangeWatchedFiles` | Partial | Rechecks an open `.smt2` or `.smt` document whose file changed on disk. |
 | `workspace/workspaceFolders`, `didChangeWorkspaceFolders` | No | The server works per document. |
 | `workspace/willCreateFiles`, `didCreateFiles`, `willRenameFiles`, `didRenameFiles`, `willDeleteFiles`, `didDeleteFiles` | No | |
@@ -215,7 +243,7 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 | `window/showMessage` (server to client) | Yes | Configuration errors; the summary of a solver run. |
 | `window/logMessage` (server to client) | Yes | The transcript of a solver run. |
 | `window/showMessageRequest`, `window/showDocument` | No | |
-| `window/workDoneProgress/create`, `window/workDoneProgress/cancel` | P1 | Progress and cancellation of solver runs. |
+| `window/workDoneProgress/create`, `window/workDoneProgress/cancel` | Planned | Progress and cancellation of solver runs. |
 
 ## Limitations
 

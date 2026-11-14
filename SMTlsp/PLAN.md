@@ -76,6 +76,31 @@ only (for example `["--solver", "z3-4.16.0", "-t", "10"]`).
   is the only way to reach it). After a run, each lens shows that check-sat's answer (`sat`, `unsat`,
   `unknown`, or an error).
 
+### Interactive sessions
+
+A run ends today with the solver process. Many useful follow-ups need the solver state that the run built:
+the unsat core after `unsat`, model values after `sat` (for example on hover over a constant), or any command
+the user types. So a run leaves its solver open as the document's session, until the next full run of the
+document, the document's close, or shutdown (and the script's own `exit`).
+
+- **Queries**: `jsmtlib.query { uri, command }` sends one SMT-LIB command to the session and returns the
+  response (and appends both to the transcript). Built on it: hover on a declared symbol after `sat` shows
+  `(get-value (f))`; a command shows `(get-model)`; after `unsat`, a lens on the `check-sat` shows
+  `(get-unsat-core)`.
+- **Which query**: the session is in the state at the end of the script, so answers concern the last
+  check-sat and the assertion stack after it. The server tracks whether anything after the last check-sat
+  changed the stack, and offers model values and cores only when they still apply. A "Run to here" lens runs
+  the text through a chosen `check-sat`, leaving the session at that query.
+- **Edits**: the session survives edits (as you specified), but positions and names in the text may no
+  longer match it; hover values are then shown with a note that they belong to the last run.
+- **Several documents**: the server already keeps every open document separately (text, diagnostics, run,
+  results), and runs of different documents proceed independently. Sessions are per document, so each open
+  document with a session holds one solver process. A limit on live sessions, closing the least recently used,
+  keeps that bounded.
+- **Core change**: `SMT.exec` ends the solver when the input is exhausted. The session needs a way to keep it
+  (an option or an overridable end-of-input hook) and to execute further parsed commands on it through the
+  same reporting path (`report`), so that queries behave exactly like script commands.
+
 ### Language features beyond diagnostics
 
 The type checking that the test solver already does is the source of this information, not a separate
@@ -136,31 +161,33 @@ Items are numbered continuously across phases.
 - **8.** User guide brought up to date with what was built (ongoing).
 - **9.** Pull `jsmtlib.args` with `workspace/configuration` from clients that support it.
 - **10.** `jsmtlib.describeOptions`, from a public jSMTLIB option table with value kinds.
+- **11.** Interactive sessions: core hook to keep the solver after a run; `jsmtlib.query`; model values on
+  hover, `get-model`, unsat-core lens; "Run to here"; a limit on live sessions.
 
 **Phase 2: navigation**
-- **11.** Core: record on each symbol use its declaration or binder during type checking; the checker keeps
+- **12.** Core: record on each symbol use its declaration or binder during type checking; the checker keeps
   the checked commands, replacing the server's separate parse.
-- **12.** Definition, declaration, references, document highlight.
-- **13.** Rename and prepareRename (user-declared symbols only).
-- **14.** Hover on a symbol: its declaration and sort; on a term: its sort.
-- **15.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting).
-- **16.** Hierarchical document symbols (declarations nested under their `push` level).
+- **13.** Definition, declaration, references, document highlight.
+- **14.** Rename and prepareRename (user-declared symbols only).
+- **15.** Hover on a symbol: its declaration and sort; on a term: its sort.
+- **16.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting).
+- **17.** Hierarchical document symbols (declarations nested under their `push` level).
 
 **Phase 3: editing aids**
-- **17.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
+- **18.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
   user symbols in scope.
-- **18.** Signature help for function applications.
-- **19.** Semantic tokens (theory versus user symbols, keywords, literals).
-- **20.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them.
-- **21.** Formatting, once jSMTLIB has the comment-preserving printers (see Formatting).
+- **19.** Signature help for function applications.
+- **20.** Semantic tokens (theory versus user symbols, keywords, literals).
+- **21.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them.
+- **22.** Formatting, once jSMTLIB has the comment-preserving printers (see Formatting).
 
 **Phase 4: clients and packaging**
-- **22.** Shared TextMate grammar for SMT-LIB 2.7.
-- **23.** VS Code extension (launch, `jsmtlib.args` setting, run command, output channel).
-- **24.** Eclipse plug-in on LSP4E and TM4E, on the current Eclipse API: `SMTPlugin` is morphed into it, or
+- **23.** Shared TextMate grammar for SMT-LIB 2.7.
+- **24.** VS Code extension (launch, `jsmtlib.args` setting, run command, output channel).
+- **25.** Eclipse plug-in on LSP4E and TM4E, on the current Eclipse API: `SMTPlugin` is morphed into it, or
   replaced by it.
-- **25.** IntelliJ: an LSP4IJ configuration template first, a plug-in later if warranted.
-- **26.** Distribution: a single runnable jar (jSMTLIB, LSP4J and Gson together, carrying both licenses)
+- **26.** IntelliJ: an LSP4IJ configuration template first, a plug-in later if warranted.
+- **27.** Distribution: a single runnable jar (jSMTLIB, LSP4J and Gson together, carrying both licenses)
   for the clients to bundle.
 
 The client extensions live in their own repositories, siblings of jSMTLIB.
@@ -178,3 +205,14 @@ The client extensions live in their own repositories, siblings of jSMTLIB.
 - **7.** Positioned warnings: #220 (also for the command-line tool).
 - **8.** Client extensions in their own sibling repositories.
 - **9.** `SMTPlugin` becomes, or is replaced by, a new Eclipse plug-in on the current Eclipse API.
+- **10.** The server is distributed as one combined jar with everything it needs (built); it logs to
+  `/tmp/smtlib-lsp-<pid>.log` (built).
+- **11.** Interactive sessions hold a document's solver open until its next full run.
+
+## Open questions
+
+- **1.** Sessions need `:produce-models` and `:produce-unsat-cores` set before `set-logic`. Should the server
+  add them to every run (they may slow a solver, and a solver without that support may reject them), add them
+  only when the user asks for sessions, or leave them to the script?
+- **2.** The limit on live sessions is a server setting, not a jSMTLIB option, so it cannot live in the
+  argument list. A second setting (`jsmtlib.maxSessions`), or a server launch option?
