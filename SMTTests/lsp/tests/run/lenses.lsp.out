@@ -1,0 +1,23 @@
+> open twoQueries.smt2
+  (no diagnostics)
+> lenses twoQueries.smt2
+  4:1-4:12 Run test
+  7:1-7:12 Run test
+> run twoQueries.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown
+  5 response success
+  6 response success
+  7 response unknown
+> diagnostics twoQueries.smt2
+  (no diagnostics)
+> lenses twoQueries.smt2
+  4:1-4:12 unknown (test)  Run test
+  7:1-7:12 unknown (test)  Run test
+> change twoQueries.smt2 sat.smt2
+  (no diagnostics)
+> lenses twoQueries.smt2
+  4:1-4:12 Run test

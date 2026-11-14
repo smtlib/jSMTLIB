@@ -1,0 +1,3 @@
+> initialize {"args":["--relax"]}
+> open rdl.smt2
+  4:1-4:18 warning smtlib: :foo is not a standard set-info attribute

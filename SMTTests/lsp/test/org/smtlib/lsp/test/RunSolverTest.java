@@ -1,6 +1,5 @@
 package org.smtlib.lsp.test;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.junit.Assume;
 import org.junit.Test;
@@ -14,8 +13,8 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 
 /**
- * The custom commands jsmtlib.runSolver and jsmtlib.cancelRun, and the code lenses that show and start
- * runs.
+ * Solver runs: the cases the golden scripts (tests/run) cannot express — cancellation, code-lens refresh
+ * requests, and a real solver (skipped where absent).
  */
 public class RunSolverTest extends ProtocolTestBase {
 
@@ -46,23 +45,6 @@ public class RunSolverTest extends ProtocolTestBase {
         return resp.getAsJsonObject("result");
     }
 
-    private JsonObject runError(String uri, String extraArgsJson) throws Exception {
-        JsonObject resp = client.responseTo(sendRun(uri, extraArgsJson), RUN_TIMEOUT, TimeUnit.SECONDS);
-        assertNotNull(resp);
-        assertTrue(resp.toString(), resp.has("error"));
-        return resp.getAsJsonObject("error");
-    }
-
-    /** "line:kind:text" for each transcript entry (lines 0-based) */
-    private static List<String> transcript(JsonObject result) {
-        List<String> list = new ArrayList<>();
-        for (var e : result.getAsJsonArray("transcript")) {
-            JsonObject o = e.getAsJsonObject();
-            list.add(o.get("line").getAsInt() + ":" + o.get("kind").getAsString() + ":" + o.get("text").getAsString());
-        }
-        return list;
-    }
-
     private List<String> lenses() throws Exception {
         int id = client.sendRequest("textDocument/codeLens", "{\"textDocument\":{\"uri\":\"" + URI + "\"}}");
         JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
@@ -76,98 +58,6 @@ public class RunSolverTest extends ProtocolTestBase {
                     + ":" + cmd.get("title").getAsString());
         }
         return list;
-    }
-
-    private static List<String> sources(JsonArray diags) {
-        List<String> list = new ArrayList<>();
-        for (var d : diags) list.add(d.getAsJsonObject().get("source").getAsString());
-        return list;
-    }
-
-    @Test
-    public void testSolverRun() throws Exception {
-        startServer();
-        openAndCheck(URI, SAT);
-        JsonObject r = run(null);
-        assertEquals("test", r.get("solver").getAsString());
-        assertEquals(0, r.get("exitCode").getAsInt());
-        assertEquals("unknown", r.get("status").getAsString());
-        assertFalse(r.get("cancelled").getAsBoolean());
-        assertEquals(List.of("0:response:success", "1:response:success", "2:response:success", "3:response:unknown"),
-                transcript(r));
-    }
-
-    @Test
-    public void runReportsSummaryAndTranscript() throws Exception {
-        startServer();
-        openAndCheck(URI, SAT);
-        run(null);
-        JsonObject log = client.nextNotification("window/logMessage", SHORT_TIMEOUT, TimeUnit.SECONDS);
-        assertNotNull(log);
-        assertTrue(log.toString(), log.getAsJsonObject("params").get("message").getAsString().contains("  4 unknown"));
-        JsonObject msg = client.nextNotification("window/showMessage", SHORT_TIMEOUT, TimeUnit.SECONDS);
-        assertNotNull(msg);
-        assertEquals("test: unknown", msg.getAsJsonObject("params").get("message").getAsString());
-    }
-
-    @Test
-    public void extraArgumentsApplyToTheRunOnly() throws Exception {
-        startServer();
-        openAndCheck(URI, SAT);
-        assertEquals(List.of("3:response:unknown"), transcript(run("[\"-q\"]")));
-        assertEquals(4, transcript(run(null)).size());
-    }
-
-    @Test
-    public void configurationAppliesToRuns() throws Exception {
-        startServer("-q");
-        openAndCheck(URI, SAT);
-        assertEquals(List.of("3:response:unknown"), transcript(run(null)));
-    }
-
-    @Test
-    public void solverErrorsBecomeDiagnosticsUntilTheNextEdit() throws Exception {
-        startServer();
-        String text = "(set-logic QF_UF)\n(assert q)\n(check-sat)\n";
-        assertEquals(List.of("smtlib"), sources(openAndCheck(URI, text)));
-        JsonObject r = run(null);
-        assertEquals(1, r.get("exitCode").getAsInt());
-        JsonObject diags = nextDiagsForUri(URI, SHORT_TIMEOUT);
-        assertNotNull(diags);
-        assertEquals(List.of("smtlib", "jsmtlib:test"), sources(diagsFrom(diags)));
-        assertEquals(1, diagsFrom(diags).get(1).getAsJsonObject().getAsJsonObject("range")
-                .getAsJsonObject("start").get("line").getAsInt());
-        didChange(URI, 2, text + "\n");
-        assertEquals(List.of("smtlib"), sources(diagsFrom(nextDiagsForUri(URI, PARSE_TIMEOUT))));
-    }
-
-    @Test
-    public void invalidExtraArgumentsAreAnError() throws Exception {
-        startServer();
-        openAndCheck(URI, SAT);
-        JsonObject err = runError(URI, "[\"--timeout\",\"abc\"]");
-        assertEquals(-32602, err.get("code").getAsInt());
-        assertTrue(err.toString(), err.get("message").getAsString().contains("--timeout"));
-    }
-
-    @Test
-    public void unopenedDocumentIsAnError() throws Exception {
-        startServer();
-        JsonObject err = runError("file:///test/none.smt2", null);
-        assertEquals(-32602, err.get("code").getAsInt());
-    }
-
-    @Test
-    public void codeLensesShowAnswersAfterARun() throws Exception {
-        startServer();
-        openAndCheck(URI, SAT + "(push 1)\n(assert (not p))\n(check-sat)\n");
-        assertEquals(List.of("3:Run test", "6:Run test"), lenses());
-        run(null);
-        assertNotNull("the run republishes diagnostics", nextDiagsForUri(URI, SHORT_TIMEOUT));
-        assertEquals(List.of("3:unknown (test)  Run test", "6:unknown (test)  Run test"), lenses());
-        didChange(URI, 2, SAT);
-        nextDiagsForUri(URI, PARSE_TIMEOUT);
-        assertEquals(List.of("3:Run test"), lenses());
     }
 
     @Test
@@ -225,16 +115,6 @@ public class RunSolverTest extends ProtocolTestBase {
         // the solver process is gone: a new run on the document is not blocked
         JsonObject r = run(null);
         assertEquals("test", r.get("solver").getAsString());
-    }
-
-    @Test
-    public void cancelRunWithNothingRunning() throws Exception {
-        startServer();
-        openAndCheck(URI, SAT);
-        int id = client.sendRequest("workspace/executeCommand",
-                "{\"command\":\"jsmtlib.cancelRun\",\"arguments\":[{\"uri\":\"" + URI + "\"}]}");
-        JsonObject c = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
-        assertFalse(c.get("result").getAsBoolean());
     }
 
     @Test

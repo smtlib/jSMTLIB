@@ -1,0 +1,25 @@
+# Golden tests for the language server
+
+`GoldenTest` runs each step script `<area>/<name>.lsp` against a newly launched server. It compares the
+transcript with the golden file `<name>.lsp.out`. On a mismatch, or when the golden file is missing, it
+writes the transcript to `<name>.lsp.out.actual`. Check that transcript against the script's stated intent
+before renaming it to `.lsp.out`.
+
+The transcript echoes each step (`> step`), followed by what the server answered. Lines and columns are
+1-based, as editors show them; the protocol itself counts from 0. Documents are the `.smt2` files beside
+the script. A document named `f.smt2` has the URI `file:///lsp-tests/f.smt2`.
+
+| Step | Effect |
+| --- | --- |
+| `# ...` | A comment; also used to state what the script tests. |
+| `launch <args>` | Launches the server with the given arguments; must come before `initialize`. Without it the server is launched with no arguments. |
+| `initialize [<json>]` | Sends `initialize`, with the JSON as `initializationOptions`. Without it the first other step initializes with none. |
+| `open <f>` | Opens `f` and prints the diagnostics published for it. |
+| `change <f> <g>` | Replaces the text of open document `f` with the content of file `g`, and prints the diagnostics. |
+| `diagnostics <f>` | Prints the next diagnostics published for `f`. |
+| `settings <json>` | Sends `workspace/didChangeConfiguration` with the JSON as its settings. |
+| `message` | Prints the next `window/showMessage`. |
+| `log` | Prints the next `window/logMessage`, each line prefixed by `|`. |
+| `run <f> [<json array>]` | Runs `jsmtlib.runSolver` on `f`, with the array as extra options, and prints the result: solver, exit code, status, then each transcript entry as `<line> <kind> <text>`. |
+| `lenses <f>` | Prints the code lenses of `f`: range and title. |
+| `request <method> [<json>]` | Sends any request and prints its result as JSON, or its error. |

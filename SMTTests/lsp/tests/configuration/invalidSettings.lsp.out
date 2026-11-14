@@ -1,0 +1,18 @@
+> launch --relax
+> initialize
+> settings {"jsmtlib":{"args":["--timeout","abc"]}}
+> message
+  error: jSMTLIB: jsmtlib.args not applied: The --timeout option expects a numeric value, in seconds: abc
+> settings {"jsmtlib":{"args":["foo.smt2"]}}
+> message
+  error: jSMTLIB: jsmtlib.args not applied: File arguments cannot be used in the language server (the document being edited is the input): foo.smt2
+> settings {"jsmtlib":{"args":["--relax",5]}}
+> message
+  error: jSMTLIB: jsmtlib.args not applied: jsmtlib.args must be an array of strings: ["--relax",5]
+> settings {"jsmtlib":{"args":"--relax"}}
+> message
+  error: jSMTLIB: jsmtlib.args not applied: jsmtlib.args must be an array of strings: "--relax"
+> settings {"other":{"args":["--timeout","abc"]}}
+> settings {"jsmtlib":{}}
+> open rdl.smt2
+  4:1-4:18 warning smtlib: :foo is not a standard set-info attribute

@@ -1,0 +1,7 @@
+> launch -q
+> initialize
+> open sat.smt2
+  (no diagnostics)
+> run sat.smt2
+  solver test, exit 0, status unknown
+  4 response unknown

@@ -1,0 +1,25 @@
+> open sat.smt2
+  (no diagnostics)
+> run sat.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown
+> log
+  | jSMTLIB run of test:
+  |   1 success
+  |   2 success
+  |   3 success
+  |   4 unknown
+> message
+  info: test: unknown
+> run sat.smt2 ["-q"]
+  solver test, exit 0, status unknown
+  4 response unknown
+> run sat.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown

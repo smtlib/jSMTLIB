@@ -42,8 +42,8 @@ TEST_CLASSES := \
   LauncherTest \
   InitializeTest \
   CheckingTest \
-  ConfigurationTest \
   RunSolverTest \
+  GoldenTest \
   DiagnosticsTest \
   DocumentSymbolTest \
   WorkspaceSymbolTest \
@@ -85,6 +85,7 @@ $(RESULT_DIR)/%.log: $(RESULT_DIR)/.compiled
 	if ( $(JAVA) \
 	      -cp "$(CLASSES):$(LSP4J_CP):$(JUNIT_CP)" \
 	      -Dlsp.server.classpath="$(LSP_JAR):$(SMTLIB_JAR):$(LSP4J_CP)" \
+	      -Dlsp.tests.dir="$(TESTROOT)/tests" \
 	      org.junit.runner.JUnitCore \
 	      org.smtlib.lsp.test.$* \
 	  ) > $@ 2>&1; \

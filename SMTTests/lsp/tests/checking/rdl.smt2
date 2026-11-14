@@ -1,0 +1,5 @@
+(set-logic QF_RDL)
+(declare-fun x () Real)
+(assert (< (- x x) 1.5))
+(set-info :foo 1)
+(check-sat)
