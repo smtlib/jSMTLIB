@@ -2449,7 +2449,6 @@ Option & Short & Argument & Default\\
 \hyperref[opt:logics]{\tt -{}-logics} & {\tt -L} & path & built-in definitions \\
 \hyperref[opt:out]{\tt -{}-out} & & filename, {\tt stdout}, or {\tt stderr} & {\tt stdout} \\
 \hyperref[opt:diag]{\tt -{}-diag} & & filename, {\tt stdout}, or {\tt stderr} & {\tt stderr} \\
-\hyperref[opt:port]{\tt -{}-port} & & \numeral & disabled \\
 \hyperref[opt:text]{\tt -{}-text} & & \strng & disabled \\
 \hyperref[opt:timeout]{\tt -{}-timeout} & {\tt -t} & seconds (fractional allowed) & no timeout \\
 \hyperref[opt:timeouttotal]{\tt -{}-timeout-total} & {\tt -T} & seconds (fractional allowed) & no timeout \\
@@ -2489,15 +2488,13 @@ By default jSMTLIB reads SMT-LIB commands from standard input (prompting for eac
 
 \paragraph{\tt -{}-diag \it <destination>}\label{opt:diag} --Sets the destination for jSMTLIB's diagnostic output (verbose/tracing information, controlled by {\tt --verbose} and by a script's own {\tt :verbosity} option), analogous to {\tt --out} above but for the channel a script can redirect using {\tt :diagnostic-output-channel} (Section~\ref{Options}). The {\it <destination>} is interpreted the same way as for {\tt --out}. The default, absent this option, is {\tt stderr}.
 
-\paragraph{\tt -{}-port \it <number>}\label{opt:port} --Instead of reading commands from files or from standard input, jSMTLIB opens a server socket on the given TCP port and reads a single client's commands from that socket, sending responses back over the same connection; this is intended for driving jSMTLIB from another program (such as an IDE) rather than from a terminal. This option may not be combined with file arguments on the command line, and is ignored if {\tt --text} is also given.
-
-\paragraph{\tt -{}-text \it <string>}\label{opt:text} --Supplies the entire script of SMT-LIB commands to execute as a single string, given directly on the command line, instead of reading it from a file, from standard input, or from a socket. This is mainly useful when jSMTLIB is invoked programmatically by another tool that already has the script text in hand (for example, an editor plug-in acting on unsaved buffer contents); it takes precedence over both {\tt --port} and any file arguments, which are ignored if {\tt --text} is given.
+\paragraph{\tt -{}-text \it <string>}\label{opt:text} --Supplies the entire script of SMT-LIB commands to execute as a single string, given directly on the command line, instead of reading it from a file or from standard input. This is mainly useful when jSMTLIB is invoked programmatically by another tool that already has the script text in hand (for example, an editor plug-in acting on unsaved buffer contents); it takes precedence over any file arguments, which are ignored if {\tt --text} is given.
 
 \section{Execution control}
 
 \paragraph{\tt -{}-echo}\label{opt:echo} --When enabled, each command is echoed to the diagnostic output channel (see {\tt --diag}) as soon as it is successfully parsed, immediately before it is executed. This is useful when running a script from a file: normally only the responses are shown, so echoing lets the log also show which command produced each response.
 
-\paragraph{\tt -{}-abort}\label{opt:abort} --When enabled, jSMTLIB stops as soon as any command produces an error (a parsing error, a type-checking error, or an error response from the solver), rather than continuing on to the remaining commands. When reading from a file, from {\tt -{}-text}, or from a socket, this ends processing of that input entirely; when reading interactively from a terminal, only the remainder of the current input line is discarded, after which jSMTLIB resumes prompting for further commands. When this option is not given (the default), jSMTLIB reports each error but continues on to subsequent commands, in keeping with normal SMT-LIB semantics.
+\paragraph{\tt -{}-abort}\label{opt:abort} --When enabled, jSMTLIB stops as soon as any command produces an error (a parsing error, a type-checking error, or an error response from the solver), rather than continuing on to the remaining commands. When reading from a file or from {\tt -{}-text}, this ends processing of that input entirely; when reading interactively from a terminal, only the remainder of the current input line is discarded, after which jSMTLIB resumes prompting for further commands. When this option is not given (the default), jSMTLIB reports each error but continues on to subsequent commands, in keeping with normal SMT-LIB semantics.
 
 \paragraph{\tt -{}-pipeline, -{}-no-pipeline}\label{opt:pipeline} --With {\tt -{}-pipeline}, commands read from a file or given with {\tt -{}-text} are sent to the solver without waiting for each one's response where possible: declarations, definitions, assertions, {\tt push}, {\tt pop}, {\tt check-sat}, {\tt set-logic}, {\tt set-info} and {\tt reset}. jSMTLIB reads the responses as they arrive and matches each to its command in order, so the output, including error messages and their source positions, is the same as without pipelining. Other commands, such as {\tt set-option} and the {\tt get-} commands, first wait for all earlier responses. For a long script of declarations and assertions this can make the run many times faster (ten to a hundred times, depending on the solver), since jSMTLIB no longer waits for a round trip to the solver after each command. With {\tt -{}-abort}, processing still stops at the first error, but the solver may already have received some of the commands that follow it. Input read interactively from a terminal or from {\tt -{}-port} is never pipelined. {\tt -{}-no-pipeline}, the default, sends each command only after the previous command's response has been read. A program using the jSMTLIB library gets the same behavior from {\tt IScript.execute} by setting the {\tt pipeline} field of its {\tt SMT.Configuration}.
 
@@ -2627,8 +2624,6 @@ Information about the command-line options can be obtained using \\*
 \centerline{\tt java -jar jSMTLIB.jar --help}
 
 The tool is available from \url{https://github.com/smtlib/jSMTLIB/releases}. The current version is an alpha release, since some details of the SMT-LIB language are still under discussion and some aspects of theories and logics are not yet implemented. 
-
-\paragraph{Client-server implementation.} The validator tool can receive its input directly from a file or standard input; it can also function as a both client and server, communicating through a network port.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{The SMT-LIB adapters}
