@@ -976,8 +976,10 @@ public class SMT {
     }
 
     /** Prints a command's response: an error with its location, 'success' unless suppressed, or
-     *  any other non-empty response; returns whether it is an error */
-    private boolean report(ICommand command, IResponse result) {
+     *  any other non-empty response; returns whether it is an error. Every response printed during
+     *  {@link #exec()} passes through here, pipelined or not, so an embedder (the language server)
+     *  can override it to learn which command each response belongs to. */
+    protected boolean report(ICommand command, IResponse result) {
         if (result.isError()) {
             IResponse.IError eresult = (IResponse.IError)result;
             if (eresult.pos() == null && command != null) {

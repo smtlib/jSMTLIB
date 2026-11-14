@@ -20,6 +20,12 @@ JUNIT_JAR     := $(LIBS)/junit-4.13.2.jar
 HAMCREST_JAR  := $(LIBS)/hamcrest-core-1.3.jar
 JUNIT_CP      := $(JUNIT_JAR):$(HAMCREST_JAR)
 
+## Solver executables for the tests that run a real solver (skipped where absent); CI may set it
+ifndef SMT_SOLVER_DIR
+  SMT_SOLVER_DIR := $(shell cd $(TESTROOT)/.. && . ./setup >/dev/null 2>&1 && cd "$$SMT_SOLVER_DIR" 2>/dev/null && pwd)
+endif
+export SMT_SOLVER_DIR
+
 JAVAC := javac
 JAVA  := java
 
@@ -37,6 +43,7 @@ TEST_CLASSES := \
   InitializeTest \
   CheckingTest \
   ConfigurationTest \
+  RunSolverTest \
   DiagnosticsTest \
   DocumentSymbolTest \
   WorkspaceSymbolTest \

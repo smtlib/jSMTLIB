@@ -104,12 +104,18 @@ notification) or with `jsmtlib.cancelRun`. Starting a new run on a document stop
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `jsmtlib.runSolver` | `{ "uri": <document URI>, "args": [<extra jSMTLIB options>] }`; `args` is optional and applies to this run only | `{ "exitCode": n, "status": "sat" \| "unsat" \| "unknown" \| null, "transcript": [{ "line": n, "text": "..." }] }` |
+| `jsmtlib.runSolver` | `{ "uri": <document URI>, "args": [<extra jSMTLIB options>] }`; `args` is optional and applies to this run only | `{ "solver": "<name>", "exitCode": n, "status": "sat" \| "unsat" \| "unknown" \| null, "cancelled": false, "transcript": [{ "line": n, "kind": "response" \| "error" \| "output" \| "diagnostic", "text": "..." }] }` |
 | `jsmtlib.cancelRun` | `{ "uri": <document URI> }` | `true` if a run was stopped |
 
 `exitCode` has the command-line tool's meaning: 0 if every command succeeded, 1 if any command reported an
 error or the solver could not be started, 2 if processing failed outright. `status` is the answer of the last
-`check-sat`, or null if none was executed.
+`check-sat`, or null if none was executed. In the transcript, `line` is the 0-based line of the command an
+entry belongs to, or -1 (for example for `--verbose` output); `response` entries are the solver's answers,
+`diagnostic` entries the diagnostic channel's lines. A run that was cancelled with `jsmtlib.cancelRun` still
+answers, with `cancelled` true; one cancelled with `$/cancelRequest` answers with the protocol's error.
+
+A run's diagnostics and lens answers belong to the text that was run: they are discarded when the document
+changes, and a run whose document changed while it ran shows only its summary and transcript.
 
 ## Editor setup
 
@@ -136,7 +142,7 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 | `initialized` | Yes | |
 | `shutdown` | Yes | Stops any solver runs. |
 | `exit` | Yes | Exit status 0 after `shutdown`, 1 otherwise, as the protocol requires. |
-| `$/cancelRequest` | P1 | Stops a solver run. Other requests finish too quickly to need it. |
+| `$/cancelRequest` | Yes | Stops a solver run; the request answers with error -32800 (RequestCancelled). Other requests finish too quickly to need it. |
 | `$/progress` (server to client) | P1 | Work-done progress for solver runs. |
 | `$/setTrace`, `$/logTrace` | No | The server's log goes to stderr. |
 | `client/registerCapability`, `client/unregisterCapability` | P1 | Used to watch `jsmtlib.args` where the client supports it. |
@@ -158,14 +164,14 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 
 | Method | Status | Notes |
 | --- | --- | --- |
-| `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors. Warnings have no position of their own in jSMTLIB; each is placed on the command that caused it, or on the first line. |
+| `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. Warnings from a logic's restrictions (e.g. QF_RDL decimals under `--relax`) are missing: see Limitations. |
 | `textDocument/diagnostic`, `workspace/diagnostic` (pull) | P3 | Diagnostics are pushed. |
 | `workspace/diagnostic/refresh` | No | |
 | `textDocument/hover` | Partial | Shows the enclosing command, printed. P2: on a symbol, its declaration and sort; on a term, its sort. |
 | `textDocument/documentSymbol` | Partial | Declarations, definitions and `set-logic`, as a flat list. P2: nested by `push` level. |
-| `textDocument/codeLens` | P1 | **Run** above each `check-sat`; the answer after a run. |
+| `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming`; after a run, also that command's answer. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
-| `workspace/codeLens/refresh` (server to client) | P1 | Sent after a run, so the lenses show the answers. |
+| `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |
 | `textDocument/definition` | P2 | Goes to the declaration or binder of a symbol. |
 | `textDocument/declaration` | P2 | Same as definition: SMT-LIB does not separate the two. |
 | `textDocument/typeDefinition` | P2 | Goes to the declaration of a term's sort, where it is user-declared. |
@@ -199,15 +205,15 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 | --- | --- | --- |
 | `workspace/symbol` | Partial | Searches the open documents only: SMT-LIB files do not refer to one another. |
 | `workspaceSymbol/resolve` | No | |
-| `workspace/executeCommand` | P1 | The custom commands above. |
-| `workspace/didChangeConfiguration` | P1 | Reads `jsmtlib.args`. |
+| `workspace/executeCommand` | Yes | The custom commands above. |
+| `workspace/didChangeConfiguration` | Yes | Reads `jsmtlib.args` (in a `jsmtlib` section, or at the top level), then rechecks the open documents. Settings without `args` are ignored. |
 | `workspace/configuration` (server to client) | P1 | Pulls `jsmtlib.args` from clients that support it. |
 | `workspace/didChangeWatchedFiles` | Partial | Rechecks an open `.smt2` or `.smt` document whose file changed on disk. |
 | `workspace/workspaceFolders`, `didChangeWorkspaceFolders` | No | The server works per document. |
 | `workspace/willCreateFiles`, `didCreateFiles`, `willRenameFiles`, `didRenameFiles`, `willDeleteFiles`, `didDeleteFiles` | No | |
 | `workspace/applyEdit` (server to client) | No | Rename returns its edits directly. |
-| `window/showMessage` (server to client) | P1 | Configuration errors; the summary of a solver run. |
-| `window/logMessage` (server to client) | P1 | The transcript of a solver run. |
+| `window/showMessage` (server to client) | Yes | Configuration errors; the summary of a solver run. |
+| `window/logMessage` (server to client) | Yes | The transcript of a solver run. |
 | `window/showMessageRequest`, `window/showDocument` | No | |
 | `window/workDoneProgress/create`, `window/workDoneProgress/cancel` | P1 | Progress and cancellation of solver runs. |
 
@@ -219,3 +225,9 @@ planned for that phase of [PLAN.md](PLAN.md); **No** is not planned. LSP 3.17 is
 - Checking as you type uses the `test` solver, which checks sorts but decides nothing. Satisfiability comes
   only from solver runs.
 - A solver run starts a new solver process each time and runs the whole document.
+- `(set-option :regular-output-channel ...)` and `:diagnostic-output-channel` are ignored while checking as
+  you type, so that checking never writes files. A solver run honors them: output sent to a file is then
+  missing from the transcript.
+- Warnings that a logic's restrictions produce (for example a decimal in QF_RDL under `--relax`) do not
+  reach the server, because of a defect in jSMTLIB: such messages are logged through a copy of the
+  configuration whose log does not reach the listeners that embedders such as this server use.

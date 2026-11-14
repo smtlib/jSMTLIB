@@ -60,6 +60,17 @@ public final class ServerConfiguration {
         settingsArgs = List.copyOf(args);
     }
 
+    /** The solver the effective configuration names (for display) */
+    public String solverName() {
+        SMT smt = new SMT();
+        try {
+            configure(smt, args(List.of()), null);
+        } catch (ConfigurationException e) {
+            return "solver";   // not reached: the configuration was checked when set
+        }
+        return smt.smtConfig.solvername;
+    }
+
     /** The effective arguments, followed by the given extra ones */
     public List<String> args(List<String> extra) {
         return join(launchArgs, initArgs, settingsArgs, extra);

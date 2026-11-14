@@ -1,11 +1,16 @@
 package org.smtlib.lsp;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.DidChangeConfigurationParams;
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.WorkspaceService;
 
@@ -66,9 +71,33 @@ public class SMTWorkspaceService implements WorkspaceService {
         return CompletableFuture.completedFuture(Either.forRight(results));
     }
 
+    /** jsmtlib.runSolver and jsmtlib.cancelRun; the argument is { "uri": ..., "args": [...] } */
     @Override
     public CompletableFuture<Object> executeCommand(ExecuteCommandParams params) {
-        ServerLog.serverLog("[workspace/executeCommand] command=" + params.getCommand());
-        return CompletableFuture.completedFuture(null);
+        String command = params.getCommand();
+        ServerLog.serverLog("[workspace/executeCommand] command=" + command);
+        List<Object> arguments = params.getArguments();
+        JsonObject arg = arguments != null && !arguments.isEmpty() && arguments.get(0) instanceof JsonObject o ? o : null;
+        String uri = arg != null && arg.get("uri") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : null;
+        if (uri == null) return invalid(command + " expects an argument { \"uri\": <document URI> }");
+        try {
+            switch (command) {
+                case RunReport.RUN_SOLVER: {
+                    List<String> extra = ServerConfiguration.argsFrom(arg);
+                    return textDocumentService.runSolver(uri, extra == null ? List.of() : extra);
+                }
+                case RunReport.CANCEL_RUN:
+                    return CompletableFuture.completedFuture(textDocumentService.cancelRun(uri));
+                default:
+                    return invalid("Unknown command: " + command);
+            }
+        } catch (ServerConfiguration.ConfigurationException e) {
+            return invalid(e.getMessage());
+        }
+    }
+
+    private static CompletableFuture<Object> invalid(String message) {
+        return CompletableFuture.failedFuture(new ResponseErrorException(
+                new ResponseError(ResponseErrorCode.InvalidParams, message, null)));
     }
 }
