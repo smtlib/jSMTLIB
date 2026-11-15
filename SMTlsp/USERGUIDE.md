@@ -243,7 +243,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/selectionRange` | Yes | The token under the cursor, then each enclosing s-expression. |
 | `textDocument/completion` | Yes | Triggered by `(` and `:`. Command names after a top-level parenthesis; logic names in `set-logic`; option keywords in `set-option`/`get-option`; info keywords in `get-info`/`set-info`; `:named`/`:pattern` in `!`; in a term, the variables of enclosing binders, the document's declared functions and constants, and the logic's theory symbols. Filtered by the prefix typed. Not yet: sort names, datatype constructors, scoping of declarations by `push`/`pop`. |
 | `completionItem/resolve` | Planned | Documentation for theory symbols. |
-| `textDocument/signatureHelp` | Planned | Argument sorts of the function being applied. |
+| `textDocument/signatureHelp` | Yes | Triggered by a space or `(`. In an application, the head's signatures written `(f S1 S2) R`, with the argument being typed active; for overloaded theory symbols, the first signature with room for it is active. |
 | `textDocument/semanticTokens/full`, `/range` | Planned | Theory and user symbols, keywords, literals. |
 | `textDocument/semanticTokens/full/delta` | No | Documents are small enough to send in full. |
 | `workspace/semanticTokens/refresh` | No | |

@@ -297,6 +297,22 @@ public final class SMTTextDocumentService implements TextDocumentService {
                 Completions.at(smt.smtConfig, text, offset, documents.get(uri))));
     }
 
+    /** Signature help inside a function application (see SignatureHelps) */
+    @Override
+    public CompletableFuture<SignatureHelp> signatureHelp(SignatureHelpParams params) {
+        String uri = params.getTextDocument().getUri();
+        String text = texts.get(uri);
+        int offset = text == null ? -1 : TextPositions.offset(text, params.getPosition());
+        if (offset < 0) return CompletableFuture.completedFuture(null);
+        org.smtlib.SMT smt = new org.smtlib.SMT();
+        try {
+            ServerConfiguration.configure(smt, configuration.args(List.of()), null);
+        } catch (ServerConfiguration.ConfigurationException e) {
+            // not reached: the configuration was checked when it was set
+        }
+        return CompletableFuture.completedFuture(SignatureHelps.at(smt.smtConfig, text, offset, documents.get(uri)));
+    }
+
     /** The width documents are formatted in */
     static final int FORMAT_WIDTH = 80;
 

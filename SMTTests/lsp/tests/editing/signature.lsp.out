@@ -1,0 +1,16 @@
+> open sig.smt2
+  2:14-2:15 error smtlib: Declarations of uninterpreted functions are not allowed in this logic
+  3:12-3:18 error smtlib: Unexpected end of data while parsing a sequence of expressions
+> signature sig.smt2 3 17
+  * (f Int Bool) Int  [argument 2]
+> signature sig.smt2 3 15
+  * (f Int Bool) Int  [argument 1]
+> open sigTheory.smt2
+  2:12-2:14 error smtlib: Invalid token: 3
+> signature sigTheory.smt2 2 13
+  * (- Int) Int  [argument 1]
+    (- Int Int) Int
+> open sigNone.smt2
+  2:9-2:22 error smtlib: Unexpected end of data while parsing a sequence of expressions
+> signature sigNone.smt2 2 21
+  (none)

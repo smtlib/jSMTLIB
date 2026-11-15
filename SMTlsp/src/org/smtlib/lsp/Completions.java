@@ -39,14 +39,17 @@ final class Completions {
     /** One open list before the cursor: its head (its first element if an atom, else null), its elements
      *  so far as text (a list as "(...)"), and for each closed child list, the heads of that child's
      *  children (for (let ((x t) (y u)) ...), the variable list gives [x, y]) */
-    private static final class Open {
+    static final class Open {
         String head;
         final List<String> elements = new ArrayList<>();
         final List<String> childHeads = new ArrayList<>();
         final List<List<String>> childLists = new ArrayList<>();
     }
 
-    static List<CompletionItem> at(SMT.Configuration config, String text, int offset, ParsedDocument doc) {
+    /** The lists open before the offset (innermost first) and the part of an atom typed before it */
+    record Context(Deque<Open> open, String prefix) {}
+
+    static Context context(SMT.Configuration config, String text, int offset) {
         ScriptText st = ScriptText.of(config, text);
         Deque<Open> open = new ArrayDeque<>();
         String prefix = "";
@@ -80,6 +83,13 @@ final class Completions {
                 }
             }
         }
+        return new Context(open, prefix);
+    }
+
+    static List<CompletionItem> at(SMT.Configuration config, String text, int offset, ParsedDocument doc) {
+        Context ctx = context(config, text, offset);
+        Deque<Open> open = ctx.open();
+        String prefix = ctx.prefix();
         List<CompletionItem> items = new ArrayList<>();
         if (open.isEmpty()) return items;
         Open inner = open.peek();

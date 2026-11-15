@@ -288,6 +288,23 @@ public class GoldenTest extends ProtocolTestBase {
                 for (JsonElement e : items) labels.add(e.getAsJsonObject().get("label").getAsString());
                 out.append("  ").append(labels.isEmpty() ? "(none)" : String.join(" ", labels)).append('\n');
             }
+            case "signature" -> {
+                String[] w = rest.split("\\s+");
+                JsonObject resp = docRequest("textDocument/signatureHelp", w[0], ",\"position\":{\"line\":"
+                        + (Integer.parseInt(w[1]) - 1) + ",\"character\":" + (Integer.parseInt(w[2]) - 1) + "}");
+                if (resp.get("result").isJsonNull()) {
+                    out.append("  (none)\n");
+                } else {
+                    JsonObject h = resp.getAsJsonObject("result");
+                    int active = h.has("activeSignature") ? h.get("activeSignature").getAsInt() : 0;
+                    int param = h.has("activeParameter") ? h.get("activeParameter").getAsInt() : 0;
+                    JsonArray sigs = h.getAsJsonArray("signatures");
+                    for (int i = 0; i < sigs.size(); i++) {
+                        out.append(i == active ? "  * " : "    ").append(sigs.get(i).getAsJsonObject().get("label").getAsString())
+                           .append(i == active ? "  [argument " + (param + 1) + "]" : "").append('\n');
+                    }
+                }
+            }
             case "runTo" -> {
                 String[] w = rest.split("\\s+");
                 int id = client.sendRequest("workspace/executeCommand",

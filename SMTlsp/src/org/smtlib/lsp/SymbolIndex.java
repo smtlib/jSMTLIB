@@ -27,6 +27,11 @@ public final class SymbolIndex {
     private final List<Occurrence> occurrences = new ArrayList<>();
     /** The names of the functions and constants of the logic's theories, as printed (for completion) */
     private java.util.SortedSet<String> theorySymbols = new java.util.TreeSet<>();
+    /** For each theory function name, its signatures: each the printed argument sorts and result sort */
+    private java.util.Map<String, List<List<String>>> signatures = new java.util.HashMap<>();
+    /** The signatures of the functions the document declares or defines, recorded as each is checked (the
+     *  test solver's scopes are gone when checking ends) */
+    private final java.util.Map<String, List<List<String>>> userSignatures = new java.util.HashMap<>();
     private final ISource source;
     private final IPrinter printer = new SMT().smtConfig.defaultPrinter;
 
@@ -42,15 +47,29 @@ public final class SymbolIndex {
     /** Records the identifiers of a command that has just been checked */
     void add(ICommand cmd) {
         if (source == null) return;
-        if (cmd instanceof ICommand.Ideclare_fun f) site(f.symbol());
-        else if (cmd instanceof ICommand.Ideclare_const c) site(c.symbol());
-        else if (cmd instanceof ICommand.Idefine_fun f) {
+        if (cmd instanceof ICommand.Ideclare_fun f) {
             site(f.symbol());
-            for (IExpr.IDeclaration d : f.parameters()) site(d.parameter());
+            List<org.smtlib.ISort> args = f.argSorts();
+            signature(f.symbol(), args, f.resultSort());
+        } else if (cmd instanceof ICommand.Ideclare_const c) {
+            site(c.symbol());
+        } else if (cmd instanceof ICommand.Idefine_fun f) {
+            site(f.symbol());
+            List<org.smtlib.ISort> args = new ArrayList<>();
+            for (IExpr.IDeclaration d : f.parameters()) {
+                site(d.parameter());
+                args.add(d.sort());
+            }
+            signature(f.symbol(), args, f.resultSort());
             walk(f.expression());
         } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
             site(f.symbol());
-            for (IExpr.IDeclaration d : f.parameters()) site(d.parameter());
+            List<org.smtlib.ISort> args = new ArrayList<>();
+            for (IExpr.IDeclaration d : f.parameters()) {
+                site(d.parameter());
+                args.add(d.sort());
+            }
+            signature(f.symbol(), args, f.resultSort());
             walk(f.expression());
         } else if (cmd instanceof ICommand.Iassert a) {
             walk(a.expr());
@@ -59,6 +78,15 @@ public final class SymbolIndex {
         } else if (cmd instanceof ICommand.Iget_value g) {
             for (IExpr e : g.exprs()) walk(e);
         }
+    }
+
+    /** Records the signature of a function the document declares or defines */
+    private void signature(IExpr.IIdentifier name, List<org.smtlib.ISort> args, org.smtlib.ISort result) {
+        if (args.isEmpty()) return;   // a constant: nothing to help with
+        List<String> sig = new ArrayList<>();
+        for (org.smtlib.ISort a : args) sig.add(printer.toString(a));
+        sig.add(printer.toString(result));
+        userSignatures.computeIfAbsent(printer.toString(name), k -> new ArrayList<>()).add(sig);
     }
 
     private void site(IExpr.IIdentifier id) {
@@ -103,13 +131,28 @@ public final class SymbolIndex {
      *  this document */
     void addTheorySymbols(org.smtlib.SymbolTable table) {
         java.util.SortedSet<String> names = new java.util.TreeSet<>();
+        java.util.Map<String, List<List<String>>> sigs = new java.util.HashMap<>();
         for (var it = table.iterator(); it.hasNext();) {
             org.smtlib.SymbolTable.Entry e = it.next();
+            if (e.name.pos() != null) {
+                // argument sorts then the result sort, for signature help
+                List<String> sig = new ArrayList<>();
+                for (org.smtlib.ISort s : e.sort.argSorts()) sig.add(printer.toString(s));
+                sig.add(printer.toString(e.sort.resultSort()));
+                sigs.computeIfAbsent(printer.toString(e.name), k -> new ArrayList<>()).add(sig);
+            }
             // declared in this document, or a placeholder built in code (e.g. NUMERAL), not from a theory file
             if (e.name.pos() == null || e.name.pos().source() == source) continue;
             names.add(printer.toString(e.name));
         }
         theorySymbols = names;
+        signatures = sigs;
+    }
+
+    /** The signatures of the named function (argument sorts, then result sort), at the end of checking */
+    public List<List<String>> signatures(String name) {
+        List<List<String>> user = userSignatures.get(name);
+        return user != null ? user : signatures.getOrDefault(name, List.of());
     }
 
     /** The names of the logic's functions and constants */
