@@ -227,20 +227,20 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. Warnings from a logic's restrictions (e.g. QF_RDL decimals under `--relax`) are missing: see Limitations. |
 | `textDocument/diagnostic`, `workspace/diagnostic` (pull) | Planned | Diagnostics are pushed. |
 | `workspace/diagnostic/refresh` | No | |
-| `textDocument/hover` | Partial | Shows the enclosing command, printed, and on a constant, after a `sat` answer that still applies, its value in the session's model. Planned: on a symbol, its declaration and sort; on a term, its sort. |
-| `textDocument/documentSymbol` | Partial | Declarations, definitions and `set-logic`, as a flat list. Planned: nested by `push` level. |
+| `textDocument/hover` | Partial | On a symbol: its sort and where it is declared. Always: the enclosing command, printed. On a constant, after a `sat` answer that still applies: its value in the session's model. Planned: the sort of any term. |
+| `textDocument/documentSymbol` | Yes | Declarations, definitions and `set-logic`, nested under the `push` level they are made at (a level not popped ends with the document). Datatypes are not listed yet. |
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
 | `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |
-| `textDocument/definition` | Planned | Goes to the declaration or binder of a symbol. |
-| `textDocument/declaration` | Planned | Same as definition: SMT-LIB does not separate the two. |
+| `textDocument/definition` | Yes | Goes to the declaration or binder of a function or constant, as type checking resolved it (scopes, `push`/`pop`, `let`, quantifiers, parameters). Nothing for theory symbols, sort names, datatype constructors in patterns, or symbols in commands that failed to check. |
+| `textDocument/declaration` | Yes | Same as definition: SMT-LIB does not separate the two. |
 | `textDocument/typeDefinition` | Planned | Goes to the declaration of a term's sort, where it is user-declared. |
 | `textDocument/implementation` | No | No such concept in SMT-LIB. |
-| `textDocument/references` | Planned | Within the document; scope-aware. |
-| `textDocument/documentHighlight` | Planned | Occurrences of the symbol under the cursor in its scope. |
-| `textDocument/prepareRename`, `textDocument/rename` | Planned | User-declared symbols and binders only; theory symbols cannot be renamed. |
-| `textDocument/foldingRange` | Planned | Multi-line commands and `push`/`pop` blocks. |
-| `textDocument/selectionRange` | Planned | Expands through enclosing s-expressions. |
+| `textDocument/references` | Yes | Within the document; follows the same resolution as definition. |
+| `textDocument/documentHighlight` | Yes | Occurrences of the symbol under the cursor that refer to the same declaration. |
+| `textDocument/prepareRename`, `textDocument/rename` | Yes | Symbols declared in the document only; the new name must be an SMT-LIB symbol (simple or `|quoted|`) and not a reserved word. Theory symbols cannot be renamed. |
+| `textDocument/foldingRange` | Yes | Multi-line commands, multi-line comment blocks, and `push`/`pop` blocks. |
+| `textDocument/selectionRange` | Yes | The token under the cursor, then each enclosing s-expression. |
 | `textDocument/completion` | Planned | Commands, logics, keywords, theory symbols of the logic, user symbols in scope. |
 | `completionItem/resolve` | Planned | Documentation for theory symbols. |
 | `textDocument/signatureHelp` | Planned | Argument sorts of the function being applied. |
@@ -248,7 +248,8 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/semanticTokens/full/delta` | No | Documents are small enough to send in full. |
 | `workspace/semanticTokens/refresh` | No | |
 | `textDocument/codeAction`, `codeAction/resolve` | No | No automatic fixes are planned yet. |
-| `textDocument/formatting`, `textDocument/rangeFormatting` | Planned | Pretty-prints, keeping comments; needs jSMTLIB's printers to preserve comments, which they do not yet. |
+| `textDocument/formatting` | Yes | Pretty-prints the document in width 80, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
+| `textDocument/rangeFormatting` | Planned | |
 | `textDocument/onTypeFormatting` | No | |
 | `textDocument/inlayHint`, `inlayHint/resolve` | No | |
 | `workspace/inlayHint/refresh` | No | |
