@@ -236,16 +236,17 @@ Items are numbered continuously across phases.
 - **3.** Configuration layers, validation, the rejected options.
 - **4.** Diagnostics from `SMT.exec` with the `test` solver: syntax, validation and sort errors, warnings.
 
-**Phase 1: running solvers and configuration**
-- **5.** `jsmtlib.runSolver`: result, transcript, solver diagnostics (done); progress as queries answered,
-  with a cancel button (open).
+**Phase 1: running solvers and configuration (done)**
+- **5.** `jsmtlib.runSolver`: result, transcript, solver diagnostics; progress as queries answered,
+  with a cancel button (done).
 - **6.** Cancellation (`$/cancelRequest`, `jsmtlib.cancelRun`), one run per document (done).
 - **7.** Code lens on `check-sat`, with results after a run (done).
-- **8.** User guide brought up to date with what was built (ongoing).
-- **9.** Pull `jsmtlib.args` with `workspace/configuration` from clients that support it.
-- **10.** `jsmtlib.describeOptions`, from a public jSMTLIB option table with value kinds.
+- **8.** User guide brought up to date with what was built (done for phases 0 and 1).
+- **9.** Pull `jsmtlib.args` with `workspace/configuration` from clients that support it (done; one value
+  per server, not per folder).
+- **10.** `jsmtlib.describeOptions`, from a public jSMTLIB option table with value kinds (done; table in #223).
 - **11.** `jsmtlib.runSolverBatch`: many documents, bounded parallelism, "k of n" progress, per-document
-  summary and diagnostics.
+  summary and diagnostics (done).
 - **12.** Interactive sessions: core hook to keep the solver after a run; `jsmtlib.query`; model values on
   hover, `get-model`, unsat-core lens; "Run to here"; a limit on live sessions.
 
