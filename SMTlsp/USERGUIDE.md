@@ -225,8 +225,9 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | Method | Status | Notes |
 | --- | --- | --- |
 | `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. |
-| `textDocument/diagnostic`, `workspace/diagnostic` (pull) | Planned | Diagnostics are pushed. |
-| `workspace/diagnostic/refresh` | No | |
+| `textDocument/diagnostic` (pull) | Yes | For a client that declares pull support, diagnostics are not pushed: each pull returns the checking diagnostics of the latest text (checked at once if need be) and those of the last solver run, always as a full report. |
+| `workspace/diagnostic` | No | The server works per document. |
+| `workspace/diagnostic/refresh` (server to client) | Yes | Sent to a pulling client that supports it when a document's diagnostics change (a check, a run). |
 | `textDocument/hover` | Partial | On a symbol: its sort and where it is declared. Always: the enclosing command, printed. On a constant, after a `sat` answer that still applies: its value in the session's model. Planned: the sort of any term. |
 | `textDocument/documentSymbol` | Yes | Declarations, definitions and `set-logic`, nested under the `push` level they are made at (a level not popped ends with the document). Datatypes are not listed yet. |
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |

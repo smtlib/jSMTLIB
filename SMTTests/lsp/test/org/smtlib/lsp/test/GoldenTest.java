@@ -328,6 +328,18 @@ public class GoldenTest extends ProtocolTestBase {
                        .append(lines[line], ch, ch + len).append('\n');
                 }
             }
+            case "pull" -> {
+                JsonObject resp = docRequest("textDocument/diagnostic", rest, "");
+                JsonObject r = resp.getAsJsonObject("result");
+                out.append("  report ").append(r.get("kind").getAsString()).append('\n');
+                JsonArray items = r.getAsJsonArray("items");
+                if (items.isEmpty()) out.append("  (no diagnostics)\n");
+                for (JsonElement e : items) {
+                    JsonObject d = e.getAsJsonObject();
+                    out.append("  ").append(range(d.getAsJsonObject("range"))).append(' ')
+                       .append(d.get("source").getAsString()).append(": ").append(d.get("message").getAsString()).append('\n');
+                }
+            }
             case "runTo" -> {
                 String[] w = rest.split("\\s+");
                 int id = client.sendRequest("workspace/executeCommand",

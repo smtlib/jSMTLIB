@@ -561,6 +561,11 @@ public final class SMTTextDocumentService implements TextDocumentService {
     private void doReparse(String uri, String text) {
         pending.remove(uri);
         if (!text.equals(texts.get(uri))) return;   // closed, or changed again since
+        if (check(uri, text)) publish(uri);
+    }
+
+    /** Checks the text and records the result as the document's; returns whether it did */
+    private boolean check(String uri, String text) {
         ParsedDocument doc;
         try {
             List<String> args = configuration.args(List.of());
@@ -569,13 +574,13 @@ public final class SMTTextDocumentService implements TextDocumentService {
         } catch (ServerConfiguration.ConfigurationException e) {
             // the configuration was checked when it was set
             ServerLog.serverLog("configuration rejected while checking " + uri + ": " + e.getMessage());
-            return;
+            return false;
         } catch (RuntimeException e) {
             ServerLog.serverLog("failed to check " + uri + ": " + e);
-            return;
+            return false;
         }
         documents.put(uri, doc);
-        publish(uri);
+        return true;
     }
 
     /** Publishes the document's checking diagnostics, and those of the last solver run */
@@ -583,10 +588,49 @@ public final class SMTTextDocumentService implements TextDocumentService {
         LanguageClient c = client;
         ParsedDocument doc = documents.get(uri);
         if (c == null || doc == null) return;
+        if (pull) {
+            // the client asks for diagnostics itself: tell it they changed, if it accepts that
+            if (pullRefresh) c.refreshDiagnostics();
+            return;
+        }
+        c.publishDiagnostics(new PublishDiagnosticsParams(uri, diagnostics(doc)));
+    }
+
+    /** The document's checking diagnostics, and those of its last solver run */
+    private List<Diagnostic> diagnostics(ParsedDocument doc) {
         List<Diagnostic> all = new ArrayList<>(doc.diagnostics());
-        SolverRunner.Result result = runs.result(uri);
+        SolverRunner.Result result = runs.result(doc.uri());
         if (result != null) all.addAll(result.diagnostics());
-        c.publishDiagnostics(new PublishDiagnosticsParams(uri, all));
+        return all;
+    }
+
+    /** Whether the client pulls diagnostics (textDocument/diagnostic) rather than having them pushed */
+    private volatile boolean pull = false;
+    /** Whether such a client accepts workspace/diagnostic/refresh */
+    private volatile boolean pullRefresh = false;
+
+    void setPull(boolean pull, boolean refresh) {
+        this.pull = pull;
+        this.pullRefresh = refresh;
+    }
+
+    /** The document's diagnostics, checking its latest text first if that has not been checked yet */
+    @Override
+    public CompletableFuture<DocumentDiagnosticReport> diagnostic(DocumentDiagnosticParams params) {
+        String uri = params.getTextDocument().getUri();
+        CompletableFuture<DocumentDiagnosticReport> future = new CompletableFuture<>();
+        executor.execute(() -> {
+            String text = texts.get(uri);
+            ParsedDocument doc = documents.get(uri);
+            if (text != null && (doc == null || !doc.text().equals(text))) {
+                cancelPending(uri);
+                check(uri, text);
+                doc = documents.get(uri);
+            }
+            List<Diagnostic> items = doc == null || text == null ? List.of() : diagnostics(doc);
+            future.complete(new DocumentDiagnosticReport(new RelatedFullDocumentDiagnosticReport(items)));
+        });
+        return future;
     }
 
     /**
