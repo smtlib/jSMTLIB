@@ -1,6 +1,5 @@
 package org.smtlib.lsp.test;
 
-import org.junit.Ignore;
 import org.junit.Test;
 
 import java.io.File;
@@ -26,7 +25,6 @@ public class CheckingTest extends ProtocolTestBase {
     static final String RDL_WARNING = "2:2:A QF_RDL constant should be a numeral or a negated numeral,"
             + " not a decimal: (< (- x x) 1.5)";
 
-    @Ignore("#221: a logic's warnings go through a cloned Configuration's Log, bypassing the listeners")
     @Test
     public void relaxedDecimalWarning() throws Exception {
         stopServer();

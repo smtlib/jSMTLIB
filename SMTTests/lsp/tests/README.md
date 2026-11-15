@@ -43,3 +43,4 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | `selection <f> <line> <col>` | Prints the selection ranges at the position, innermost first. |
 | `symbols <f>` | Prints the document symbols as an indented tree: name, kind, range. |
 | `format <f>` | Prints the formatting edits: range, then the new text. |
+| `complete <f> <line> <col>` | Prints the labels of the completion items at the position. |

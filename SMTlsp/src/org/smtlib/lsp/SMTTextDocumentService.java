@@ -279,6 +279,24 @@ public final class SMTTextDocumentService implements TextDocumentService {
         return CompletableFuture.completedFuture(List.of(new TextEdit(new Range(new Position(0, 0), end), pretty)));
     }
 
+    /** Completion at the position (see Completions) */
+    @Override
+    public CompletableFuture<Either<List<CompletionItem>, CompletionList>> completion(CompletionParams params) {
+        String uri = params.getTextDocument().getUri();
+        String text = texts.get(uri);
+        if (text == null) return CompletableFuture.completedFuture(Either.forLeft(List.of()));
+        org.smtlib.SMT smt = new org.smtlib.SMT();
+        try {
+            ServerConfiguration.configure(smt, configuration.args(List.of()), null);
+        } catch (ServerConfiguration.ConfigurationException e) {
+            // not reached: the configuration was checked when it was set
+        }
+        int offset = TextPositions.offset(text, params.getPosition());
+        if (offset < 0) return CompletableFuture.completedFuture(Either.forLeft(List.of()));
+        return CompletableFuture.completedFuture(Either.forLeft(
+                Completions.at(smt.smtConfig, text, offset, documents.get(uri))));
+    }
+
     /** The width documents are formatted in */
     static final int FORMAT_WIDTH = 80;
 

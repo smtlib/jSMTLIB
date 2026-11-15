@@ -278,6 +278,16 @@ public class GoldenTest extends ProtocolTestBase {
                     for (String l : te.get("newText").getAsString().split("\n", -1)) out.append("  | ").append(l).append('\n');
                 }
             }
+            case "complete" -> {
+                String[] w = rest.split("\\s+");
+                JsonObject resp = docRequest("textDocument/completion", w[0], ",\"position\":{\"line\":"
+                        + (Integer.parseInt(w[1]) - 1) + ",\"character\":" + (Integer.parseInt(w[2]) - 1) + "}");
+                JsonElement result = resp.get("result");
+                JsonArray items = result.isJsonArray() ? result.getAsJsonArray() : result.getAsJsonObject().getAsJsonArray("items");
+                List<String> labels = new ArrayList<>();
+                for (JsonElement e : items) labels.add(e.getAsJsonObject().get("label").getAsString());
+                out.append("  ").append(labels.isEmpty() ? "(none)" : String.join(" ", labels)).append('\n');
+            }
             case "runTo" -> {
                 String[] w = rest.split("\\s+");
                 int id = client.sendRequest("workspace/executeCommand",

@@ -60,7 +60,9 @@ public final class Checker {
             ServerLog.serverLog("internal error checking " + uri + ": " + e);
             collector.add("jSMTLIB internal error while checking: " + e, DiagnosticSeverity.Error, null);
         }
-        return new Checked(collector.diagnostics, smt.checker == null ? SymbolIndex.empty() : smt.checker.index);
+        SymbolIndex index = smt.checker == null || smt.checker.index == null ? SymbolIndex.empty() : smt.checker.index;
+        if (smt.checker != null) index.addTheorySymbols(smt.checker.symTable);
+        return new Checked(collector.diagnostics, index);
     }
 
     /** Runs the commands on a {@link CheckingSolver} */

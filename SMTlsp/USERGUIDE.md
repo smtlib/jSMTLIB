@@ -224,7 +224,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 
 | Method | Status | Notes |
 | --- | --- | --- |
-| `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. Warnings from a logic's restrictions (e.g. QF_RDL decimals under `--relax`) are missing: see Limitations. |
+| `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. |
 | `textDocument/diagnostic`, `workspace/diagnostic` (pull) | Planned | Diagnostics are pushed. |
 | `workspace/diagnostic/refresh` | No | |
 | `textDocument/hover` | Partial | On a symbol: its sort and where it is declared. Always: the enclosing command, printed. On a constant, after a `sat` answer that still applies: its value in the session's model. Planned: the sort of any term. |
@@ -241,7 +241,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/prepareRename`, `textDocument/rename` | Yes | Symbols declared in the document only; the new name must be an SMT-LIB symbol (simple or `|quoted|`) and not a reserved word. Theory symbols cannot be renamed. |
 | `textDocument/foldingRange` | Yes | Multi-line commands, multi-line comment blocks, and `push`/`pop` blocks. |
 | `textDocument/selectionRange` | Yes | The token under the cursor, then each enclosing s-expression. |
-| `textDocument/completion` | Planned | Commands, logics, keywords, theory symbols of the logic, user symbols in scope. |
+| `textDocument/completion` | Yes | Triggered by `(` and `:`. Command names after a top-level parenthesis; logic names in `set-logic`; option keywords in `set-option`/`get-option`; info keywords in `get-info`/`set-info`; `:named`/`:pattern` in `!`; in a term, the variables of enclosing binders, the document's declared functions and constants, and the logic's theory symbols. Filtered by the prefix typed. Not yet: sort names, datatype constructors, scoping of declarations by `push`/`pop`. |
 | `completionItem/resolve` | Planned | Documentation for theory symbols. |
 | `textDocument/signatureHelp` | Planned | Argument sorts of the function being applied. |
 | `textDocument/semanticTokens/full`, `/range` | Planned | Theory and user symbols, keywords, literals. |
@@ -290,6 +290,3 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 - `(set-option :regular-output-channel ...)` and `:diagnostic-output-channel` are ignored while checking as
   you type, so that checking never writes files. A solver run honors them: output sent to a file is then
   missing from the transcript.
-- Warnings that a logic's restrictions produce (for example a decimal in QF_RDL under `--relax`) do not
-  reach the server, because of a defect in jSMTLIB: such messages are logged through a copy of the
-  configuration whose log does not reach the listeners that embedders such as this server use.

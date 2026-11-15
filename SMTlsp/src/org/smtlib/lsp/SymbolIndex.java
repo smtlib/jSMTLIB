@@ -25,6 +25,8 @@ public final class SymbolIndex {
     public record Occurrence(IExpr.IIdentifier node, Range range, IExpr.IIdentifier declaration, String sort) {}
 
     private final List<Occurrence> occurrences = new ArrayList<>();
+    /** The names of the functions and constants of the logic's theories, as printed (for completion) */
+    private java.util.SortedSet<String> theorySymbols = new java.util.TreeSet<>();
     private final ISource source;
     private final IPrinter printer = new SMT().smtConfig.defaultPrinter;
 
@@ -95,6 +97,24 @@ public final class SymbolIndex {
         if (id.pos() == null || id.pos().source() != source) return;
         String sort = id instanceof IExpr ex && ex.sort() != null ? printer.toString(ex.sort()) : null;
         occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration, sort));
+    }
+
+    /** Records the theory symbols in the symbol table at the end of checking: those not declared in
+     *  this document */
+    void addTheorySymbols(org.smtlib.SymbolTable table) {
+        java.util.SortedSet<String> names = new java.util.TreeSet<>();
+        for (var it = table.iterator(); it.hasNext();) {
+            org.smtlib.SymbolTable.Entry e = it.next();
+            // declared in this document, or a placeholder built in code (e.g. NUMERAL), not from a theory file
+            if (e.name.pos() == null || e.name.pos().source() == source) continue;
+            names.add(printer.toString(e.name));
+        }
+        theorySymbols = names;
+    }
+
+    /** The names of the logic's functions and constants */
+    public java.util.SortedSet<String> theorySymbols() {
+        return theorySymbols;
     }
 
     /** The identifier at the position, or null */
