@@ -248,7 +248,7 @@ Items are numbered continuously across phases.
 - **11.** `jsmtlib.runSolverBatch`: many documents, bounded parallelism, "k of n" progress, per-document
   summary and diagnostics (done).
 - **12.** Interactive sessions: core hook to keep the solver after a run; `jsmtlib.query`; model values on
-  hover, `get-model`, unsat-core lens; "Run to here"; a limit on live sessions.
+  hover, `get-model`, unsat-core lens; "Run to here"; a limit on live sessions (done; core hook in #224).
 
 **Phase 2: navigation**
 - **13.** Core: record on each symbol use its declaration or binder during type checking; the checker keeps
@@ -296,12 +296,10 @@ The client extensions live in their own repositories, siblings of jSMTLIB.
   `/tmp/smtlib-lsp-<pid>.log` (built).
 - **11.** Interactive sessions hold a document's solver open until its next full run.
 
-## Open questions
+## Session decisions (2026-11-14)
 
-- **1.** Sessions need `:produce-models` and `:produce-unsat-cores` set before `set-logic`. Should the server
-  add them to every run (they may slow a solver, and a solver without that support may reject them), add them
-  only when the user asks for sessions, or leave them to the script?
-- **2.** The limit on live sessions is a server setting, not a jSMTLIB option, so it cannot live in the
-  argument list. A second setting (`jsmtlib.maxSessions`), or a server launch option?
-- **3.** Should `jsmtlib.args` be allowed to differ per workspace folder (pulled per document), or is one
-  value per server enough?
+- **1.** The server does not add `:produce-models` or `:produce-unsat-cores`; the user configures them. A
+  failed query shows the solver's error. (z3 answers `get-value` without `:produce-models`.)
+- **2.** `jsmtlib.maxSessions` is a setting in the `jsmtlib` section (default 4; 0 keeps none), changeable
+  while the server runs.
+- **3.** One `jsmtlib.args` value per server, not per workspace folder (can be revisited).
