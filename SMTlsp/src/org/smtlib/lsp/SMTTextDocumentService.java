@@ -1,7 +1,11 @@
 package org.smtlib.lsp;
 
 import org.eclipse.lsp4j.*;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.eclipse.lsp4j.jsonrpc.messages.Either3;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.TextDocumentService;
 import org.smtlib.ICommand;
@@ -177,7 +181,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
 
         org.smtlib.SMT smtForPrinting = new org.smtlib.SMT();
         String printed = smtForPrinting.smtConfig.defaultPrinter.toString(found);
-        String base = "```smt2\n" + printed + "\n```";
+        String base = symbolInfo(doc, pos) + "```smt2\n" + printed + "\n```";
         String symbol = TextPositions.symbolAt(doc.text(), TextPositions.offset(doc.text(), pos));
         if (symbol == null || !declaredConstants(doc).contains(symbol)) {
             return CompletableFuture.completedFuture(new Hover(new MarkupContent(MarkupKind.MARKDOWN, base)));
@@ -193,6 +197,118 @@ public final class SMTTextDocumentService implements TextDocumentService {
             }
             return new Hover(new MarkupContent(MarkupKind.MARKDOWN, md));
         });
+    }
+
+    /** For a linked identifier at the position: its sort and where it is declared, as Markdown; else "" */
+    private static String symbolInfo(ParsedDocument doc, Position pos) {
+        SymbolIndex.Occurrence o = doc.index().at(pos);
+        if (o == null || o.declaration() == null) return "";
+        StringBuilder sb = new StringBuilder("`").append(o.node()).append('`');
+        if (o.sort() != null) sb.append(" : `").append(o.sort()).append('`');
+        Range d = doc.index().definition(o);
+        if (o.node() == o.declaration()) sb.append(", declared here");
+        else if (d != null) sb.append(", declared on line ").append(d.getStart().getLine() + 1);
+        else sb.append(", from the logic's theories");
+        return sb.append("\n\n").toString();
+    }
+
+    // -----------------------------------------------------------------------
+    // Navigation
+    // -----------------------------------------------------------------------
+
+    private SymbolIndex.Occurrence occurrence(TextDocumentIdentifier id, Position p) {
+        ParsedDocument doc = documents.get(id.getUri());
+        return doc == null ? null : doc.index().at(p);
+    }
+
+    /** The declaration of the identifier at the position, if it is in the document */
+    @Override
+    public CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> definition(
+            DefinitionParams params) {
+        String uri = params.getTextDocument().getUri();
+        ParsedDocument doc = documents.get(uri);
+        SymbolIndex.Occurrence o = occurrence(params.getTextDocument(), params.getPosition());
+        Range r = o == null ? null : doc.index().definition(o);
+        return CompletableFuture.completedFuture(Either.forLeft(r == null ? List.of() : List.of(new Location(uri, r))));
+    }
+
+    /** As definition: SMT-LIB does not separate declarations from definitions */
+    @Override
+    public CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> declaration(
+            DeclarationParams params) {
+        DefinitionParams d = new DefinitionParams(params.getTextDocument(), params.getPosition());
+        return definition(d);
+    }
+
+    /** The occurrences of what the identifier at the position names, in the document */
+    @Override
+    public CompletableFuture<List<? extends Location>> references(ReferenceParams params) {
+        String uri = params.getTextDocument().getUri();
+        ParsedDocument doc = documents.get(uri);
+        SymbolIndex.Occurrence o = occurrence(params.getTextDocument(), params.getPosition());
+        List<Location> list = new ArrayList<>();
+        if (o != null) {
+            boolean decl = params.getContext() == null || params.getContext().isIncludeDeclaration();
+            for (Range r : doc.index().references(o, decl)) list.add(new Location(uri, r));
+        }
+        return CompletableFuture.completedFuture(list);
+    }
+
+    @Override
+    public CompletableFuture<List<? extends DocumentHighlight>> documentHighlight(DocumentHighlightParams params) {
+        ParsedDocument doc = documents.get(params.getTextDocument().getUri());
+        SymbolIndex.Occurrence o = occurrence(params.getTextDocument(), params.getPosition());
+        List<DocumentHighlight> list = new ArrayList<>();
+        if (o != null) {
+            for (Range r : doc.index().references(o, true)) list.add(new DocumentHighlight(r, DocumentHighlightKind.Text));
+        }
+        return CompletableFuture.completedFuture(list);
+    }
+
+    /** The range of the identifier at the position, if it names something declared in the document */
+    @Override
+    public CompletableFuture<Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior>> prepareRename(
+            PrepareRenameParams params) {
+        ParsedDocument doc = documents.get(params.getTextDocument().getUri());
+        SymbolIndex.Occurrence o = occurrence(params.getTextDocument(), params.getPosition());
+        if (o == null || !doc.index().inDocument(o.declaration())) {
+            return CompletableFuture.failedFuture(new ResponseErrorException(new ResponseError(
+                    ResponseErrorCode.InvalidRequest, "Only a symbol declared in this document can be renamed", null)));
+        }
+        return CompletableFuture.completedFuture(Either3.forSecond(new PrepareRenameResult(o.range(), o.node().toString())));
+    }
+
+    /** Renames every occurrence of what the identifier at the position names; the new name must be a
+     *  symbol that is not a reserved word */
+    @Override
+    public CompletableFuture<WorkspaceEdit> rename(RenameParams params) {
+        String uri = params.getTextDocument().getUri();
+        ParsedDocument doc = documents.get(uri);
+        SymbolIndex.Occurrence o = occurrence(params.getTextDocument(), params.getPosition());
+        if (o == null || !doc.index().inDocument(o.declaration())) {
+            return CompletableFuture.failedFuture(new ResponseErrorException(new ResponseError(
+                    ResponseErrorCode.InvalidRequest, "Only a symbol declared in this document can be renamed", null)));
+        }
+        String name = params.getNewName();
+        String problem = symbolProblem(name);
+        if (problem != null) {
+            return CompletableFuture.failedFuture(new ResponseErrorException(new ResponseError(
+                    ResponseErrorCode.InvalidParams, problem, null)));
+        }
+        List<TextEdit> edits = new ArrayList<>();
+        for (Range r : doc.index().references(o, true)) edits.add(new TextEdit(r, name));
+        return CompletableFuture.completedFuture(new WorkspaceEdit(Map.of(uri, edits)));
+    }
+
+    /** Why the text is not a usable new name for a symbol, or null if it is */
+    static String symbolProblem(String name) {
+        org.smtlib.SMT.Configuration c = new org.smtlib.SMT().smtConfig;
+        boolean simple = name.matches("[a-zA-Z~!@$%^&*_+=<>.?/\\-][0-9a-zA-Z~!@$%^&*_+=<>.?/\\-]*");
+        boolean quoted = name.length() >= 2 && name.startsWith("|") && name.endsWith("|")
+                && name.indexOf('|', 1) == name.length() - 1 && name.indexOf('\\') < 0;
+        if (!simple && !quoted) return "Not an SMT-LIB symbol: " + name;
+        if (simple && c.isReservedWord(name)) return "A reserved word cannot be a symbol: " + name;
+        return null;
     }
 
     /** The constants the document declares or defines (functions of no arguments), as written */
@@ -333,7 +449,8 @@ public final class SMTTextDocumentService implements TextDocumentService {
         ParsedDocument doc;
         try {
             List<String> args = configuration.args(List.of());
-            doc = DocumentParser.parse(uri, text, args, Checker.check(uri, text, args));
+            Checker.Checked checked = Checker.checkAndIndex(uri, text, args);
+            doc = DocumentParser.parse(uri, text, args, checked.diagnostics(), checked.index());
         } catch (ServerConfiguration.ConfigurationException e) {
             // the configuration was checked when it was set
             ServerLog.serverLog("configuration rejected while checking " + uri + ": " + e.getMessage());

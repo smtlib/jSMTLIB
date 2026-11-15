@@ -1,0 +1,146 @@
+package org.smtlib.lsp;
+
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.smtlib.ICommand;
+import org.smtlib.IExpr;
+import org.smtlib.IPrinter;
+import org.smtlib.ISource;
+import org.smtlib.IVisitor;
+import org.smtlib.SMT;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The identifiers of a checked document, each with the declaration type checking linked it to and its
+ * sort (#226), recorded as each command is checked: the test solver clears what it records on the nodes
+ * of assertions that a pop removes, so the links are taken at once. Declaration sites (declared and defined
+ * functions and constants, their parameters, and binders) are identifiers too, linked to themselves.
+ */
+public final class SymbolIndex {
+
+    /** An identifier in the document: its node, range, declaration (itself for a declaration site, null if
+     *  not linked) and sort as printed (or null) */
+    public record Occurrence(IExpr.IIdentifier node, Range range, IExpr.IIdentifier declaration, String sort) {}
+
+    private final List<Occurrence> occurrences = new ArrayList<>();
+    private final ISource source;
+    private final IPrinter printer = new SMT().smtConfig.defaultPrinter;
+
+    SymbolIndex(ISource source) {
+        this.source = source;
+    }
+
+    /** An index with nothing in it */
+    static SymbolIndex empty() {
+        return new SymbolIndex(null);
+    }
+
+    /** Records the identifiers of a command that has just been checked */
+    void add(ICommand cmd) {
+        if (source == null) return;
+        if (cmd instanceof ICommand.Ideclare_fun f) site(f.symbol());
+        else if (cmd instanceof ICommand.Ideclare_const c) site(c.symbol());
+        else if (cmd instanceof ICommand.Idefine_fun f) {
+            site(f.symbol());
+            for (IExpr.IDeclaration d : f.parameters()) site(d.parameter());
+            walk(f.expression());
+        } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
+            site(f.symbol());
+            for (IExpr.IDeclaration d : f.parameters()) site(d.parameter());
+            walk(f.expression());
+        } else if (cmd instanceof ICommand.Iassert a) {
+            walk(a.expr());
+        } else if (cmd instanceof ICommand.Icheck_sat_assuming c) {
+            for (IExpr e : c.terms()) walk(e);
+        } else if (cmd instanceof ICommand.Iget_value g) {
+            for (IExpr e : g.exprs()) walk(e);
+        }
+    }
+
+    private void site(IExpr.IIdentifier id) {
+        record(id, id);
+    }
+
+    /** Records the identifiers in the expression: binders as sites, others with their links */
+    private void walk(IExpr e) {
+        try {
+            e.accept(new IVisitor.TreeVisitor<Void>() {
+                @Override
+                public Void visit(IExpr.ISymbol s) {
+                    record(s, s.declaration());
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IDeclaration d) throws IVisitor.VisitorException {
+                    site(d.parameter());
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IBinding b) throws IVisitor.VisitorException {
+                    site(b.parameter());
+                    b.expr().accept(this);
+                    return null;
+                }
+            });
+        } catch (IVisitor.VisitorException ex) {
+            ServerLog.serverLog("indexing symbols: " + ex);
+        }
+    }
+
+    private void record(IExpr.IIdentifier id, IExpr.IIdentifier declaration) {
+        if (id.pos() == null || id.pos().source() != source) return;
+        String sort = id instanceof IExpr ex && ex.sort() != null ? printer.toString(ex.sort()) : null;
+        occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration, sort));
+    }
+
+    /** The identifier at the position, or null */
+    public Occurrence at(Position p) {
+        for (Occurrence o : occurrences) {
+            if (contains(o.range(), p)) return o;
+        }
+        return null;
+    }
+
+    /** Whether the declaration is in this document (not a theory's) */
+    public boolean inDocument(IExpr.IIdentifier declaration) {
+        return declaration != null && declaration.pos() != null && declaration.pos().source() == source;
+    }
+
+    /** The range of the occurrence's declaration in this document, or null */
+    public Range definition(Occurrence o) {
+        return inDocument(o.declaration()) ? PositionUtils.toRange(o.declaration().pos()) : null;
+    }
+
+    /** The ranges of every occurrence with the same declaration as o (the declaration's own included if
+     *  asked and in this document), in document order; empty if o is not linked */
+    public List<Range> references(Occurrence o, boolean includeDeclaration) {
+        List<Range> list = new ArrayList<>();
+        IExpr.IIdentifier key = o.declaration();
+        if (key == null) return list;
+        for (Occurrence x : occurrences) {
+            if (x.declaration() != key) continue;
+            if (x.node() == key && !includeDeclaration) continue;
+            if (!list.contains(x.range())) list.add(x.range());
+        }
+        if (includeDeclaration && inDocument(key)) {
+            Range r = PositionUtils.toRange(key.pos());
+            if (!list.contains(r)) list.add(0, r);
+        }
+        list.sort((a, b) -> a.getStart().getLine() != b.getStart().getLine()
+                ? Integer.compare(a.getStart().getLine(), b.getStart().getLine())
+                : Integer.compare(a.getStart().getCharacter(), b.getStart().getCharacter()));
+        return list;
+    }
+
+    static boolean contains(Range r, Position p) {
+        Position s = r.getStart();
+        Position e = r.getEnd();
+        if (p.getLine() < s.getLine() || p.getLine() > e.getLine()) return false;
+        if (p.getLine() == s.getLine() && p.getCharacter() < s.getCharacter()) return false;
+        return !(p.getLine() == e.getLine() && p.getCharacter() > e.getCharacter());
+    }
+}

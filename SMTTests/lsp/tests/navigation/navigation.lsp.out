@@ -1,0 +1,35 @@
+> open nav.smt2
+  (no diagnostics)
+> definition nav.smt2 4 43
+  2:14-2:15
+> definition nav.smt2 5 15
+  3:16-3:17
+> definition nav.smt2 6 29
+  6:16-6:17
+> definition nav.smt2 6 21
+  3:16-3:17
+> definition nav.smt2 4 40
+  4:17-4:18
+> definition nav.smt2 4 45
+  4:25-4:26
+> definition nav.smt2 7 33
+  7:19-7:20
+> definition nav.smt2 10 14
+  9:14-9:15
+> definition nav.smt2 5 10
+  (none)
+> references nav.smt2 3 16
+  3:16-3:17
+  5:15-5:16
+  6:21-6:22
+  7:41-7:42
+  10:19-10:20
+  12:12-12:13
+> highlight nav.smt2 2 14
+  2:14-2:15
+  4:43-4:44
+  6:19-6:20
+  7:31-7:32
+> references nav.smt2 6 16
+  6:16-6:17
+  6:29-6:30

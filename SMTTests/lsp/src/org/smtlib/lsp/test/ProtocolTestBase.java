@@ -32,6 +32,9 @@ public abstract class ProtocolTestBase {
     /** Timeout for operations that complete quickly (initialize, symbol lookup, etc.). */
     protected static final long SHORT_TIMEOUT = 5;
 
+    /** Timeout for the server's start and initialize response: a JVM start, slow on a loaded machine */
+    protected static final long LAUNCH_TIMEOUT = 30;
+
     /** Timeout for operations that involve a parse+debounce cycle. */
     protected static final long PARSE_TIMEOUT = 5;
 
@@ -113,7 +116,7 @@ public abstract class ProtocolTestBase {
                 "{\"processId\":null,\"rootUri\":null,\"capabilities\":" + capabilities
                 + (initializationOptions == null ? "" : ",\"initializationOptions\":" + initializationOptions)
                 + "}");
-        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        JsonObject resp = client.responseTo(id, LAUNCH_TIMEOUT, TimeUnit.SECONDS);
         assertNotNull("Server must respond to initialize; stderr:\n" + stderr(), resp);
         client.sendNotification("initialized", "{}");
         return resp;

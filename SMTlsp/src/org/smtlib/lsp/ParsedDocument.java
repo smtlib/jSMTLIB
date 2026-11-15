@@ -16,5 +16,6 @@ public record ParsedDocument(
         String text,
         ISource source,
         List<ICommand> commands,
-        List<Diagnostic> diagnostics
+        List<Diagnostic> diagnostics,
+        SymbolIndex index
 ) {}

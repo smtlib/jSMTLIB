@@ -17,6 +17,13 @@ public class DocumentParser {
     /** The parsed document, with the given diagnostics, parsed under the given jSMTLIB arguments */
     public static ParsedDocument parse(String uri, String text, List<String> args,
             List<org.eclipse.lsp4j.Diagnostic> diagnostics) throws ServerConfiguration.ConfigurationException {
+        return parse(uri, text, args, diagnostics, SymbolIndex.empty());
+    }
+
+    /** The parsed document, with the given diagnostics and symbol index, parsed under the given arguments */
+    public static ParsedDocument parse(String uri, String text, List<String> args,
+            List<org.eclipse.lsp4j.Diagnostic> diagnostics, SymbolIndex index)
+            throws ServerConfiguration.ConfigurationException {
         SMT smt = new SMT();
         ServerConfiguration.configure(smt, args, null);
         SMT.Configuration smtConfig = smt.smtConfig;
@@ -27,7 +34,7 @@ public class DocumentParser {
                     new CharSequenceReader(new StringReader(text)), null);
         } catch (Exception e) {
             ServerLog.serverLog("Failed to create source for " + uri + ": " + e);
-            return new ParsedDocument(uri, text, null, List.of(), diagnostics);
+            return new ParsedDocument(uri, text, null, List.of(), diagnostics, index);
         }
 
         var commands = new ArrayList<ICommand>();
@@ -43,6 +50,6 @@ public class DocumentParser {
             ServerLog.serverLog("Unexpected parse error for " + uri + ": " + e);
         }
 
-        return new ParsedDocument(uri, text, source, List.copyOf(commands), List.copyOf(diagnostics));
+        return new ParsedDocument(uri, text, source, List.copyOf(commands), List.copyOf(diagnostics), index);
     }
 }

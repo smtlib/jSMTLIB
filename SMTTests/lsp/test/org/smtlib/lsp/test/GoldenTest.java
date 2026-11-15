@@ -207,6 +207,43 @@ public class GoldenTest extends ProtocolTestBase {
                 assertNotNull("no response to query; stderr:\n" + stderr(), resp);
                 printRun(resp);
             }
+            case "definition", "references", "highlight", "prepareRename", "rename" -> {
+                String[] w = rest.split("\\s+", 4);   // a new name may contain spaces (|a b|)
+                String method = switch (command) {
+                    case "highlight" -> "documentHighlight";
+                    default -> command;
+                };
+                String params = "{\"textDocument\":{\"uri\":\"" + uri(w[0]) + "\"},\"position\":{\"line\":"
+                        + (Integer.parseInt(w[1]) - 1) + ",\"character\":" + (Integer.parseInt(w[2]) - 1) + "}"
+                        + (command.equals("references") ? ",\"context\":{\"includeDeclaration\":true}" : "")
+                        + (command.equals("rename") ? ",\"newName\":\"" + w[3] + "\"" : "") + "}";
+                int id = client.sendRequest("textDocument/" + method, params);
+                JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+                assertNotNull("no response to " + method + "; stderr:\n" + stderr(), resp);
+                if (resp.has("error")) {
+                    printError(resp.getAsJsonObject("error"));
+                } else if (resp.get("result").isJsonNull()) {
+                    out.append("  (none)\n");
+                } else if (command.equals("rename")) {
+                    for (var edits : resp.getAsJsonObject("result").getAsJsonObject("changes").entrySet()) {
+                        for (JsonElement e : edits.getValue().getAsJsonArray()) {
+                            JsonObject te = e.getAsJsonObject();
+                            out.append("  ").append(range(te.getAsJsonObject("range"))).append(" -> ")
+                               .append(te.get("newText").getAsString()).append('\n');
+                        }
+                    }
+                } else if (command.equals("prepareRename")) {
+                    JsonObject r = resp.getAsJsonObject("result");
+                    out.append("  ").append(range(r.getAsJsonObject("range"))).append(' ')
+                       .append(r.get("placeholder").getAsString()).append('\n');
+                } else {
+                    JsonArray a = resp.get("result").getAsJsonArray();
+                    if (a.isEmpty()) out.append("  (none)\n");
+                    for (JsonElement e : a) {
+                        out.append("  ").append(range(e.getAsJsonObject().getAsJsonObject("range"))).append('\n');
+                    }
+                }
+            }
             case "runTo" -> {
                 String[] w = rest.split("\\s+");
                 int id = client.sendRequest("workspace/executeCommand",

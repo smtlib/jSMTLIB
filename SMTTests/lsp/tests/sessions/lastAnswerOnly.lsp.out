@@ -16,6 +16,8 @@
   6:1-6:12 unsat (z3-4.16.0)  Run z3-4.16.0
   6:1-6:12 Show unsat core [command="(get-unsat-core)"]
 > hover twoAnswers.smt2 3 12
+  | `x` : `Int`, declared on line 2
+  | 
   | ```smt2
   | (assert (> x 0))
   | ```

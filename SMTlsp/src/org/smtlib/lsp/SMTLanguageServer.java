@@ -55,6 +55,11 @@ public class SMTLanguageServer implements LanguageServer, LanguageClientAware {
         caps.setDocumentSymbolProvider(Boolean.TRUE);
         caps.setWorkspaceSymbolProvider(Boolean.TRUE);
         caps.setHoverProvider(Boolean.TRUE);
+        caps.setDefinitionProvider(Boolean.TRUE);
+        caps.setDeclarationProvider(Boolean.TRUE);
+        caps.setReferencesProvider(Boolean.TRUE);
+        caps.setDocumentHighlightProvider(Boolean.TRUE);
+        caps.setRenameProvider(new RenameOptions(true));
         caps.setCodeLensProvider(new CodeLensOptions(false));
         caps.setExecuteCommandProvider(new ExecuteCommandOptions(
                 List.of(RunReport.RUN_SOLVER, RunReport.CANCEL_RUN, RunReport.RUN_BATCH, RunReport.DESCRIBE_OPTIONS,

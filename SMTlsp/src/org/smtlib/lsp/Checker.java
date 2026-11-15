@@ -29,8 +29,17 @@ public final class Checker {
 
     private Checker() {}
 
+    /** The diagnostics for the text, and the index of its symbols */
+    public record Checked(List<Diagnostic> diagnostics, SymbolIndex index) {}
+
     /** The diagnostics for the given text, checked with the given jSMTLIB arguments */
     public static List<Diagnostic> check(String uri, String text, List<String> args)
+            throws ServerConfiguration.ConfigurationException {
+        return checkAndIndex(uri, text, args).diagnostics();
+    }
+
+    /** The diagnostics for the given text, checked with the given jSMTLIB arguments, and its symbols */
+    public static Checked checkAndIndex(String uri, String text, List<String> args)
             throws ServerConfiguration.ConfigurationException {
         CheckingSMT smt = new CheckingSMT();
         Collector collector = new Collector(smt);
@@ -51,7 +60,7 @@ public final class Checker {
             ServerLog.serverLog("internal error checking " + uri + ": " + e);
             collector.add("jSMTLIB internal error while checking: " + e, DiagnosticSeverity.Error, null);
         }
-        return collector.diagnostics;
+        return new Checked(collector.diagnostics, smt.checker == null ? SymbolIndex.empty() : smt.checker.index);
     }
 
     /** Runs the commands on a {@link CheckingSolver} */
@@ -76,6 +85,7 @@ public final class Checker {
      */
     private static final class CheckingSolver extends Solver_test {
         ICommand current;
+        SymbolIndex index;
 
         CheckingSolver(SMT.Configuration config) {
             super(config, null);
@@ -85,7 +95,12 @@ public final class Checker {
         public IResponse execute(ICommand cmd) {
             current = cmd;
             try {
-                return super.execute(cmd);
+                IResponse r = super.execute(cmd);
+                if (cmd.pos() != null) {
+                    if (index == null) index = new SymbolIndex(cmd.pos().source());
+                    index.add(cmd);
+                }
+                return r;
             } finally {
                 current = null;
             }
