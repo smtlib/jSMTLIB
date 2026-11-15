@@ -250,14 +250,16 @@ Items are numbered continuously across phases.
 - **12.** Interactive sessions: core hook to keep the solver after a run; `jsmtlib.query`; model values on
   hover, `get-model`, unsat-core lens; "Run to here"; a limit on live sessions (done; core hook in #224).
 
-**Phase 2: navigation**
+**Phase 2: navigation (done)**
 - **13.** Core: record on each symbol use its declaration or binder during type checking; the checker keeps
-  the checked commands, replacing the server's separate parse.
-- **14.** Definition, declaration, references, document highlight.
-- **15.** Rename and prepareRename (user-declared symbols only).
-- **16.** Hover on a symbol: its declaration and sort; on a term: its sort.
-- **17.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting).
-- **18.** Hierarchical document symbols (declarations nested under their `push` level).
+  the checked commands, replacing the server's separate parse (done in #226;
+  the server snapshots the links as each command is checked, and still parses separately for symbols and
+  lenses).
+- **14.** Definition, declaration, references, document highlight. (done)
+- **15.** Rename and prepareRename (user-declared symbols only). (done)
+- **16.** Hover on a symbol: its declaration and sort (done); on a term: its sort (open).
+- **17.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting). (done)
+- **18.** Hierarchical document symbols (declarations nested under their `push` level). (done)
 
 **Phase 3: editing aids**
 - **19.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
