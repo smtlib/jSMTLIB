@@ -1,0 +1,14 @@
+> batchUris batch/missing.smt2 batch/c.smt2
+  documents 2
+  missing.smt2 error=Cannot read <dir>/batch/missing.smt2: no such file
+  c.smt2 solver=test exitCode=0 cancelled=false
+> request workspace/executeCommand {"command":"jsmtlib.runSolverBatch","arguments":[{}]}
+  error -32602: jsmtlib.runSolverBatch expects "uris" (an array) or "folder"
+> request workspace/executeCommand {"command":"jsmtlib.runSolverBatch","arguments":[{"uris":[1]}]}
+  error -32602: uris must be an array of strings: [1]
+> batch batch {"parallel":0}
+  error -32602: parallel must be at least 1: 0
+> batch batch {"args":["--timeout","abc"]}
+  error -32602: The --timeout option expects a numeric value, in seconds: abc
+> batch nosuchfolder
+  error -32602: Not a folder: <dir>/nosuchfolder

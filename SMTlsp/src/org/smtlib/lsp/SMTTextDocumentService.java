@@ -1,10 +1,7 @@
 package org.smtlib.lsp;
 
 import org.eclipse.lsp4j.*;
-import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
-import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
-import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.TextDocumentService;
 import org.smtlib.ICommand;
@@ -19,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -30,13 +26,13 @@ import java.util.concurrent.TimeUnit;
  *
  * On open/change/save, the document is (re)parsed and diagnostics are published.
  * Document symbols, workspace symbols, hover and code lenses are derived from the parsed AST.
- * Solver runs ({@link #runSolver}) add their errors to the diagnostics and their check-sat answers to
+ * Solver runs ({@link Runs}) add their errors to the diagnostics and their check-sat answers to
  * the code lenses, until the document next changes.
  *
  * Changes are debounced by {@value #DEBOUNCE_MS} ms so rapid edits don't
  * trigger unnecessary re-parses.
  */
-public class SMTTextDocumentService implements TextDocumentService {
+public final class SMTTextDocumentService implements TextDocumentService {
 
     private static final long DEBOUNCE_MS = 300;
 
@@ -53,30 +49,44 @@ public class SMTTextDocumentService implements TextDocumentService {
 
     /** The latest text of each open document */
     private final ConcurrentHashMap<String, String> texts = new ConcurrentHashMap<>();
-    /** The run in progress on each document */
-    private final ConcurrentHashMap<String, SolverRunner> runs = new ConcurrentHashMap<>();
-    /** The result of the last completed run on each document, until it changes */
-    private final ConcurrentHashMap<String, SolverRunner.Result> results = new ConcurrentHashMap<>();
-    private final ExecutorService runExecutor = Executors.newCachedThreadPool(r -> {
-        var t = new Thread(r, "smtlib-lsp-run");
-        t.setDaemon(true);
-        return t;
-    });
+    private final Runs runs;
 
     private volatile LanguageClient client;
-    private volatile boolean codeLensRefresh = false;
 
     public SMTTextDocumentService(ServerConfiguration configuration) {
         this.configuration = configuration;
+        this.runs = new Runs(configuration, this);
     }
 
     public void connect(LanguageClient client) {
         this.client = client;
+        runs.connect(client);
     }
 
-    /** Whether the client accepts workspace/codeLens/refresh */
-    void setCodeLensRefresh(boolean supported) {
-        codeLensRefresh = supported;
+    /** The solver runs of the documents */
+    Runs runs() {
+        return runs;
+    }
+
+    /** The latest text of the open document, or null if it is not open */
+    String text(String uri) {
+        return texts.get(uri);
+    }
+
+    /** The number of check-sat commands in the document's text */
+    int queryCount(String uri, String text) {
+        ParsedDocument doc = documents.get(uri);
+        List<ICommand> commands;
+        if (doc != null && doc.text().equals(text)) {
+            commands = doc.commands();
+        } else {
+            try {
+                commands = DocumentParser.parse(uri, text, configuration.args(List.of()), List.of()).commands();
+            } catch (ServerConfiguration.ConfigurationException e) {
+                return 0;   // the configuration was checked when it was set
+            }
+        }
+        return (int) commands.stream().filter(SolverRunner::isCheckSat).count();
     }
 
     /** Checks every open document again (after a configuration change) */
@@ -104,7 +114,7 @@ public class SMTTextDocumentService implements TextDocumentService {
         // Full sync: last change entry contains the full document text.
         String text = changes.get(changes.size() - 1).getText();
         texts.put(uri, text);
-        results.remove(uri);
+        runs.forget(uri);
         scheduleReparse(uri, text);
     }
 
@@ -124,9 +134,9 @@ public class SMTTextDocumentService implements TextDocumentService {
         String uri = params.getTextDocument().getUri();
         texts.remove(uri);
         documents.remove(uri);
-        results.remove(uri);
+        runs.forget(uri);
         cancelPending(uri);
-        cancelRun(uri);
+        runs.cancelRun(uri);
         // Clear diagnostics for this document.
         if (client != null)
             client.publishDiagnostics(new PublishDiagnosticsParams(uri, List.of()));
@@ -210,77 +220,7 @@ public class SMTTextDocumentService implements TextDocumentService {
 
     public void shutdown() {
         executor.shutdownNow();
-        for (String uri : runs.keySet()) cancelRun(uri);
-        runExecutor.shutdownNow();
-    }
-
-    // -----------------------------------------------------------------------
-    // Solver runs
-    // -----------------------------------------------------------------------
-
-    /**
-     * Runs the solver on the document's latest text, with the given extra jSMTLIB arguments; a run in
-     * progress on the document is cancelled. Cancelling the returned future stops the solver.
-     */
-    CompletableFuture<Object> runSolver(String uri, List<String> extraArgs) {
-        String text = texts.get(uri);
-        if (text == null) return failed(ResponseErrorCode.InvalidParams, "The document is not open: " + uri);
-        List<String> args = configuration.args(extraArgs);
-        try {
-            ServerConfiguration.check(args);
-        } catch (ServerConfiguration.ConfigurationException e) {
-            return failed(ResponseErrorCode.InvalidParams, e.getMessage());
-        }
-        SolverRunner runner = new SolverRunner();
-        SolverRunner previous = runs.put(uri, runner);
-        if (previous != null) previous.cancel();
-        CompletableFuture<Object> future = new CompletableFuture<>();
-        future.whenComplete((r, ex) -> {
-            if (future.isCancelled()) runner.cancel();
-        });
-        runExecutor.submit(() -> {
-            try {
-                SolverRunner.Result result = runner.run(uri, text, args);
-                runs.remove(uri, runner);
-                if (!result.cancelled() && text.equals(texts.get(uri))) {
-                    results.put(uri, result);
-                    publish(uri);
-                    refreshCodeLenses();
-                }
-                report(result);
-                future.complete(RunReport.toJson(result));
-            } catch (ServerConfiguration.ConfigurationException | RuntimeException e) {
-                runs.remove(uri, runner);
-                future.completeExceptionally(e);
-            }
-        });
-        return future;
-    }
-
-    /** Stops the run in progress on the document; returns whether there was one */
-    boolean cancelRun(String uri) {
-        SolverRunner runner = runs.remove(uri);
-        if (runner == null) return false;
-        runner.cancel();
-        return true;
-    }
-
-    private static CompletableFuture<Object> failed(ResponseErrorCode code, String message) {
-        return CompletableFuture.failedFuture(new ResponseErrorException(new ResponseError(code, message, null)));
-    }
-
-    /** Shows a run's summary as a message and its transcript in the log */
-    private void report(SolverRunner.Result result) {
-        LanguageClient c = client;
-        if (c == null) return;
-        c.logMessage(new MessageParams(MessageType.Log, RunReport.transcript(result)));
-        c.showMessage(new MessageParams(result.exitCode() == 0 ? MessageType.Info : MessageType.Warning,
-                RunReport.summary(result)));
-    }
-
-    private void refreshCodeLenses() {
-        LanguageClient c = client;
-        if (c != null && codeLensRefresh) c.refreshCodeLenses();
+        runs.shutdown();
     }
 
     // -----------------------------------------------------------------------
@@ -294,7 +234,7 @@ public class SMTTextDocumentService implements TextDocumentService {
         ParsedDocument doc = documents.get(uri);
         List<CodeLens> lenses = new ArrayList<>();
         if (doc != null) {
-            SolverRunner.Result result = results.get(uri);
+            SolverRunner.Result result = runs.result(uri);
             String run = "Run " + configuration.solverName();
             for (ICommand cmd : doc.commands()) {
                 if (!SolverRunner.isCheckSat(cmd) || cmd.pos() == null) continue;
@@ -344,12 +284,12 @@ public class SMTTextDocumentService implements TextDocumentService {
     }
 
     /** Publishes the document's checking diagnostics, and those of the last solver run */
-    private void publish(String uri) {
+    void publish(String uri) {
         LanguageClient c = client;
         ParsedDocument doc = documents.get(uri);
         if (c == null || doc == null) return;
         List<Diagnostic> all = new ArrayList<>(doc.diagnostics());
-        SolverRunner.Result result = results.get(uri);
+        SolverRunner.Result result = runs.result(uri);
         if (result != null) all.addAll(result.diagnostics());
         c.publishDiagnostics(new PublishDiagnosticsParams(uri, all));
     }

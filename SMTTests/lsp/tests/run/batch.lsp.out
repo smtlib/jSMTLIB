@@ -1,0 +1,21 @@
+> capabilities {"window":{"workDoneProgress":true}}
+> batch batch {"parallel":2}
+  documents 3
+  a.smt2 solver=test exitCode=0 status=unknown cancelled=false
+  b.smt2 solver=test exitCode=1 status=unknown cancelled=false
+  c.smt2 solver=test exitCode=0 cancelled=false
+> progress
+  begin title=Running test on 3 documents message=0 of 3 documents percentage=0 cancellable=true
+  report message=1 of 3 documents percentage=33
+  report message=2 of 3 documents percentage=66
+  report message=3 of 3 documents percentage=100
+  end message=jSMTLIB batch of 3 documents: 1 unknown, 1 with errors, 1 no check-sat
+> diagnostics b.smt2
+  2:9-2:10 error jsmtlib:test: Unknown constant symbol q
+> log
+  | jSMTLIB batch:
+  | <dir>/batch/a.smt2: unknown (exit code 0)
+  | <dir>/batch/b.smt2: unknown (exit code 1)
+  | <dir>/batch/c.smt2: no check-sat (exit code 0)
+> message
+  info: jSMTLIB batch of 3 documents: 1 unknown, 1 with errors, 1 no check-sat

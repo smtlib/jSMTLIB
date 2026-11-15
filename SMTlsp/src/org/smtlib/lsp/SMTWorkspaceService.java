@@ -1,7 +1,10 @@
 package org.smtlib.lsp;
 
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import org.eclipse.lsp4j.ConfigurationItem;
+import org.eclipse.lsp4j.ConfigurationParams;
 import org.eclipse.lsp4j.DidChangeConfigurationParams;
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
 import org.eclipse.lsp4j.ExecuteCommandParams;
@@ -37,18 +40,60 @@ public class SMTWorkspaceService implements WorkspaceService {
         this.client = client;
     }
 
-    /** Takes jsmtlib.args from the settings, if present; a rejected list leaves the configuration unchanged */
+    /** Whether the client answers workspace/configuration, so that the setting is pulled */
+    private volatile boolean pull = false;
+
+    void setPull(boolean pull) {
+        this.pull = pull;
+    }
+
+    /**
+     * With a client that answers workspace/configuration, the notification only signals a change and
+     * the setting is pulled. Otherwise jsmtlib.args is taken from the notification, if it is there.
+     */
     @Override
     public void didChangeConfiguration(DidChangeConfigurationParams params) {
         ServerLog.serverLog("[workspace/didChangeConfiguration]");
+        if (pull) {
+            pullSettings();
+            return;
+        }
         try {
             List<String> args = ServerConfiguration.argsFrom(params.getSettings());
             if (args == null) return;
-            configuration.setSettingsArgs(args);
+            apply(args);
         } catch (ServerConfiguration.ConfigurationException e) {
             SMTLanguageServer.reportConfigurationError(client, "jsmtlib.args", e);
-            return;
         }
+    }
+
+    /**
+     * Asks the client for the jsmtlib section of its settings, if it answers such requests, and applies
+     * its args; a client without the setting answers null, which leaves the setting's layer empty
+     */
+    void pullSettings() {
+        LanguageClient c = client;
+        if (!pull || c == null) return;
+        ConfigurationItem item = new ConfigurationItem();
+        item.setSection("jsmtlib");
+        c.configuration(new ConfigurationParams(List.of(item))).thenAccept(values -> {
+            try {
+                Object section = values == null || values.isEmpty() ? null : values.get(0);
+                List<String> args = section == null || section instanceof JsonNull ? null
+                        : ServerConfiguration.argsFrom(section);
+                apply(args == null ? List.of() : args);
+            } catch (ServerConfiguration.ConfigurationException e) {
+                SMTLanguageServer.reportConfigurationError(c, "jsmtlib.args", e);
+            }
+        }).exceptionally(e -> {
+            ServerLog.serverLog("workspace/configuration failed: " + e);
+            return null;
+        });
+    }
+
+    /** Sets the setting's layer and rechecks the open documents; throws if the arguments are rejected */
+    private void apply(List<String> args) throws ServerConfiguration.ConfigurationException {
+        configuration.setSettingsArgs(args);
         textDocumentService.recheckAll();
     }
 
@@ -71,23 +116,29 @@ public class SMTWorkspaceService implements WorkspaceService {
         return CompletableFuture.completedFuture(Either.forRight(results));
     }
 
-    /** jsmtlib.runSolver and jsmtlib.cancelRun; the argument is { "uri": ..., "args": [...] } */
+    /** jsmtlib.runSolver and jsmtlib.cancelRun, whose argument is { "uri": ..., "args": [...] }, and
+     *  jsmtlib.runSolverBatch (see Runs.runBatch) */
     @Override
     public CompletableFuture<Object> executeCommand(ExecuteCommandParams params) {
         String command = params.getCommand();
         ServerLog.serverLog("[workspace/executeCommand] command=" + command);
         List<Object> arguments = params.getArguments();
         JsonObject arg = arguments != null && !arguments.isEmpty() && arguments.get(0) instanceof JsonObject o ? o : null;
+        if (RunReport.RUN_BATCH.equals(command)) {
+            if (arg == null) return invalid(command + " expects an argument { \"uris\": [...] } or { \"folder\": ... }");
+            return textDocumentService.runs().runBatch(arg, params.getWorkDoneToken());
+        }
         String uri = arg != null && arg.get("uri") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : null;
         if (uri == null) return invalid(command + " expects an argument { \"uri\": <document URI> }");
         try {
             switch (command) {
                 case RunReport.RUN_SOLVER: {
                     List<String> extra = ServerConfiguration.argsFrom(arg);
-                    return textDocumentService.runSolver(uri, extra == null ? List.of() : extra);
+                    return textDocumentService.runs().runSolver(uri, extra == null ? List.of() : extra,
+                            params.getWorkDoneToken());
                 }
                 case RunReport.CANCEL_RUN:
-                    return CompletableFuture.completedFuture(textDocumentService.cancelRun(uri));
+                    return CompletableFuture.completedFuture(textDocumentService.runs().cancelRun(uri));
                 default:
                     return invalid("Unknown command: " + command);
             }

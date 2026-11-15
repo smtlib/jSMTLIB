@@ -104,8 +104,13 @@ public abstract class ProtocolTestBase {
 
     /** Sends initialize (with the given initializationOptions JSON, or none if null) and returns the response */
     protected JsonObject initialize(String initializationOptions) throws Exception {
+        return initialize(initializationOptions, "{}");
+    }
+
+    /** Sends initialize with the given initializationOptions (none if null) and client capabilities */
+    protected JsonObject initialize(String initializationOptions, String capabilities) throws Exception {
         int id = client.sendRequest("initialize",
-                "{\"processId\":null,\"rootUri\":null,\"capabilities\":{}"
+                "{\"processId\":null,\"rootUri\":null,\"capabilities\":" + capabilities
                 + (initializationOptions == null ? "" : ",\"initializationOptions\":" + initializationOptions)
                 + "}");
         JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);

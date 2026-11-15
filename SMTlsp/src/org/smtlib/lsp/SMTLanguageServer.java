@@ -56,18 +56,40 @@ public class SMTLanguageServer implements LanguageServer, LanguageClientAware {
         caps.setWorkspaceSymbolProvider(Boolean.TRUE);
         caps.setHoverProvider(Boolean.TRUE);
         caps.setCodeLensProvider(new CodeLensOptions(false));
-        caps.setExecuteCommandProvider(new ExecuteCommandOptions(List.of(RunReport.RUN_SOLVER, RunReport.CANCEL_RUN)));
+        caps.setExecuteCommandProvider(new ExecuteCommandOptions(
+                List.of(RunReport.RUN_SOLVER, RunReport.CANCEL_RUN, RunReport.RUN_BATCH)));
 
         var workspace = params.getCapabilities() == null ? null : params.getCapabilities().getWorkspace();
-        textDocumentService.setCodeLensRefresh(workspace != null && workspace.getCodeLens() != null
+        textDocumentService.runs().setCodeLensRefresh(workspace != null && workspace.getCodeLens() != null
                 && Boolean.TRUE.equals(workspace.getCodeLens().getRefreshSupport()));
+        var window = params.getCapabilities() == null ? null : params.getCapabilities().getWindow();
+        textDocumentService.runs().setProgressCreate(window != null
+                && Boolean.TRUE.equals(window.getWorkDoneProgress()));
+        workspaceService.setPull(workspace != null && Boolean.TRUE.equals(workspace.getConfiguration()));
+        registerConfiguration = workspace != null && workspace.getDidChangeConfiguration() != null
+                && Boolean.TRUE.equals(workspace.getDidChangeConfiguration().getDynamicRegistration());
 
         return CompletableFuture.completedFuture(new InitializeResult(caps));
     }
 
+    /** Whether to register for workspace/didChangeConfiguration (clients that send it only then) */
+    private boolean registerConfiguration = false;
+
+    /** Registers for configuration changes where the client wants that, and pulls jsmtlib.args */
     @Override
     public void initialized(InitializedParams params) {
         ServerLog.serverLog("[initialized]");
+        if (registerConfiguration && client != null) {
+            client.registerCapability(new RegistrationParams(List.of(
+                    new Registration("jsmtlib-configuration", "workspace/didChangeConfiguration", null))));
+        }
+        workspaceService.pullSettings();
+    }
+
+    /** window/workDoneProgress/cancel: stops the run or batch the progress belongs to */
+    @Override
+    public void cancelProgress(WorkDoneProgressCancelParams params) {
+        textDocumentService.runs().cancelProgress(params.getToken());
     }
 
     @Override

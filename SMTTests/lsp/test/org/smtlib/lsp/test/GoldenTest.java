@@ -47,6 +47,13 @@ public class GoldenTest extends ProtocolTestBase {
     private final File script;
     private final StringBuilder out = new StringBuilder();
     private boolean launched = false;
+    /** The client capabilities the next initialize declares */
+    private String capabilities = "{}";
+    /** What the client answers workspace/configuration with: the jsmtlib section */
+    private volatile String configuration = "null";
+    /** The server-to-client requests received and not yet printed, as "method params" */
+    private final java.util.List<String> requestsSeen = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private Thread responder;
 
     public GoldenTest(String name) {
         script = new File(testsDir(), name);
@@ -66,7 +73,9 @@ public class GoldenTest extends ProtocolTestBase {
             String[] words = line.split("\\s+", 2);
             step(words[0], words.length > 1 ? words[1] : "");
         }
-        compare(out.toString());
+        // paths of the files beside the script differ from machine to machine
+        String dir = script.getParentFile().toPath().toUri().toString();
+        compare(out.toString().replace(dir, "<dir>/").replace(script.getParentFile().getPath(), "<dir>"));
     }
 
     private File goldenFile() {
@@ -90,23 +99,69 @@ public class GoldenTest extends ProtocolTestBase {
     // Steps
     // -----------------------------------------------------------------------
 
+    /** Launches the server and starts answering its requests */
+    private void launchServer(String... args) throws Exception {
+        launch(args);
+        launched = true;
+        responder = new Thread(this::respond, "golden-responder");
+        responder.setDaemon(true);
+        responder.start();
+    }
+
+    /** Answers each server-to-client request (workspace/configuration with 'configuration', others with
+     *  null) and records it */
+    private void respond() {
+        try {
+            while (true) {
+                JsonObject req = client.nextRequest(1, TimeUnit.HOURS);
+                if (req == null) continue;
+                String method = req.get("method").getAsString();
+                requestsSeen.add(method + (req.has("params") ? " " + req.get("params") : ""));
+                if (method.equals("workspace/configuration")) {
+                    int n = req.getAsJsonObject("params").getAsJsonArray("items").size();
+                    StringBuilder answer = new StringBuilder("[");
+                    for (int i = 0; i < n; i++) answer.append(i > 0 ? "," : "").append(configuration);
+                    client.respond(req.get("id"), answer.append("]").toString());
+                } else {
+                    client.respond(req.get("id"), "null");
+                }
+            }
+        } catch (InterruptedException | IOException e) {
+            // the test is over
+        }
+    }
+
+    @Override
+    protected void stopServer() throws Exception {
+        if (responder != null) responder.interrupt();
+        super.stopServer();
+    }
+
     private void step(String command, String rest) throws Exception {
-        if (!launched && !command.equals("launch") && !command.equals("initialize")) {
-            startServer();
-            launched = true;
+        if (!launched && !command.equals("launch") && !command.equals("initialize")
+                && !command.equals("capabilities") && !command.equals("configuration")) {
+            launchServer();
+            initialize(null, capabilities);
         }
         switch (command) {
-            case "launch" -> {
-                launch(rest.isEmpty() ? new String[0] : rest.split("\\s+"));
-                launched = true;
-            }
+            case "launch" -> launchServer(rest.isEmpty() ? new String[0] : rest.split("\\s+"));
+            case "capabilities" -> capabilities = rest;
+            case "configuration" -> configuration = rest;
             case "initialize" -> {
-                if (!launched) {
-                    launch();
-                    launched = true;
-                }
-                JsonObject resp = initialize(rest.isEmpty() ? null : rest);
+                if (!launched) launchServer();
+                JsonObject resp = initialize(rest.isEmpty() ? null : rest, capabilities);
                 if (resp.has("error")) printError(resp.getAsJsonObject("error"));
+            }
+            case "requests" -> {
+                // the requests so far: wait until none has arrived for a moment
+                int seen = -1;
+                while (seen != requestsSeen.size()) {
+                    seen = requestsSeen.size();
+                    Thread.sleep(300);
+                }
+                if (requestsSeen.isEmpty()) out.append("  (no requests)\n");
+                for (String r : requestsSeen) out.append("  ").append(r).append('\n');
+                requestsSeen.clear();
             }
             case "open" -> {
                 didOpen(uri(rest), read(rest));
@@ -118,6 +173,44 @@ public class GoldenTest extends ProtocolTestBase {
                 printDiagnostics(w[0]);
             }
             case "diagnostics" -> printDiagnostics(rest);
+            case "openAs" -> {
+                String[] w = rest.split("\\s+");
+                didOpen(realUri(w[0]), read(w[1]));
+                printDiagnostics(w[0]);
+            }
+            case "progress" -> {
+                // the progress notifications so far: wait until none has arrived for a moment
+                JsonObject p;
+                while ((p = client.nextNotification("$/progress", 500, TimeUnit.MILLISECONDS)) != null) {
+                    JsonObject v = p.getAsJsonObject("params").getAsJsonObject("value");
+                    out.append("  ").append(v.get("kind").getAsString());
+                    for (String f : new String[] { "title", "message", "percentage", "cancellable" }) {
+                        if (v.has(f)) out.append(' ').append(f).append('=').append(v.get(f).getAsString());
+                    }
+                    out.append('\n');
+                }
+            }
+            case "batch", "batchUris" -> {
+                String[] w = rest.split("\\s+", command.equals("batch") ? 2 : 0);
+                JsonObject arg = new JsonObject();
+                if (command.equals("batch")) {
+                    arg.addProperty("folder", realUri(w[0]));
+                    if (w.length > 1) {
+                        for (var e : com.google.gson.JsonParser.parseString(w[1]).getAsJsonObject().entrySet()) {
+                            arg.add(e.getKey(), e.getValue());
+                        }
+                    }
+                } else {
+                    JsonArray uris = new JsonArray();
+                    for (String f : w) uris.add(realUri(f));
+                    arg.add("uris", uris);
+                }
+                int id = client.sendRequest("workspace/executeCommand",
+                        "{\"command\":\"jsmtlib.runSolverBatch\",\"arguments\":[" + arg + "]}");
+                JsonObject resp = client.responseTo(id, RUN_TIMEOUT, TimeUnit.SECONDS);
+                assertNotNull("no response to batch; stderr:\n" + stderr(), resp);
+                printBatch(resp);
+            }
             case "settings" -> client.sendNotification("workspace/didChangeConfiguration",
                     "{\"settings\":" + rest + "}");
             case "message" -> {
@@ -168,12 +261,39 @@ public class GoldenTest extends ProtocolTestBase {
         return "file:///lsp-tests/" + file;
     }
 
+    /** The real URI of a file or folder beside the script (as the server writes file URIs) */
+    private String realUri(String file) {
+        return new File(script.getParentFile(), file).toPath().toUri().toString();
+    }
+
+    /** A batch result: per document its file name and outcome (not its time) */
+    private void printBatch(JsonObject resp) {
+        if (resp.has("error")) {
+            printError(resp.getAsJsonObject("error"));
+            return;
+        }
+        JsonObject r = resp.getAsJsonObject("result");
+        out.append("  documents ").append(r.get("documents").getAsInt())
+           .append(r.get("cancelled").getAsBoolean() ? ", cancelled" : "").append('\n');
+        for (JsonElement e : r.getAsJsonArray("results")) {
+            JsonObject d = e.getAsJsonObject();
+            String u = d.get("uri").getAsString();
+            out.append("  ").append(u.substring(u.lastIndexOf('/') + 1));
+            for (var f : d.entrySet()) {
+                if (f.getKey().equals("uri") || f.getKey().equals("milliseconds")) continue;
+                out.append(' ').append(f.getKey()).append('=')
+                   .append(f.getValue().isJsonNull() ? "null" : f.getValue().getAsString());
+            }
+            out.append('\n');
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Rendering (lines and columns 1-based)
     // -----------------------------------------------------------------------
 
     private void printDiagnostics(String file) throws Exception {
-        JsonObject n = nextDiagsForUri(uri(file), PARSE_TIMEOUT);
+        JsonObject n = nextDiagsFor("/" + file, PARSE_TIMEOUT);
         if (n == null) {
             out.append("  (no diagnostics published)\n");
             return;

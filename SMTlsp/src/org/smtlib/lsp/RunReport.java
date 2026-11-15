@@ -10,6 +10,7 @@ final class RunReport {
 
     static final String RUN_SOLVER = "jsmtlib.runSolver";
     static final String CANCEL_RUN = "jsmtlib.cancelRun";
+    static final String RUN_BATCH = "jsmtlib.runSolverBatch";
 
     private RunReport() {}
 
@@ -37,6 +38,39 @@ final class RunReport {
         StringBuilder sb = new StringBuilder("jSMTLIB run of " + r.solver() + ":");
         for (SolverRunner.Entry e : r.transcript()) {
             sb.append('\n').append(e.line() < 0 ? "    " : String.format("%3d ", e.line() + 1)).append(e.text());
+        }
+        return sb.toString();
+    }
+
+    /** One line for a batch: how many documents ended with each answer, failed, or were cancelled */
+    static String batchSummary(List<Map<String, Object>> entries, boolean cancelled) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Map<String, Object> e : entries) {
+            String outcome = e.containsKey("error") ? "failed"
+                    : Boolean.TRUE.equals(e.get("cancelled")) ? "cancelled"
+                    : !Integer.valueOf(0).equals(e.get("exitCode")) ? "with errors"
+                    : e.get("status") == null ? "no check-sat" : (String) e.get("status");
+            counts.merge(outcome, 1, Integer::sum);
+        }
+        StringBuilder sb = new StringBuilder("jSMTLIB batch of " + entries.size() + " documents"
+                + (cancelled ? " (cancelled)" : "") + ":");
+        String sep = " ";
+        for (var c : counts.entrySet()) {
+            sb.append(sep).append(c.getValue()).append(' ').append(c.getKey());
+            sep = ", ";
+        }
+        return sb.toString();
+    }
+
+    /** One line per document of a batch: its URI and outcome */
+    static String batchTranscript(List<Map<String, Object>> entries) {
+        StringBuilder sb = new StringBuilder("jSMTLIB batch:");
+        for (Map<String, Object> e : entries) {
+            sb.append('\n').append(e.get("uri")).append(": ");
+            if (e.containsKey("error")) sb.append("failed: ").append(e.get("error"));
+            else if (Boolean.TRUE.equals(e.get("cancelled"))) sb.append("cancelled");
+            else sb.append(e.get("status") == null ? "no check-sat" : e.get("status"))
+                    .append(" (exit code ").append(e.get("exitCode")).append(')');
         }
         return sb.toString();
     }

@@ -118,6 +118,66 @@ public class RunSolverTest extends ProtocolTestBase {
     }
 
     @Test
+    public void progressCancelStopsTheRun() throws Exception {
+        String silent = silentSolver();
+        launch();
+        initialize(null, "{\"window\":{\"workDoneProgress\":true}}");
+        openAndCheck(URI, SAT);
+        int id = sendRun(URI, "[\"--solver\",\"z3-4.16.0\",\"--exec\",\"" + silent + "\"]");
+        JsonObject create = client.nextRequest("window/workDoneProgress/create", SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull(create);
+        client.respond(create.get("id"), "null");
+        String token = create.getAsJsonObject("params").get("token").toString();
+        assertNotNull(client.nextNotification("$/progress", SHORT_TIMEOUT, TimeUnit.SECONDS));   // begin
+        assertSolverProcesses(1);
+        client.sendNotification("window/workDoneProgress/cancel", "{\"token\":" + token + "}");
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("the cancelled run must answer; stderr:\n" + stderr(), resp);
+        assertTrue(resp.toString(), resp.getAsJsonObject("result").get("cancelled").getAsBoolean());
+        assertNoSolverProcesses();
+    }
+
+    @Test
+    public void cancelRequestStopsABatch() throws Exception {
+        String silent = silentSolver();
+        startServer();
+        java.nio.file.Path dir = Files.createTempDirectory("lsp-batch");
+        java.nio.file.Path a = Files.writeString(dir.resolve("a.smt2"), SAT);
+        java.nio.file.Path b = Files.writeString(dir.resolve("b.smt2"), SAT);
+        int id = client.sendRequest("workspace/executeCommand",
+                "{\"command\":\"jsmtlib.runSolverBatch\",\"arguments\":[{\"uris\":[\"" + a.toUri() + "\",\""
+                + b.toUri() + "\"],\"parallel\":2,\"args\":[\"--solver\",\"z3-4.16.0\",\"--exec\",\"" + silent + "\"]}]}");
+        assertSolverProcesses(2);
+        client.sendNotification("$/cancelRequest", "{\"id\":" + id + "}");
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("the cancelled batch must answer; stderr:\n" + stderr(), resp);
+        assertEquals(resp.toString(), -32800, resp.getAsJsonObject("error").get("code").getAsInt());
+        assertNoSolverProcesses();
+    }
+
+    /** Within a few seconds the server has (at least) n child processes: the solvers are running */
+    private void assertSolverProcesses(int n) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SHORT_TIMEOUT);
+        while (server.toHandle().children().filter(ProcessHandle::isAlive).count() < n
+                && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertTrue("expected " + n + " solver processes",
+                server.toHandle().children().filter(ProcessHandle::isAlive).count() >= n);
+    }
+
+    /** Within a few seconds the server has no child processes (the solvers it started are stopped) */
+    private void assertNoSolverProcesses() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SHORT_TIMEOUT);
+        long n;
+        while ((n = server.toHandle().descendants().filter(ProcessHandle::isAlive).count()) > 0
+                && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertEquals("solver processes still running", 0, n);
+    }
+
+    @Test
     public void realSolverRun() throws Exception {
         String dir = System.getenv("SMT_SOLVER_DIR");
         Assume.assumeTrue("z3-4.16.0 not present", dir != null && new File(dir, "z3-4.16.0").exists());

@@ -1,0 +1,9 @@
+> openAs batch/a.smt2 error.smt2
+  2:9-2:10 error smtlib: Unknown constant symbol q
+> batchUris batch/a.smt2 batch/c.smt2
+  documents 2
+  a.smt2 solver=test exitCode=1 status=unknown cancelled=false
+  c.smt2 solver=test exitCode=0 cancelled=false
+> diagnostics batch/a.smt2
+  2:9-2:10 error smtlib: Unknown constant symbol q
+  2:9-2:10 error jsmtlib:test: Unknown constant symbol q

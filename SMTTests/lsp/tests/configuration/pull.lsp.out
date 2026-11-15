@@ -1,0 +1,14 @@
+> capabilities {"workspace":{"configuration":true}}
+> configuration {"args":["--relax"]}
+> initialize
+> requests
+  workspace/configuration {"items":[{"section":"jsmtlib"}]}
+> open rdl.smt2
+  4:1-4:18 warning smtlib: :foo is not a standard set-info attribute
+> configuration {"args":[]}
+> settings {"jsmtlib":{"args":["--relax"]}}
+> diagnostics rdl.smt2
+  3:9-3:24 error smtlib: The rhs must be a numeral, a negated numeral, or (/ c n) with n a nonzero numeral: (< (- x x) 1.5)
+  4:1-4:18 warning smtlib: :foo is not a standard set-info attribute
+> requests
+  workspace/configuration {"items":[{"section":"jsmtlib"}]}

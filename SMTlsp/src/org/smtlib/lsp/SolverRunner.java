@@ -31,6 +31,17 @@ public final class SolverRunner {
 
     private final RunningSMT smt = new RunningSMT();
     private volatile boolean cancelled = false;
+    /** Told the number of check-sat commands answered so far, after each one */
+    private final java.util.function.IntConsumer onAnswer;
+
+    public SolverRunner() {
+        this(n -> { });
+    }
+
+    /** A runner that tells onAnswer the number of check-sat commands answered, after each one */
+    public SolverRunner(java.util.function.IntConsumer onAnswer) {
+        this.onAnswer = onAnswer;
+    }
 
     /** Runs the text with the given jSMTLIB arguments (already checked) */
     public Result run(String uri, String text, List<String> args) throws ServerConfiguration.ConfigurationException {
@@ -77,6 +88,7 @@ public final class SolverRunner {
     private final class RunningSMT extends SMT {
         volatile ISolver running;
         ICommand reporting;
+        int answered = 0;
 
         @Override
         public ISolver startSolver(SMT.Configuration config, String solvername, String executable) {
@@ -93,6 +105,7 @@ public final class SolverRunner {
                 return super.report(command, result);
             } finally {
                 reporting = null;
+                if (isCheckSat(command)) onAnswer.accept(++answered);
             }
         }
 

@@ -106,10 +106,34 @@ public class RawLspClient {
         }
     }
 
-    /** The next notification with the given method, discarding others, or null on timeout */
-    public JsonObject nextNotification(String method, long timeout, TimeUnit unit)
+    /** Notifications read from the queue while waiting for another method, oldest first */
+    private final java.util.LinkedList<JsonObject> deferred = new java.util.LinkedList<>();
+
+    /** The next notification with the given method, or null on timeout; notifications with other methods
+     *  stay queued, in order */
+    public synchronized JsonObject nextNotification(String method, long timeout, TimeUnit unit)
             throws InterruptedException {
-        return next(notifications, method, timeout, unit);
+        for (var it = deferred.iterator(); it.hasNext();) {
+            JsonObject msg = it.next();
+            if (method.equals(msg.get("method").getAsString())) {
+                it.remove();
+                return msg;
+            }
+        }
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        while (true) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) return null;
+            JsonObject msg = notifications.poll(remaining, TimeUnit.NANOSECONDS);
+            if (msg == null) return null;
+            if (method.equals(msg.get("method").getAsString())) return msg;
+            deferred.add(msg);
+        }
+    }
+
+    /** The next server-to-client request, whatever its method, or null on timeout */
+    public JsonObject nextRequest(long timeout, TimeUnit unit) throws InterruptedException {
+        return requests.poll(timeout, unit);
     }
 
     /** The next server-to-client request with the given method, discarding others, or null on timeout */
