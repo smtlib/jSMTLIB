@@ -1,0 +1,6 @@
+(set-logic QF_LIA)
+(declare-fun x () Int)
+(assert (! (> x 0) :named a1))
+(assert (! (< x 10) :named a2))
+(assert (! (< x 0) :named a3))
+(check-sat)

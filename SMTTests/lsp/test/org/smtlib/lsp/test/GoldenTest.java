@@ -138,6 +138,12 @@ public class GoldenTest extends ProtocolTestBase {
     }
 
     private void step(String command, String rest) throws Exception {
+        if (command.equals("requires")) {
+            String dir = System.getenv("SMT_SOLVER_DIR");
+            org.junit.Assume.assumeTrue(rest + " is not present",
+                    dir != null && (new File(dir, rest).exists() || new File(dir, rest + ".exe").exists()));
+            return;
+        }
         if (!launched && !command.equals("launch") && !command.equals("initialize")
                 && !command.equals("capabilities") && !command.equals("configuration")) {
             launchServer();
@@ -173,6 +179,43 @@ public class GoldenTest extends ProtocolTestBase {
                 printDiagnostics(w[0]);
             }
             case "diagnostics" -> printDiagnostics(rest);
+            case "close" -> {
+                didClose(uri(rest));
+                printDiagnostics(rest);
+            }
+            case "hover" -> {
+                String[] w = rest.split("\\s+");
+                int id = client.sendRequest("textDocument/hover", "{\"textDocument\":{\"uri\":\"" + uri(w[0])
+                        + "\"},\"position\":{\"line\":" + (Integer.parseInt(w[1]) - 1) + ",\"character\":"
+                        + (Integer.parseInt(w[2]) - 1) + "}}");
+                JsonObject resp = client.responseTo(id, RUN_TIMEOUT, TimeUnit.SECONDS);
+                assertNotNull("no response to hover; stderr:\n" + stderr(), resp);
+                if (resp.get("result").isJsonNull()) out.append("  (no hover)\n");
+                else for (String l : resp.getAsJsonObject("result").getAsJsonObject("contents").get("value")
+                        .getAsString().split("\n")) {
+                    out.append("  | ").append(l).append('\n');
+                }
+            }
+            case "query" -> {
+                String[] w = rest.split("\\s+", 2);
+                JsonObject arg = new JsonObject();
+                arg.addProperty("uri", uri(w[0]));
+                arg.addProperty("command", w[1]);
+                int id = client.sendRequest("workspace/executeCommand",
+                        "{\"command\":\"jsmtlib.query\",\"arguments\":[" + arg + "]}");
+                JsonObject resp = client.responseTo(id, RUN_TIMEOUT, TimeUnit.SECONDS);
+                assertNotNull("no response to query; stderr:\n" + stderr(), resp);
+                printRun(resp);
+            }
+            case "runTo" -> {
+                String[] w = rest.split("\\s+");
+                int id = client.sendRequest("workspace/executeCommand",
+                        "{\"command\":\"jsmtlib.runSolver\",\"arguments\":[{\"uri\":\"" + uri(w[0])
+                        + "\",\"through\":" + (Integer.parseInt(w[1]) - 1) + "}]}");
+                JsonObject resp = client.responseTo(id, RUN_TIMEOUT, TimeUnit.SECONDS);
+                assertNotNull("no response to run; stderr:\n" + stderr(), resp);
+                printRun(resp);
+            }
             case "openAs" -> {
                 String[] w = rest.split("\\s+");
                 didOpen(realUri(w[0]), read(w[1]));
@@ -213,6 +256,13 @@ public class GoldenTest extends ProtocolTestBase {
             }
             case "settings" -> client.sendNotification("workspace/didChangeConfiguration",
                     "{\"settings\":" + rest + "}");
+            case "messages" -> {
+                // all the messages so far: until none arrives for a moment
+                JsonObject m;
+                while ((m = client.nextNotification("window/showMessage", 500, TimeUnit.MILLISECONDS)) != null) {
+                    printMessage(m.getAsJsonObject("params"));
+                }
+            }
             case "message" -> {
                 JsonObject m = client.nextNotification("window/showMessage", SHORT_TIMEOUT, TimeUnit.SECONDS);
                 if (m == null) out.append("  (no message)\n");
@@ -240,8 +290,16 @@ public class GoldenTest extends ProtocolTestBase {
                 assertNotNull(resp);
                 for (JsonElement e : resp.getAsJsonArray("result")) {
                     JsonObject lens = e.getAsJsonObject();
+                    JsonObject cmd = lens.getAsJsonObject("command");
                     out.append("  ").append(range(lens.getAsJsonObject("range"))).append(' ')
-                       .append(lens.getAsJsonObject("command").get("title").getAsString()).append('\n');
+                       .append(cmd.get("title").getAsString());
+                    // the arguments other than the URI, e.g. the line of "Run to here"
+                    if (cmd.has("arguments")) {
+                        for (var a : cmd.getAsJsonArray("arguments").get(0).getAsJsonObject().entrySet()) {
+                            if (!a.getKey().equals("uri")) out.append(" [").append(a.getKey()).append('=').append(a.getValue()).append(']');
+                        }
+                    }
+                    out.append('\n');
                 }
             }
             case "request" -> {
@@ -325,7 +383,7 @@ public class GoldenTest extends ProtocolTestBase {
         JsonObject r = resp.getAsJsonObject("result");
         out.append("  solver ").append(r.get("solver").getAsString())
            .append(", exit ").append(r.get("exitCode").getAsInt())
-           .append(", status ").append(r.get("status").isJsonNull() ? "none" : r.get("status").getAsString())
+           .append(", status ").append(!r.has("status") || r.get("status").isJsonNull() ? "none" : r.get("status").getAsString())
            .append(r.get("cancelled").getAsBoolean() ? ", cancelled" : "").append('\n');
         for (JsonElement e : r.getAsJsonArray("transcript")) {
             JsonObject t = e.getAsJsonObject();

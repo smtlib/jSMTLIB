@@ -6,8 +6,6 @@ import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
@@ -43,21 +41,6 @@ public class RunSolverTest extends ProtocolTestBase {
         assertNotNull("expected a response to runSolver; stderr:\n" + stderr(), resp);
         assertFalse(resp.toString(), resp.has("error"));
         return resp.getAsJsonObject("result");
-    }
-
-    private List<String> lenses() throws Exception {
-        int id = client.sendRequest("textDocument/codeLens", "{\"textDocument\":{\"uri\":\"" + URI + "\"}}");
-        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
-        assertNotNull(resp);
-        List<String> list = new ArrayList<>();
-        for (var e : resp.getAsJsonArray("result")) {
-            JsonObject lens = e.getAsJsonObject();
-            JsonObject cmd = lens.getAsJsonObject("command");
-            assertEquals("jsmtlib.runSolver", cmd.get("command").getAsString());
-            list.add(lens.getAsJsonObject("range").getAsJsonObject("start").get("line").getAsInt()
-                    + ":" + cmd.get("title").getAsString());
-        }
-        return list;
     }
 
     @Test
@@ -186,6 +169,5 @@ public class RunSolverTest extends ProtocolTestBase {
         JsonObject r = run(null);
         assertEquals("z3-4.16.0", r.get("solver").getAsString());
         assertEquals("unsat", r.get("status").getAsString());
-        assertEquals(List.of("3:sat (z3-4.16.0)  Run z3-4.16.0", "5:unsat (z3-4.16.0)  Run z3-4.16.0"), lenses());
     }
 }

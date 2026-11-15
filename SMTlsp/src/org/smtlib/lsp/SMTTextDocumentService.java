@@ -137,6 +137,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         runs.forget(uri);
         cancelPending(uri);
         runs.cancelRun(uri);
+        runs.closeSession(uri);
         // Clear diagnostics for this document.
         if (client != null)
             client.publishDiagnostics(new PublishDiagnosticsParams(uri, List.of()));
@@ -176,8 +177,53 @@ public final class SMTTextDocumentService implements TextDocumentService {
 
         org.smtlib.SMT smtForPrinting = new org.smtlib.SMT();
         String printed = smtForPrinting.smtConfig.defaultPrinter.toString(found);
-        var content = new MarkupContent(MarkupKind.MARKDOWN, "```smt2\n" + printed + "\n```");
-        return CompletableFuture.completedFuture(new Hover(content));
+        String base = "```smt2\n" + printed + "\n```";
+        String symbol = TextPositions.symbolAt(doc.text(), TextPositions.offset(doc.text(), pos));
+        if (symbol == null || !declaredConstants(doc).contains(symbol)) {
+            return CompletableFuture.completedFuture(new Hover(new MarkupContent(MarkupKind.MARKDOWN, base)));
+        }
+        // after a sat answer, the constant's value in the model of the document's session
+        return runs.modelValue(uri, symbol).thenApply(value -> {
+            String md = base;
+            if (value != null) {
+                SolverRunner session = runs.session(uri);
+                boolean changed = session != null && !doc.text().equals(session.runText());
+                md += "\n\nIn the model of the last run" + (session == null ? "" : " (" + session.solverName() + ")")
+                        + (changed ? ", before the document changed" : "") + ":\n```smt2\n" + value + "\n```";
+            }
+            return new Hover(new MarkupContent(MarkupKind.MARKDOWN, md));
+        });
+    }
+
+    /** The constants the document declares or defines (functions of no arguments), as written */
+    private static java.util.Set<String> declaredConstants(ParsedDocument doc) {
+        org.smtlib.IPrinter printer = new org.smtlib.SMT().smtConfig.defaultPrinter;
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (ICommand cmd : doc.commands()) {
+            if (cmd instanceof ICommand.Ideclare_const c) names.add(printer.toString(c.symbol()));
+            else if (cmd instanceof ICommand.Ideclare_fun f && f.argSorts().isEmpty()) names.add(printer.toString(f.symbol()));
+            else if (cmd instanceof ICommand.Idefine_fun f && f.parameters().isEmpty()) names.add(printer.toString(f.symbol()));
+        }
+        return names;
+    }
+
+    /** The offset just past the check-sat command that starts on the given line of the text, or -1 */
+    int checkSatEnd(String uri, String text, int line) {
+        ParsedDocument doc = documents.get(uri);
+        List<ICommand> commands;
+        try {
+            commands = doc != null && doc.text().equals(text) ? doc.commands()
+                    : DocumentParser.parse(uri, text, configuration.args(List.of()), List.of()).commands();
+        } catch (ServerConfiguration.ConfigurationException e) {
+            return -1;   // the configuration was checked when it was set
+        }
+        for (ICommand cmd : commands) {
+            if (SolverRunner.isCheckSat(cmd) && cmd.pos() != null
+                    && PositionUtils.toRange(cmd.pos()).getStart().getLine() == line) {
+                return cmd.pos().charEnd();
+            }
+        }
+        return -1;
     }
 
     // -----------------------------------------------------------------------
@@ -236,13 +282,30 @@ public final class SMTTextDocumentService implements TextDocumentService {
         if (doc != null) {
             SolverRunner.Result result = runs.result(uri);
             String run = "Run " + configuration.solverName();
-            for (ICommand cmd : doc.commands()) {
-                if (!SolverRunner.isCheckSat(cmd) || cmd.pos() == null) continue;
-                Range range = PositionUtils.toRange(cmd.pos());
-                String answer = result == null ? null : result.answers().get(range.getStart().getLine());
+            SolverRunner session = runs.session(uri);
+            // the session's last answer still applies, and the text it ran is unchanged
+            boolean live = session != null && session.lastAnswer() != null && doc.text().startsWith(session.runText());
+            List<ICommand> checks = doc.commands().stream()
+                    .filter(c -> SolverRunner.isCheckSat(c) && c.pos() != null).toList();
+            for (int k = 0; k < checks.size(); k++) {
+                Range range = PositionUtils.toRange(checks.get(k).pos());
+                int line = range.getStart().getLine();
+                String answer = result == null ? null : result.answers().get(line);
                 String title = answer == null ? run : answer + " (" + result.solver() + ")  " + run;
                 lenses.add(new CodeLens(range,
                         new Command(title, RunReport.RUN_SOLVER, List.of(Map.of("uri", uri))), null));
+                if (k < checks.size() - 1) {
+                    lenses.add(new CodeLens(range, new Command("Run to here", RunReport.RUN_SOLVER,
+                            List.of(Map.of("uri", uri, "through", line))), null));
+                }
+                if (live && session.lastAnswerLine() == line) {
+                    String query = "sat".equals(session.lastAnswer()) ? "(get-model)"
+                            : "unsat".equals(session.lastAnswer()) ? "(get-unsat-core)" : null;
+                    if (query != null) {
+                        lenses.add(new CodeLens(range, new Command(query.equals("(get-model)") ? "Show model"
+                                : "Show unsat core", RunReport.QUERY, List.of(Map.of("uri", uri, "command", query))), null));
+                    }
+                }
             }
         }
         return CompletableFuture.completedFuture(lenses);

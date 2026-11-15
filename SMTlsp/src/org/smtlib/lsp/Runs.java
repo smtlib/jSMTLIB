@@ -37,7 +37,9 @@ import java.util.stream.Stream;
 /**
  * Solver runs: one document at a time (jsmtlib.runSolver), or many (jsmtlib.runSolverBatch), with
  * work-done progress and cancellation. The results of a run of an open document are kept, for its
- * diagnostics and code lenses, until the document changes.
+ * diagnostics and code lenses, until the document changes. A run of one document keeps its solver as
+ * the document's session, for queries (jsmtlib.query, model values on hover), until the document's next
+ * run or close; at most maxSessions sessions are kept, the least recently used being closed first.
  */
 final class Runs {
 
@@ -51,6 +53,11 @@ final class Runs {
     /** What cancelling each progress token stops */
     private final ConcurrentHashMap<String, Runnable> cancels = new ConcurrentHashMap<>();
     private final ExecutorService executor = Executors.newCachedThreadPool(daemon("smtlib-lsp-run"));
+
+    /** The sessions, least recently used first */
+    private final LinkedHashMap<String, SolverRunner> sessions = new LinkedHashMap<>(16, 0.75f, true);
+    private int maxSessions = DEFAULT_MAX_SESSIONS;
+    static final int DEFAULT_MAX_SESSIONS = 4;
 
     private volatile LanguageClient client;
     private volatile boolean codeLensRefresh = false;
@@ -87,6 +94,10 @@ final class Runs {
 
     void shutdown() {
         for (String uri : runs.keySet()) cancelRun(uri);
+        synchronized (this) {
+            for (SolverRunner r : sessions.values()) r.close();
+            sessions.clear();
+        }
         for (Runnable c : cancels.values()) c.run();
         executor.shutdownNow();
     }
@@ -106,7 +117,8 @@ final class Runs {
      * in progress on the document is cancelled. Progress counts the check-sat commands answered.
      * Cancelling the returned future stops the solver.
      */
-    CompletableFuture<Object> runSolver(String uri, List<String> extraArgs, Either<String, Integer> token) {
+    CompletableFuture<Object> runSolver(String uri, List<String> extraArgs, Either<String, Integer> token,
+            int through) {
         String text = documents.text(uri);
         if (text == null) return failed("The document is not open: " + uri);
         List<String> args = configuration.args(extraArgs);
@@ -115,14 +127,23 @@ final class Runs {
         } catch (ServerConfiguration.ConfigurationException e) {
             return failed(e.getMessage());
         }
-        int queries = documents.queryCount(uri, text);
+        String runText = text;
+        if (through >= 0) {
+            int end = documents.checkSatEnd(uri, text, through);
+            if (end < 0) return failed("There is no check-sat on line " + (through + 1));
+            runText = text.substring(0, end);
+        }
+        String toRun = runText;
+        int queries = documents.queryCount(uri, toRun);
         CompletableFuture<Object> future = new CompletableFuture<>();
         // the runner is registered at once, so that cancelRun finds it; its progress is attached once created
         AtomicReference<Progress> progressRef = new AtomicReference<>(Progress.none());
         SolverRunner runner = new SolverRunner(k ->
-                progressRef.get().report(Progress.count(k, queries, "queries"), Progress.percent(k, queries)));
+                progressRef.get().report(Progress.count(k, queries, "queries"), Progress.percent(k, queries)),
+                true);
         SolverRunner previous = runs.put(uri, runner);
         if (previous != null) previous.cancel();
+        closeSession(uri);   // the new run replaces the document's session
         future.whenComplete((r, ex) -> {
             if (future.isCancelled()) runner.cancel();
         });
@@ -134,8 +155,10 @@ final class Runs {
             try {
                 progress.begin("Running " + configuration.solverName(), Progress.count(0, queries, "queries"),
                         Progress.percent(0, queries));
-                SolverRunner.Result result = runner.run(uri, text, args);
+                SolverRunner.Result result = runner.run(uri, toRun, args);
                 runs.remove(uri, runner);
+                if (!result.cancelled() && runner.hasSolver()) putSession(uri, runner);
+                else runner.close();
                 if (!result.cancelled() && text.equals(documents.text(uri))) {
                     results.put(uri, result);
                     documents.publish(uri);
@@ -146,6 +169,7 @@ final class Runs {
                 future.complete(RunReport.toJson(result));
             } catch (ServerConfiguration.ConfigurationException | RuntimeException e) {
                 runs.remove(uri, runner);
+                runner.close();
                 progress.end("failed: " + e.getMessage());
                 future.completeExceptionally(e);
             } finally {
@@ -153,6 +177,81 @@ final class Runs {
             }
         });
         return future;
+    }
+
+    // -----------------------------------------------------------------------
+    // Sessions
+    // -----------------------------------------------------------------------
+
+    /** The document's session, or null; counts as a use of it */
+    synchronized SolverRunner session(String uri) {
+        return sessions.get(uri);
+    }
+
+    private synchronized void putSession(String uri, SolverRunner runner) {
+        SolverRunner old = sessions.put(uri, runner);
+        if (old != null && old != runner) old.close();
+        evict();
+    }
+
+    /** Ends the document's session, if it has one */
+    synchronized void closeSession(String uri) {
+        SolverRunner old = sessions.remove(uri);
+        if (old != null) old.close();
+    }
+
+    /** Sets the most sessions kept (0 keeps none), closing the least recently used beyond it */
+    synchronized void setMaxSessions(int n) {
+        maxSessions = n;
+        evict();
+    }
+
+    private void evict() {
+        while (sessions.size() > maxSessions) {
+            var eldest = sessions.entrySet().iterator().next();
+            sessions.remove(eldest.getKey());
+            eldest.getValue().close();
+            ServerLog.serverLog("closed the session of " + eldest.getKey() + " (more than " + maxSessions + ")");
+        }
+    }
+
+    /**
+     * Sends SMT-LIB commands to the document's session (jsmtlib.query) and returns the result as
+     * runSolver does; the response goes to the log and as a message
+     */
+    CompletableFuture<Object> query(String uri, String commands) {
+        CompletableFuture<Object> future = new CompletableFuture<>();
+        executor.submit(() -> {
+            SolverRunner session = session(uri);
+            SolverRunner.Result r = session == null ? null : session.query(commands);
+            if (r == null) {
+                future.completeExceptionally(error("The document has no session (run it first): " + uri));
+                return;
+            }
+            LanguageClient c = client;
+            if (c != null) {
+                String response = RunReport.responses(r);
+                c.logMessage(new MessageParams(MessageType.Log, "jSMTLIB query to " + r.solver() + ": " + commands
+                        + "\n" + response));
+                c.showMessage(new MessageParams(r.exitCode() == 0 ? MessageType.Info : MessageType.Warning, response));
+            }
+            future.complete(RunReport.toJson(r));
+        });
+        return future;
+    }
+
+    /**
+     * The value of a constant in the model of the document's session, as the solver prints it (or its
+     * error), if the session's last check-sat answered sat and nothing has changed the assertions since;
+     * else null
+     */
+    CompletableFuture<String> modelValue(String uri, String symbol) {
+        return CompletableFuture.supplyAsync(() -> {
+            SolverRunner session = session(uri);
+            if (session == null || !"sat".equals(session.lastAnswer())) return null;
+            SolverRunner.Result r = session.query("(get-value (" + symbol + "))");
+            return r == null ? null : RunReport.responses(r);
+        }, executor);
     }
 
     /** Stops the run in progress on the document; returns whether there was one */
@@ -332,8 +431,11 @@ final class Runs {
     // -----------------------------------------------------------------------
 
     static CompletableFuture<Object> failed(String message) {
-        return CompletableFuture.failedFuture(new ResponseErrorException(
-                new ResponseError(ResponseErrorCode.InvalidParams, message, null)));
+        return CompletableFuture.failedFuture(error(message));
+    }
+
+    private static ResponseErrorException error(String message) {
+        return new ResponseErrorException(new ResponseError(ResponseErrorCode.InvalidParams, message, null));
     }
 
     private static java.util.concurrent.ThreadFactory daemon(String name) {

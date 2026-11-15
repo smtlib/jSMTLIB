@@ -58,12 +58,24 @@ public class SMTWorkspaceService implements WorkspaceService {
             pullSettings();
             return;
         }
+        applyMaxSessions(params.getSettings(), false);
         try {
             List<String> args = ServerConfiguration.argsFrom(params.getSettings());
             if (args == null) return;
             apply(args);
         } catch (ServerConfiguration.ConfigurationException e) {
             SMTLanguageServer.reportConfigurationError(client, "jsmtlib.args", e);
+        }
+    }
+
+    /** Applies jsmtlib.maxSessions from the settings; if it is absent, the default when pulled, else no change */
+    private void applyMaxSessions(Object settings, boolean pulled) {
+        try {
+            Integer max = ServerConfiguration.maxSessionsFrom(settings);
+            if (max == null && pulled) max = Runs.DEFAULT_MAX_SESSIONS;
+            if (max != null) textDocumentService.runs().setMaxSessions(max);
+        } catch (ServerConfiguration.ConfigurationException e) {
+            SMTLanguageServer.reportConfigurationError(client, "jsmtlib.maxSessions", e);
         }
     }
 
@@ -79,6 +91,7 @@ public class SMTWorkspaceService implements WorkspaceService {
         c.configuration(new ConfigurationParams(List.of(item))).thenAccept(values -> {
             try {
                 Object section = values == null || values.isEmpty() ? null : values.get(0);
+                applyMaxSessions(section, true);
                 List<String> args = section == null || section instanceof JsonNull ? null
                         : ServerConfiguration.argsFrom(section);
                 apply(args == null ? List.of() : args);
@@ -137,8 +150,15 @@ public class SMTWorkspaceService implements WorkspaceService {
             switch (command) {
                 case RunReport.RUN_SOLVER: {
                     List<String> extra = ServerConfiguration.argsFrom(arg);
+                    int through = arg.get("through") instanceof JsonPrimitive t && t.isNumber() ? t.getAsInt() : -1;
                     return textDocumentService.runs().runSolver(uri, extra == null ? List.of() : extra,
-                            params.getWorkDoneToken());
+                            params.getWorkDoneToken(), through);
+                }
+                case RunReport.QUERY: {
+                    if (!(arg.get("command") instanceof JsonPrimitive q) || !q.isString()) {
+                        return invalid(command + " expects { \"uri\": <document URI>, \"command\": <SMT-LIB commands> }");
+                    }
+                    return textDocumentService.runs().query(uri, q.getAsString());
                 }
                 case RunReport.CANCEL_RUN:
                     return CompletableFuture.completedFuture(textDocumentService.runs().cancelRun(uri));

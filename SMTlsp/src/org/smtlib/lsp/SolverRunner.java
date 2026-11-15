@@ -18,7 +18,8 @@ import java.util.Map;
 /**
  * One run of a solver on a document's text, as {@code jsmtlib --text <document> <options>} would run it,
  * with all output captured: the transcript, the answers to check-sat commands, and the errors as
- * diagnostics. {@link #cancel} stops the solver from another thread.
+ * diagnostics. {@link #cancel} stops the solver from another thread. A runner that keeps its solver
+ * (a session) answers further commands with {@link #query} until {@link #close}.
  */
 public final class SolverRunner {
 
@@ -33,25 +34,42 @@ public final class SolverRunner {
     private volatile boolean cancelled = false;
     /** Told the number of check-sat commands answered so far, after each one */
     private final java.util.function.IntConsumer onAnswer;
+    /** Whether the solver is kept after the run, as a session */
+    private final boolean keep;
+    /** Collects what is logged, for the run or the current query */
+    private Collector collector;
+    private String solver = "solver";
+    /** The text that was run */
+    private volatile String runText;
+    /** The answer of the last check-sat ("sat", "unsat", ...), while the assertions it concerns are
+     *  unchanged; else null */
+    private volatile String lastAnswer;
+    /** The 0-based line of that check-sat in the text that was run */
+    private volatile int lastAnswerLine = -1;
 
     public SolverRunner() {
-        this(n -> { });
+        this(n -> { }, false);
     }
 
-    /** A runner that tells onAnswer the number of check-sat commands answered, after each one */
-    public SolverRunner(java.util.function.IntConsumer onAnswer) {
+    /**
+     * A runner that tells onAnswer the number of check-sat commands answered, after each one, and keeps
+     * its solver after the run if asked
+     */
+    public SolverRunner(java.util.function.IntConsumer onAnswer, boolean keep) {
         this.onAnswer = onAnswer;
+        this.keep = keep;
     }
 
     /** Runs the text with the given jSMTLIB arguments (already checked) */
     public Result run(String uri, String text, List<String> args) throws ServerConfiguration.ConfigurationException {
-        Collector collector = new Collector();
+        collector = new Collector();
         ServerConfiguration.configure(smt, args, collector);
         SMT.Configuration c = smt.smtConfig;
-        String solver = c.solvername;
-        String source = "jsmtlib:" + solver;
+        solver = c.solvername;
         c.text = text;
         c.files = new ArrayList<>(List.of(uri));
+        runText = text;
+        smt.keepSolver = keep;
         int exitCode;
         try {
             exitCode = smt.exec();
@@ -62,6 +80,62 @@ public final class SolverRunner {
             }
             exitCode = 2;
         }
+        if (cancelled) close();
+        return result(exitCode);
+    }
+
+    /**
+     * Runs SMT-LIB commands on the kept solver (a session), as script commands are run; the result's lines
+     * are those of the command text. Null if there is no kept solver.
+     */
+    public synchronized Result query(String commands) {
+        if (!hasSolver()) return null;
+        smt.smtConfig.log.removeListener(collector);
+        collector = new Collector();
+        smt.smtConfig.log.addListener(collector);
+        int exitCode;
+        try {
+            exitCode = smt.continueWith(commands);
+        } catch (RuntimeException | StackOverflowError e) {
+            ServerLog.serverLog("internal error in a query to " + solver + ": " + e);
+            collector.entries.add(new Entry(-1, "error", "jSMTLIB internal error: " + e));
+            exitCode = 2;
+        }
+        return result(exitCode);
+    }
+
+    /** Whether the solver is kept and running */
+    public boolean hasSolver() {
+        return smt.hasSolver();
+    }
+
+    /** Ends the kept solver, if any */
+    public void close() {
+        smt.cleanup();
+    }
+
+    /** The solver's name */
+    public String solverName() {
+        return solver;
+    }
+
+    /** The text that was run */
+    public String runText() {
+        return runText;
+    }
+
+    /** The answer of the last check-sat, while it still applies; else null */
+    public String lastAnswer() {
+        return lastAnswer;
+    }
+
+    /** The 0-based line, in the text that was run, of the check-sat whose answer lastAnswer is */
+    public int lastAnswerLine() {
+        return lastAnswerLine;
+    }
+
+    private Result result(int exitCode) {
+        String source = "jsmtlib:" + solver;
         IResponse status = smt.checkSatStatus;
         List<Diagnostic> diagnostics = new ArrayList<>();
         for (Collector.Error e : collector.errors) {
@@ -105,8 +179,18 @@ public final class SolverRunner {
                 return super.report(command, result);
             } finally {
                 reporting = null;
-                if (isCheckSat(command)) onAnswer.accept(++answered);
+                if (isCheckSat(command)) {
+                    onAnswer.accept(++answered);
+                    lastAnswer = result.isError() ? null : smtConfig.defaultPrinter.toString(result);
+                    lastAnswerLine = line(command.pos());
+                } else if (!isInquiry(command)) {
+                    lastAnswer = null;   // the assertions the last answer concerns may have changed
+                }
             }
+        }
+
+        boolean hasSolver() {
+            return solver != null;
         }
 
         int reportingLine() {
@@ -165,6 +249,16 @@ public final class SolverRunner {
         public void logDiag(String msg) {
             entries.add(new Entry(smt.reportingLine(), "diagnostic", msg));
         }
+    }
+
+    /** Whether the command only asks about the solver's state, leaving the assertions unchanged */
+    static boolean isInquiry(ICommand cmd) {
+        return cmd instanceof ICommand.Iget_value || cmd instanceof ICommand.Iget_model
+                || cmd instanceof ICommand.Iget_assignment || cmd instanceof ICommand.Iget_unsat_core
+                || cmd instanceof ICommand.Iget_unsat_assumptions || cmd instanceof ICommand.Iget_proof
+                || cmd instanceof ICommand.Iget_info || cmd instanceof ICommand.Iget_option
+                || cmd instanceof ICommand.Iget_assertions || cmd instanceof ICommand.Iecho
+                || cmd instanceof ICommand.Icomment || cmd instanceof ICommand.Iset_info;
     }
 
     static boolean isCheckSat(ICommand cmd) {

@@ -172,6 +172,26 @@ public final class ServerConfiguration {
         return args;
     }
 
+    /**
+     * The most sessions to keep, from a JSON configuration value: its "maxSessions" member (perhaps inside
+     * a "jsmtlib" member); null if there is none
+     */
+    public static Integer maxSessionsFrom(Object json) throws ConfigurationException {
+        if (!(json instanceof JsonObject obj)) return null;
+        if (obj.get("jsmtlib") instanceof JsonObject section) obj = section;
+        JsonElement m = obj.get("maxSessions");
+        if (m == null || m.isJsonNull()) return null;
+        try {
+            if (m.isJsonPrimitive() && m.getAsJsonPrimitive().isNumber()) {
+                double d = m.getAsDouble();
+                if (d >= 0 && d == Math.rint(d) && d <= Integer.MAX_VALUE) return (int) d;
+            }
+        } catch (NumberFormatException e) {
+            // reported below
+        }
+        throw new ConfigurationException("jsmtlib.maxSessions must be a non-negative integer: " + m);
+    }
+
     /** Keeps the first error message logged */
     private static final class FirstError extends LogAdapter {
         String first;

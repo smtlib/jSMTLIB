@@ -12,6 +12,7 @@ final class RunReport {
     static final String CANCEL_RUN = "jsmtlib.cancelRun";
     static final String RUN_BATCH = "jsmtlib.runSolverBatch";
     static final String DESCRIBE_OPTIONS = "jsmtlib.describeOptions";
+    static final String QUERY = "jsmtlib.query";
 
     private RunReport() {}
 
@@ -32,6 +33,17 @@ final class RunReport {
         }
         json.put("transcript", transcript);
         return json;
+    }
+
+    /** The responses and errors of a run or query, one per line (for a message) */
+    static String responses(SolverRunner.Result r) {
+        StringBuilder sb = new StringBuilder();
+        for (SolverRunner.Entry e : r.transcript()) {
+            if (e.kind().equals("diagnostic")) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(e.kind().equals("error") ? "(error \"" + e.text() + "\")" : e.text());
+        }
+        return sb.toString();
     }
 
     /** The transcript as text, each entry prefixed by its 1-based line */

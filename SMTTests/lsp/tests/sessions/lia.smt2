@@ -1,0 +1,7 @@
+(set-logic QF_LIA)
+(declare-fun x () Int)
+(declare-const y Int)
+(define-fun z () Int 3)
+(assert (= x 7))
+(assert (> y x))
+(check-sat)
