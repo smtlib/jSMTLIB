@@ -25,6 +25,12 @@ public final class SymbolIndex {
     public record Occurrence(IExpr.IIdentifier node, Range range, IExpr.IIdentifier declaration, String sort) {}
 
     private final List<Occurrence> occurrences = new ArrayList<>();
+
+    /** What a declaration site declares */
+    public enum Kind { FUNCTION, CONSTANT, VARIABLE }
+
+    /** The kind of each declaration site (by identity) */
+    private final java.util.Map<IExpr.IIdentifier, Kind> kinds = new java.util.IdentityHashMap<>();
     /** The names of the functions and constants of the logic's theories, as printed (for completion) */
     private java.util.SortedSet<String> theorySymbols = new java.util.TreeSet<>();
     /** For each theory function name, its signatures: each the printed argument sorts and result sort */
@@ -48,25 +54,25 @@ public final class SymbolIndex {
     void add(ICommand cmd) {
         if (source == null) return;
         if (cmd instanceof ICommand.Ideclare_fun f) {
-            site(f.symbol());
+            site(f.symbol(), f.argSorts().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
             List<org.smtlib.ISort> args = f.argSorts();
             signature(f.symbol(), args, f.resultSort());
         } else if (cmd instanceof ICommand.Ideclare_const c) {
-            site(c.symbol());
+            site(c.symbol(), Kind.CONSTANT);
         } else if (cmd instanceof ICommand.Idefine_fun f) {
-            site(f.symbol());
+            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
             List<org.smtlib.ISort> args = new ArrayList<>();
             for (IExpr.IDeclaration d : f.parameters()) {
-                site(d.parameter());
+                site(d.parameter(), Kind.VARIABLE);
                 args.add(d.sort());
             }
             signature(f.symbol(), args, f.resultSort());
             walk(f.expression());
         } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
-            site(f.symbol());
+            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
             List<org.smtlib.ISort> args = new ArrayList<>();
             for (IExpr.IDeclaration d : f.parameters()) {
-                site(d.parameter());
+                site(d.parameter(), Kind.VARIABLE);
                 args.add(d.sort());
             }
             signature(f.symbol(), args, f.resultSort());
@@ -89,8 +95,19 @@ public final class SymbolIndex {
         userSignatures.computeIfAbsent(printer.toString(name), k -> new ArrayList<>()).add(sig);
     }
 
-    private void site(IExpr.IIdentifier id) {
+    private void site(IExpr.IIdentifier id, Kind kind) {
+        kinds.put(id, kind);
         record(id, id);
+    }
+
+    /** What the declaration declares, if it is a site in this document; else null */
+    public Kind kind(IExpr.IIdentifier declaration) {
+        return declaration == null ? null : kinds.get(declaration);
+    }
+
+    /** The identifiers recorded, in the order they were checked */
+    public List<Occurrence> occurrences() {
+        return occurrences;
     }
 
     /** Records the identifiers in the expression: binders as sites, others with their links */
@@ -105,13 +122,13 @@ public final class SymbolIndex {
 
                 @Override
                 public Void visit(IExpr.IDeclaration d) throws IVisitor.VisitorException {
-                    site(d.parameter());
+                    site(d.parameter(), Kind.VARIABLE);
                     return null;
                 }
 
                 @Override
                 public Void visit(IExpr.IBinding b) throws IVisitor.VisitorException {
-                    site(b.parameter());
+                    site(b.parameter(), Kind.VARIABLE);
                     b.expr().accept(this);
                     return null;
                 }

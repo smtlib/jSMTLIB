@@ -313,6 +313,21 @@ public final class SMTTextDocumentService implements TextDocumentService {
         return CompletableFuture.completedFuture(SignatureHelps.at(smt.smtConfig, text, offset, documents.get(uri)));
     }
 
+    /** Semantic tokens for the whole document (see SemanticTokensProvider) */
+    @Override
+    public CompletableFuture<SemanticTokens> semanticTokensFull(SemanticTokensParams params) {
+        String uri = params.getTextDocument().getUri();
+        String text = texts.get(uri);
+        if (text == null) return CompletableFuture.completedFuture(new SemanticTokens(List.of()));
+        org.smtlib.SMT smt = new org.smtlib.SMT();
+        try {
+            ServerConfiguration.configure(smt, configuration.args(List.of()), null);
+        } catch (ServerConfiguration.ConfigurationException e) {
+            // not reached: the configuration was checked when it was set
+        }
+        return CompletableFuture.completedFuture(SemanticTokensProvider.of(smt.smtConfig, text, documents.get(uri)));
+    }
+
     /** The width documents are formatted in */
     static final int FORMAT_WIDTH = 80;
 

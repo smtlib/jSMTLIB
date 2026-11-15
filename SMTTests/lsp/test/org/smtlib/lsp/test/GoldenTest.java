@@ -305,6 +305,29 @@ public class GoldenTest extends ProtocolTestBase {
                     }
                 }
             }
+            case "tokens" -> {
+                // the server's legend (SemanticTokensProvider)
+                String[] types = { "keyword", "function", "variable", "parameter", "number", "string", "comment", "property" };
+                String[] mods = { "declaration", "readonly", "defaultLibrary" };
+                JsonObject resp = docRequest("textDocument/semanticTokens/full", rest, "");
+                JsonArray data = resp.getAsJsonObject("result").getAsJsonArray("data");
+                String[] lines = read(rest).split("\r\n|\r|\n", -1);
+                int line = 0;
+                int ch = 0;
+                for (int i = 0; i + 4 < data.size(); i += 5) {
+                    int dl = data.get(i).getAsInt();
+                    line += dl;
+                    ch = dl == 0 ? ch + data.get(i + 1).getAsInt() : data.get(i + 1).getAsInt();
+                    int len = data.get(i + 2).getAsInt();
+                    StringBuilder m = new StringBuilder();
+                    for (int b = 0; b < mods.length; b++) {
+                        if ((data.get(i + 4).getAsInt() & (1 << b)) != 0) m.append(' ').append(mods[b]);
+                    }
+                    out.append("  ").append(line + 1).append(':').append(ch + 1).append(' ')
+                       .append(types[data.get(i + 3).getAsInt()]).append(m).append("  ")
+                       .append(lines[line], ch, ch + len).append('\n');
+                }
+            }
             case "runTo" -> {
                 String[] w = rest.split("\\s+");
                 int id = client.sendRequest("workspace/executeCommand",
