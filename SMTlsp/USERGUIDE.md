@@ -53,6 +53,7 @@ The server is configured with jSMTLIB's command-line options, written exactly as
 1. the arguments on the server's command line;
 2. the `args` member of the `initializationOptions` that the client sends when it starts the server;
 3. the editor setting `jsmtlib.args`, an array of strings, which you can change while the server runs.
+   (The `jsmtlib` section's other setting, `maxSessions`, is described under Interactive queries.)
    Editors that support it are asked for the setting when the server starts and whenever settings change;
    others send it when it changes.
 
@@ -123,8 +124,9 @@ message and one line per document in the log.
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `jsmtlib.runSolver` | `{ "uri": <document URI>, "args": [<extra jSMTLIB options>] }`; `args` is optional and applies to this run only | `{ "solver": "<name>", "exitCode": n, "status": "sat" \| "unsat" \| "unknown" \| null, "cancelled": false, "transcript": [{ "line": n, "kind": "response" \| "error" \| "output" \| "diagnostic", "text": "..." }] }` |
+| `jsmtlib.runSolver` | `{ "uri": <document URI>, "args": [<extra jSMTLIB options>], "through": <line> }`; `args` is optional and applies to this run only; `through`, optional, is the 0-based line of a `check-sat` to run the document through | `{ "solver": "<name>", "exitCode": n, "status": "sat" \| "unsat" \| "unknown" \| null, "cancelled": false, "transcript": [{ "line": n, "kind": "response" \| "error" \| "output" \| "diagnostic", "text": "..." }] }` |
 | `jsmtlib.cancelRun` | `{ "uri": <document URI> }` | `true` if a run was stopped |
+| `jsmtlib.query` | `{ "uri": <document URI>, "command": "<SMT-LIB commands>" }` | as for `jsmtlib.runSolver`, for the commands sent; an error if the document has no session |
 | `jsmtlib.describeOptions` | none | `[{ "name", "shortName", "kind", "repeatable", "argument", "description", "value" }]`: each option the server accepts, with its value in the effective configuration. `kind` is `flag`, `integer`, `number`, `string`, `path`, `solver`, `smtlib_option` or `channel`; members that are null (no short name, an unset value) are omitted. An editor can build a settings page from this and write the page back as `jsmtlib.args`. |
 | `jsmtlib.runSolverBatch` | `{ "uris": [<URIs>] }`, or `{ "folder": <URI>, "pattern": "<glob>" }` (default `*.smt2`); optionally `"args": [<extra jSMTLIB options>]` and `"parallel": n` (default half the processors) | `{ "documents": n, "cancelled": false, "results": [{ "uri", "solver", "exitCode", "status", "cancelled", "milliseconds" }, or { "uri", "error" }] }` |
 
@@ -144,21 +146,35 @@ The server keeps each open document separately: its text, its checking diagnosti
 the results of its last run. Runs of different documents are independent and may proceed at the same time,
 each with its own solver process.
 
-## Interactive queries (planned)
+## Interactive queries
 
-After a run, the server will keep that document's solver process open, as a session, until the next run of
-the document, until the document is closed, or until the server shuts down. Further queries go to the
-session without running the document again:
+After a run, the server keeps that document's solver process open, as the document's session, until the
+next run of the document, until the document is closed, or until the server shuts down. (A script that
+ends with `exit` leaves no session; batch runs keep none.) Further queries go to the session without
+running the document again:
 
-- after a `sat` answer, hovering over a declared constant or function shows its value in the model
-  (`get-value`); a command shows the whole model (`get-model`);
-- after an `unsat` answer, a lens on the `check-sat` shows the unsat core (`get-unsat-core`);
-- a custom command sends any SMT-LIB command to the session and returns its response.
+- after a `sat` answer, hovering over a declared or defined constant shows its value in the model
+  (`get-value`), and a **Show model** lens on the `check-sat` shows the whole model (`get-model`);
+- after an `unsat` answer, a **Show unsat core** lens on the `check-sat` shows the unsat core
+  (`get-unsat-core`);
+- the custom command `jsmtlib.query` sends any SMT-LIB commands to the session; they are processed and
+  reported as script commands are, and the response appears as a message and in the log.
 
-The session's state is the state at the end of the run, so values and cores refer to the last `check-sat`
-executed; a lens will also run the document only up to a chosen `check-sat`, so that the session holds that
-query's state. Values and cores require `:produce-models` and `:produce-unsat-cores`, which must be set
-before `set-logic`. Each document has its own session, and so its own solver process.
+The session is in the state at the end of the run, so values and cores concern the last `check-sat`
+executed, and the server offers them only while nothing after that `check-sat` has changed the assertions
+(an `assert`, `push`, `pop`, declaration, or such a query). To inspect an earlier query, the **Run to here**
+lens on a `check-sat` runs the document only through that command, leaving the session at that point.
+Edits do not end a session, but its state belongs to the text that was run: a hover then notes that the
+value comes from before the document changed.
+
+Values and cores need the options `:produce-models` and `:produce-unsat-cores`, set before `set-logic`;
+the server does not add them, so add them to your configuration, for example
+`"jsmtlib.args": ["--set-option", ":produce-models true"]`. (Some solvers, z3 among them, answer
+`get-value` without `:produce-models`.)
+
+Each session is a solver process, so the setting `jsmtlib.maxSessions` (default 4) limits how many are
+kept: when a run would exceed it, the session used least recently is closed. `0` keeps none. It can be
+changed while the server runs.
 
 ## Editor setup
 
@@ -211,9 +227,9 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. Warnings from a logic's restrictions (e.g. QF_RDL decimals under `--relax`) are missing: see Limitations. |
 | `textDocument/diagnostic`, `workspace/diagnostic` (pull) | Planned | Diagnostics are pushed. |
 | `workspace/diagnostic/refresh` | No | |
-| `textDocument/hover` | Partial | Shows the enclosing command, printed. Planned: on a symbol, its declaration and sort, and after a `sat` run its value in the model; on a term, its sort. |
+| `textDocument/hover` | Partial | Shows the enclosing command, printed, and on a constant, after a `sat` answer that still applies, its value in the session's model. Planned: on a symbol, its declaration and sort; on a term, its sort. |
 | `textDocument/documentSymbol` | Partial | Declarations, definitions and `set-logic`, as a flat list. Planned: nested by `push` level. |
-| `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming`; after a run, also that command's answer. |
+| `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
 | `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |
 | `textDocument/definition` | Planned | Goes to the declaration or binder of a symbol. |
