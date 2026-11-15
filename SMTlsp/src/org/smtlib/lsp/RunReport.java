@@ -11,6 +11,7 @@ final class RunReport {
     static final String RUN_SOLVER = "jsmtlib.runSolver";
     static final String CANCEL_RUN = "jsmtlib.cancelRun";
     static final String RUN_BATCH = "jsmtlib.runSolverBatch";
+    static final String DESCRIBE_OPTIONS = "jsmtlib.describeOptions";
 
     private RunReport() {}
 

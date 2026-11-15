@@ -60,6 +60,35 @@ public final class ServerConfiguration {
         settingsArgs = List.copyOf(args);
     }
 
+    /**
+     * The options the server accepts (jSMTLIB's options but those it rejects), each with its names, kind
+     * of value, whether it may be repeated, argument placeholder, description, and value in the effective
+     * configuration (null if unset): for jsmtlib.describeOptions, from which an editor can build a
+     * settings page and write it back as an argument list
+     */
+    public List<java.util.Map<String, Object>> describeOptions() {
+        SMT smt = new SMT();
+        try {
+            configure(smt, args(List.of()), null);
+        } catch (ConfigurationException e) {
+            // not reached: the configuration was checked when set; the values are then the defaults
+        }
+        List<java.util.Map<String, Object>> list = new ArrayList<>();
+        for (SMT.Option o : SMT.options()) {
+            if (REJECTED.containsKey(o.name())) continue;
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("name", o.name());
+            m.put("shortName", o.shortName());
+            m.put("kind", o.kind().name().toLowerCase(java.util.Locale.ROOT));
+            m.put("repeatable", o.repeatable());
+            m.put("argument", o.argSpec());
+            m.put("description", String.join(" ", o.description()));
+            m.put("value", o.valueIn(smt.smtConfig));
+            list.add(m);
+        }
+        return list;
+    }
+
     /** The solver the effective configuration names (for display) */
     public String solverName() {
         SMT smt = new SMT();

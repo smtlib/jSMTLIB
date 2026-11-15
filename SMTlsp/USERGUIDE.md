@@ -125,6 +125,7 @@ message and one line per document in the log.
 | --- | --- | --- |
 | `jsmtlib.runSolver` | `{ "uri": <document URI>, "args": [<extra jSMTLIB options>] }`; `args` is optional and applies to this run only | `{ "solver": "<name>", "exitCode": n, "status": "sat" \| "unsat" \| "unknown" \| null, "cancelled": false, "transcript": [{ "line": n, "kind": "response" \| "error" \| "output" \| "diagnostic", "text": "..." }] }` |
 | `jsmtlib.cancelRun` | `{ "uri": <document URI> }` | `true` if a run was stopped |
+| `jsmtlib.describeOptions` | none | `[{ "name", "shortName", "kind", "repeatable", "argument", "description", "value" }]`: each option the server accepts, with its value in the effective configuration. `kind` is `flag`, `integer`, `number`, `string`, `path`, `solver`, `smtlib_option` or `channel`; members that are null (no short name, an unset value) are omitted. An editor can build a settings page from this and write the page back as `jsmtlib.args`. |
 | `jsmtlib.runSolverBatch` | `{ "uris": [<URIs>] }`, or `{ "folder": <URI>, "pattern": "<glob>" }` (default `*.smt2`); optionally `"args": [<extra jSMTLIB options>]` and `"parallel": n` (default half the processors) | `{ "documents": n, "cancelled": false, "results": [{ "uri", "solver", "exitCode", "status", "cancelled", "milliseconds" }, or { "uri", "error" }] }` |
 
 `exitCode` has the command-line tool's meaning: 0 if every command succeeded, 1 if any command reported an

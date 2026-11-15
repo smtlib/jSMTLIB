@@ -124,6 +124,9 @@ public class SMTWorkspaceService implements WorkspaceService {
         ServerLog.serverLog("[workspace/executeCommand] command=" + command);
         List<Object> arguments = params.getArguments();
         JsonObject arg = arguments != null && !arguments.isEmpty() && arguments.get(0) instanceof JsonObject o ? o : null;
+        if (RunReport.DESCRIBE_OPTIONS.equals(command)) {
+            return CompletableFuture.completedFuture(configuration.describeOptions());
+        }
         if (RunReport.RUN_BATCH.equals(command)) {
             if (arg == null) return invalid(command + " expects an argument { \"uris\": [...] } or { \"folder\": ... }");
             return textDocumentService.runs().runBatch(arg, params.getWorkDoneToken());
