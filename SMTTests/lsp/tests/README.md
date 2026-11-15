@@ -7,7 +7,8 @@ before renaming it to `.lsp.out`.
 
 The transcript echoes each step (`> step`), followed by what the server answered. Lines and columns are
 1-based, as editors show them; the protocol itself counts from 0. Documents are the `.smt2` files beside
-the script. A document named `f.smt2` has the URI `file:///lsp-tests/f.smt2`.
+the script. A document named `f.smt2` has the URI `file:///lsp-tests/f.smt2`, except in the steps that name
+real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the script is written `<dir>`.
 
 | Step | Effect |
 | --- | --- |
@@ -23,3 +24,10 @@ the script. A document named `f.smt2` has the URI `file:///lsp-tests/f.smt2`.
 | `run <f> [<json array>]` | Runs `jsmtlib.runSolver` on `f`, with the array as extra options, and prints the result: solver, exit code, status, then each transcript entry as `<line> <kind> <text>`. |
 | `lenses <f>` | Prints the code lenses of `f`: range and title. |
 | `request <method> [<json>]` | Sends any request and prints its result as JSON, or its error. |
+| `capabilities <json>` | The client capabilities the next `initialize` declares (default `{}`); must come before it. |
+| `configuration <json>` | What the client answers `workspace/configuration` with, for each item (default `null`). |
+| `requests` | Prints the requests the server has sent the client since the last `requests` step, once none has arrived for a moment. Every server request is answered at once: `workspace/configuration` as set by `configuration`, others with `null`. |
+| `progress` | Prints the `$/progress` notifications received so far: kind, then title, message, percentage, cancellable. |
+| `openAs <f> <g>` | Opens the real file `f` (beside the script, with its real URI) with the content of file `g`, and prints its diagnostics. |
+| `batch <folder> [<json>]` | Runs `jsmtlib.runSolverBatch` on the folder beside the script, with the JSON object's members added to the argument, and prints the result: per document, its file name and outcome (not its time). |
+| `batchUris <f>...` | Runs `jsmtlib.runSolverBatch` on the listed files beside the script. |

@@ -53,6 +53,8 @@ The server is configured with jSMTLIB's command-line options, written exactly as
 1. the arguments on the server's command line;
 2. the `args` member of the `initializationOptions` that the client sends when it starts the server;
 3. the editor setting `jsmtlib.args`, an array of strings, which you can change while the server runs.
+   Editors that support it are asked for the setting when the server starts and whenever settings change;
+   others send it when it changes.
 
 The three lists are joined in that order and read as one command line. A later occurrence of an option wins,
 except that `--set-option` options accumulate. For example, with `--solver z3-4.16.0` on the command line and
@@ -103,8 +105,19 @@ After a run:
 - errors the solver reported appear as diagnostics with source `jsmtlib:<solver>`, until you next edit the
   document.
 
-A run can be stopped by cancelling the request (where the editor offers that) or with `jsmtlib.cancelRun`.
-Starting a new run on a document stops the one in progress.
+While a run proceeds, editors that show progress display how many of the document's `check-sat` commands
+have been answered, with a button that stops the run. Solvers report no progress of their own, so a single
+long query shows only that it is running. A run can also be stopped by cancelling the request (where the
+editor offers that) or with `jsmtlib.cancelRun`. Starting a new run on a document stops the one in progress.
+
+### Running many documents
+
+`jsmtlib.runSolverBatch` runs the solver on many documents: those it lists, or every file in a folder (and
+its subfolders) whose name matches a pattern, `*.smt2` by default. Open documents are run from the
+editor's text, others from disk; several run at a time, each with its own solver process. Progress shows how
+many documents have finished, and cancelling stops them all. Each document's solver errors appear as its
+diagnostics (editors list those of unopened files in their problems view); the summary appears as a
+message and one line per document in the log.
 
 ### Custom commands
 
@@ -112,7 +125,7 @@ Starting a new run on a document stops the one in progress.
 | --- | --- | --- |
 | `jsmtlib.runSolver` | `{ "uri": <document URI>, "args": [<extra jSMTLIB options>] }`; `args` is optional and applies to this run only | `{ "solver": "<name>", "exitCode": n, "status": "sat" \| "unsat" \| "unknown" \| null, "cancelled": false, "transcript": [{ "line": n, "kind": "response" \| "error" \| "output" \| "diagnostic", "text": "..." }] }` |
 | `jsmtlib.cancelRun` | `{ "uri": <document URI> }` | `true` if a run was stopped |
-| `jsmtlib.runSolverBatch` (planned) | the documents, or a folder and a file pattern, and extra options | a summary per document; progress counts documents finished |
+| `jsmtlib.runSolverBatch` | `{ "uris": [<URIs>] }`, or `{ "folder": <URI>, "pattern": "<glob>" }` (default `*.smt2`); optionally `"args": [<extra jSMTLIB options>]` and `"parallel": n` (default half the processors) | `{ "documents": n, "cancelled": false, "results": [{ "uri", "solver", "exitCode", "status", "cancelled", "milliseconds" }, or { "uri", "error" }] }` |
 
 `exitCode` has the command-line tool's meaning: 0 if every command succeeded, 1 if any command reported an
 error or the solver could not be started, 2 if processing failed outright. `status` is the answer of the last
@@ -172,9 +185,10 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `shutdown` | Yes | Stops any solver runs. |
 | `exit` | Yes | Exit status 0 after `shutdown`, 1 otherwise, as the protocol requires. |
 | `$/cancelRequest` | Yes | Stops a solver run; the request answers with error -32800 (RequestCancelled). Other requests finish too quickly to need it. |
-| `$/progress` (server to client) | Planned | Progress of solver runs: queries answered of those in the document, or, for a batch run, documents finished of those requested; with a cancel button. Solvers report no progress of their own. |
+| `$/progress` (server to client) | Yes | Progress of solver runs: queries answered of those in the document, or, for a batch run, documents finished of those requested; cancellable. Solvers report no progress of their own. Uses the request's `workDoneToken` if it has one. |
 | `$/setTrace`, `$/logTrace` | No | The server's log goes to stderr. |
-| `client/registerCapability`, `client/unregisterCapability` | Planned | Used to watch `jsmtlib.args` where the client supports it. |
+| `client/registerCapability` | Yes | Registers for `workspace/didChangeConfiguration` with clients that support dynamic registration. |
+| `client/unregisterCapability` | No | |
 | `telemetry/event` | No | |
 
 ### Document synchronization
@@ -236,8 +250,8 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `workspace/symbol` | Partial | Searches the open documents only: SMT-LIB files do not refer to one another. |
 | `workspaceSymbol/resolve` | No | |
 | `workspace/executeCommand` | Yes | The custom commands above. |
-| `workspace/didChangeConfiguration` | Yes | Reads `jsmtlib.args` (in a `jsmtlib` section, or at the top level), then rechecks the open documents. Settings without `args` are ignored. |
-| `workspace/configuration` (server to client) | Planned | Pulls `jsmtlib.args` from clients that support it. |
+| `workspace/didChangeConfiguration` | Yes | With a client that answers `workspace/configuration`, a signal to ask for the setting again; otherwise `jsmtlib.args` is read from it (in a `jsmtlib` section, or at the top level; settings without `args` are ignored). Either way the open documents are rechecked. |
+| `workspace/configuration` (server to client) | Yes | Asks for the `jsmtlib` section after startup and on each change notification, from clients that support it. One value for all documents; no per-folder settings yet. |
 | `workspace/didChangeWatchedFiles` | Partial | Rechecks an open `.smt2` or `.smt` document whose file changed on disk. |
 | `workspace/workspaceFolders`, `didChangeWorkspaceFolders` | No | The server works per document. |
 | `workspace/willCreateFiles`, `didCreateFiles`, `willRenameFiles`, `didRenameFiles`, `willDeleteFiles`, `didDeleteFiles` | No | |
@@ -245,7 +259,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `window/showMessage` (server to client) | Yes | Configuration errors; the summary of a solver run. |
 | `window/logMessage` (server to client) | Yes | The transcript of a solver run. |
 | `window/showMessageRequest`, `window/showDocument` | No | |
-| `window/workDoneProgress/create`, `window/workDoneProgress/cancel` | Planned | Progress and cancellation of solver runs. |
+| `window/workDoneProgress/create`, `window/workDoneProgress/cancel` | Yes | Progress and cancellation of solver runs and batches. |
 
 ## Limitations
 
