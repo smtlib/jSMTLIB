@@ -158,7 +158,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         ParsedDocument doc = documents.get(uri);
         List<Either<SymbolInformation, DocumentSymbol>> result = new ArrayList<>();
         if (doc != null) {
-            for (DocumentSymbol ds : DocumentSymbolProvider.extract(doc.commands(), doc.source())) {
+            for (DocumentSymbol ds : DocumentSymbolProvider.extractTree(doc.commands(), doc.source())) {
                 result.add(Either.forRight(ds));
             }
         }
@@ -215,6 +215,72 @@ public final class SMTTextDocumentService implements TextDocumentService {
     // -----------------------------------------------------------------------
     // Navigation
     // -----------------------------------------------------------------------
+
+    /** Multi-line commands, multi-line comments, and push/pop blocks */
+    @Override
+    public CompletableFuture<List<FoldingRange>> foldingRange(FoldingRangeRequestParams params) {
+        ParsedDocument doc = documents.get(params.getTextDocument().getUri());
+        List<FoldingRange> list = new ArrayList<>();
+        if (doc != null) {
+            java.util.Deque<Integer> pushes = new java.util.ArrayDeque<>();
+            for (ICommand cmd : doc.commands()) {
+                if (cmd.pos() == null) continue;
+                Range r = PositionUtils.toRange(cmd.pos());
+                int start = r.getStart().getLine();
+                // a range ending at the start of a line (after a comment's line end) ends on the line before
+                int end = r.getEnd().getCharacter() == 0 && r.getEnd().getLine() > start
+                        ? r.getEnd().getLine() - 1 : r.getEnd().getLine();
+                if (cmd instanceof ICommand.Ipush p) {
+                    for (int k = 0; k < p.number().intValue(); k++) pushes.push(start);
+                } else if (cmd instanceof ICommand.Ipop p) {
+                    for (int k = 0; k < p.number().intValue() && !pushes.isEmpty(); k++) {
+                        int from = pushes.pop();
+                        if (from < end) list.add(new FoldingRange(from, end));
+                    }
+                }
+                if (end > start) {
+                    FoldingRange f = new FoldingRange(start, end);
+                    if (cmd instanceof ICommand.Icomment) f.setKind(FoldingRangeKind.Comment);
+                    list.add(f);
+                }
+            }
+        }
+        return CompletableFuture.completedFuture(list);
+    }
+
+    /** For each position: the token there, then each enclosing list, innermost first */
+    @Override
+    public CompletableFuture<List<SelectionRange>> selectionRange(SelectionRangeParams params) {
+        String text = texts.get(params.getTextDocument().getUri());
+        List<SelectionRange> list = new ArrayList<>();
+        if (text != null) {
+            org.smtlib.sexpr.ScriptText st = org.smtlib.sexpr.ScriptText.of(new org.smtlib.SMT().smtConfig, text);
+            for (Position p : params.getPositions()) list.add(Selections.at(st, text, p));
+        }
+        return CompletableFuture.completedFuture(list);
+    }
+
+    /** The document pretty-printed, keeping its comments; no edit if it is unchanged or has a lexical error */
+    @Override
+    public CompletableFuture<List<? extends TextEdit>> formatting(DocumentFormattingParams params) {
+        String uri = params.getTextDocument().getUri();
+        String text = texts.get(uri);
+        if (text == null) return CompletableFuture.completedFuture(List.of());
+        org.smtlib.SMT smt = new org.smtlib.SMT();
+        try {
+            ServerConfiguration.configure(smt, configuration.args(List.of()), null);
+        } catch (ServerConfiguration.ConfigurationException e) {
+            // not reached: the configuration was checked when it was set
+        }
+        String pretty = org.smtlib.sexpr.PrettyPrinter.print(
+                org.smtlib.sexpr.ScriptText.of(smt.smtConfig, text), true, FORMAT_WIDTH);
+        if (pretty.equals(text)) return CompletableFuture.completedFuture(List.of());
+        Position end = Selections.position(text, text.length());
+        return CompletableFuture.completedFuture(List.of(new TextEdit(new Range(new Position(0, 0), end), pretty)));
+    }
+
+    /** The width documents are formatted in */
+    static final int FORMAT_WIDTH = 80;
 
     private SymbolIndex.Occurrence occurrence(TextDocumentIdentifier id, Position p) {
         ParsedDocument doc = documents.get(id.getUri());

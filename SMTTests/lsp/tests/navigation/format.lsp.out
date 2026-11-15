@@ -1,0 +1,34 @@
+> open messy.smt2
+  (no diagnostics)
+> format messy.smt2
+  edit 1:1-7:1:
+  | ; keep this comment
+  | (set-logic QF_NIA)
+  | (declare-fun x () Int)
+  | (assert
+  |   (and (> x 0) ; same line
+  |     ; own line
+  |     (< x 10)
+  |     (> (+ x x x x x x x x x x x x) 0)
+  |     (< (* x x x x x x x x x x x x) 1000000)))
+  | (check-sat)
+  | 
+> open structure.smt2
+  (no diagnostics)
+> format structure.smt2
+  edit 1:1-16:1:
+  | ; a comment block
+  | ; over two lines
+  | (set-logic QF_LIA)
+  | (declare-fun x () Int)
+  | (define-fun double ((n Int)) Int (+ n n))
+  | (push 1)
+  | (declare-fun y () Int)
+  | (push 1)
+  | (assert (> (double y) x))
+  | (pop 1)
+  | (pop 1)
+  | (push 1)
+  | (declare-const z Int)
+  | (check-sat)
+  | 

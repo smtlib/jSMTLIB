@@ -244,6 +244,40 @@ public class GoldenTest extends ProtocolTestBase {
                     }
                 }
             }
+            case "folding" -> {
+                JsonObject resp = docRequest("textDocument/foldingRange", rest, "");
+                for (JsonElement e : resp.getAsJsonArray("result")) {
+                    JsonObject f = e.getAsJsonObject();
+                    out.append("  lines ").append(f.get("startLine").getAsInt() + 1).append('-')
+                       .append(f.get("endLine").getAsInt() + 1)
+                       .append(f.has("kind") ? " " + f.get("kind").getAsString() : "").append('\n');
+                }
+            }
+            case "selection" -> {
+                String[] w = rest.split("\\s+");
+                JsonObject resp = docRequest("textDocument/selectionRange", w[0], ",\"positions\":[{\"line\":"
+                        + (Integer.parseInt(w[1]) - 1) + ",\"character\":" + (Integer.parseInt(w[2]) - 1) + "}]");
+                JsonObject sel = resp.getAsJsonArray("result").get(0).getAsJsonObject();
+                while (sel != null) {
+                    out.append("  ").append(range(sel.getAsJsonObject("range"))).append('\n');
+                    sel = sel.has("parent") ? sel.getAsJsonObject("parent") : null;
+                }
+            }
+            case "symbols" -> {
+                JsonObject resp = docRequest("textDocument/documentSymbol", rest, "");
+                printSymbols(resp.getAsJsonArray("result"), "  ");
+            }
+            case "format" -> {
+                JsonObject resp = docRequest("textDocument/formatting", rest,
+                        ",\"options\":{\"tabSize\":2,\"insertSpaces\":true}");
+                JsonArray edits = resp.getAsJsonArray("result");
+                if (edits.isEmpty()) out.append("  (no edits)\n");
+                for (JsonElement e : edits) {
+                    JsonObject te = e.getAsJsonObject();
+                    out.append("  edit ").append(range(te.getAsJsonObject("range"))).append(":\n");
+                    for (String l : te.get("newText").getAsString().split("\n", -1)) out.append("  | ").append(l).append('\n');
+                }
+            }
             case "runTo" -> {
                 String[] w = rest.split("\\s+");
                 int id = client.sendRequest("workspace/executeCommand",
@@ -354,6 +388,24 @@ public class GoldenTest extends ProtocolTestBase {
 
     private String uri(String file) {
         return "file:///lsp-tests/" + file;
+    }
+
+    /** Sends a request about document f with the given extra parameters (",..." or ""); returns the response */
+    private JsonObject docRequest(String method, String f, String extra) throws Exception {
+        int id = client.sendRequest(method, "{\"textDocument\":{\"uri\":\"" + uri(f) + "\"}" + extra + "}");
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("no response to " + method + "; stderr:\n" + stderr(), resp);
+        assertFalse(resp.toString(), resp.has("error"));
+        return resp;
+    }
+
+    private void printSymbols(JsonArray symbols, String indent) {
+        for (JsonElement e : symbols) {
+            JsonObject sym = e.getAsJsonObject();
+            out.append(indent).append(sym.get("name").getAsString()).append(" (kind ").append(sym.get("kind").getAsInt())
+               .append(") ").append(range(sym.getAsJsonObject("range"))).append('\n');
+            if (sym.has("children")) printSymbols(sym.getAsJsonArray("children"), indent + "  ");
+        }
     }
 
     /** The real URI of a file or folder beside the script (as the server writes file URIs) */

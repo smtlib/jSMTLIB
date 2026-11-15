@@ -19,6 +19,40 @@ public class DocumentSymbolProvider {
 
     private DocumentSymbolProvider() {}
 
+    /**
+     * The symbols as a tree: each push level is a symbol ("push n") whose children are the declarations
+     * made at that level, ending at the pop that removes it (or at the end of the document)
+     */
+    public static List<DocumentSymbol> extractTree(List<ICommand> commands, ISource source) {
+        List<DocumentSymbol> top = new ArrayList<>();
+        java.util.Deque<DocumentSymbol> levels = new java.util.ArrayDeque<>();
+        DocumentSymbol last = null;
+        for (ICommand cmd : commands) {
+            IPos pos = posOf(cmd);
+            if (cmd instanceof ICommand.Ipush p && pos != null) {
+                for (int k = 0; k < p.number().intValue(); k++) {
+                    DocumentSymbol level = symbol("push", SymbolKind.Namespace, pos, source);
+                    level.setChildren(new ArrayList<>());
+                    (levels.isEmpty() ? top : levels.peek().getChildren()).add(level);
+                    levels.push(level);
+                }
+            } else if (cmd instanceof ICommand.Ipop p && pos != null) {
+                for (int k = 0; k < p.number().intValue() && !levels.isEmpty(); k++) {
+                    DocumentSymbol level = levels.pop();
+                    level.getRange().setEnd(PositionUtils.toRange(pos).getEnd());
+                }
+            } else {
+                DocumentSymbol sym = toSymbol(cmd, source);
+                if (sym != null) (levels.isEmpty() ? top : levels.peek().getChildren()).add(sym);
+            }
+            if (pos != null) last = symbol("", SymbolKind.Null, pos, source);
+        }
+        // levels never popped end with the document's last command
+        while (!levels.isEmpty() && last != null) levels.pop().getRange().setEnd(last.getRange().getEnd());
+        return top;
+    }
+
+    /** The symbols as a flat list (for workspace symbols) */
     public static List<DocumentSymbol> extract(List<ICommand> commands, ISource source) {
         var result = new ArrayList<DocumentSymbol>();
         for (ICommand cmd : commands) {
