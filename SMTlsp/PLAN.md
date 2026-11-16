@@ -257,18 +257,18 @@ Items are numbered continuously across phases.
   lenses).
 - **14.** Definition, declaration, references, document highlight. (done)
 - **15.** Rename and prepareRename (user-declared symbols only). (done)
-- **16.** Hover on a symbol: its declaration and sort (done); on a term: its sort (open).
+- **16.** Hover on a symbol: its declaration and sort; on a term: its sort. (done)
 - **17.** Folding ranges (multi-line commands, `push`/`pop` blocks) and selection ranges (s-expression nesting). (done)
 - **18.** Hierarchical document symbols (declarations nested under their `push` level). (done)
 
-**Phase 3: editing aids (done, except range formatting)**
+**Phase 3: editing aids (done)**
 - **19.** Completion: command names, logic names, option and info keywords, theory symbols of the logic,
   user symbols in scope. (done)
 - **20.** Signature help for function applications. (done)
 - **21.** Semantic tokens (theory versus user symbols, keywords, literals). (done)
 - **22.** Pull diagnostics (`textDocument/diagnostic`) for clients that prefer them. (done)
 - **23.** Formatting, once jSMTLIB keeps whitespace and comments and has the printers (see Formatting)
-  (document formatting done, with #222; range formatting open).
+  (done, with #222: range formatting re-prints the top-level commands the range touches).
 
 **Phase 4: clients and packaging**
 - **24.** Shared TextMate grammar for SMT-LIB 2.7.

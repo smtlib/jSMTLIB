@@ -43,6 +43,7 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | `selection <f> <line> <col>` | Prints the selection ranges at the position, innermost first. |
 | `symbols <f>` | Prints the document symbols as an indented tree: name, kind, range. |
 | `format <f>` | Prints the formatting edits: range, then the new text. |
+| `rangeFormat <f> <l1> <c1> <l2> <c2>` | Prints the edits formatting the range (1-based positions), as `format`. |
 | `complete <f> <line> <col>` | Prints the labels of the completion items at the position. |
 | `pull <f>` | Sends `textDocument/diagnostic` and prints the report: its kind, then each diagnostic. |
 | `tokens <f>` | Prints the semantic tokens, decoded: position, type, modifiers, text. |

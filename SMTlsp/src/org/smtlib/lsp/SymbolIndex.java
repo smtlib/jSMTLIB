@@ -27,6 +27,13 @@ public final class SymbolIndex {
 
     private final List<Occurrence> occurrences = new ArrayList<>();
 
+    /** A term of the document other than an identifier: its range and sort as printed, and its text
+     *  printed */
+    public record Term(Range range, String sort, String printed) {}
+
+    /** The terms, in the order they were checked: each after the terms that contain it */
+    private final List<Term> terms = new ArrayList<>();
+
     /** What a declaration site declares */
     public enum Kind { FUNCTION, CONSTANT, VARIABLE, TYPE }
 
@@ -198,6 +205,78 @@ public final class SymbolIndex {
                 }
 
                 @Override
+                public Void visit(IExpr.IFcnExpr t) throws IVisitor.VisitorException {
+                    term(t);
+                    return super.visit(t);
+                }
+
+                @Override
+                public Void visit(IExpr.ILet t) throws IVisitor.VisitorException {
+                    term(t);
+                    return super.visit(t);
+                }
+
+                @Override
+                public Void visit(IExpr.IForall t) throws IVisitor.VisitorException {
+                    term(t);
+                    return super.visit(t);
+                }
+
+                @Override
+                public Void visit(IExpr.IExists t) throws IVisitor.VisitorException {
+                    term(t);
+                    return super.visit(t);
+                }
+
+                @Override
+                public Void visit(IExpr.ILambda t) throws IVisitor.VisitorException {
+                    term(t);
+                    return super.visit(t);
+                }
+
+                @Override
+                public Void visit(IExpr.IMatch t) throws IVisitor.VisitorException {
+                    term(t);
+                    return super.visit(t);
+                }
+
+                @Override
+                public Void visit(IExpr.IAttributedExpr t) throws IVisitor.VisitorException {
+                    term(t);
+                    return super.visit(t);
+                }
+
+                @Override
+                public Void visit(IExpr.INumeral t) {
+                    term(t);
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IDecimal t) {
+                    term(t);
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IStringLiteral t) {
+                    term(t);
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IHexLiteral t) {
+                    term(t);
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IBinaryLiteral t) {
+                    term(t);
+                    return null;
+                }
+
+                @Override
                 public Void visit(IExpr.IBinding b) throws IVisitor.VisitorException {
                     site(b.parameter(), Kind.VARIABLE);
                     b.expr().accept(this);
@@ -207,6 +286,24 @@ public final class SymbolIndex {
         } catch (IVisitor.VisitorException ex) {
             ServerLog.serverLog("indexing symbols: " + ex);
         }
+    }
+
+    /** Records a term of this document whose sort type checking computed */
+    private void term(IExpr t) {
+        if (t.pos() == null || t.pos().source() != source || t.sort() == null) return;
+        terms.add(new Term(PositionUtils.toRange(t.pos()), printer.toString(t.sort()), printer.toString(t)));
+    }
+
+    /** The innermost term containing the position, or null */
+    public Term termAt(Position p) {
+        Term found = null;
+        for (Term t : terms) {
+            if (contains(t.range(), p) && (found == null || contains(found.range(), t.range().getStart())
+                    && contains(found.range(), t.range().getEnd()))) {
+                found = t;
+            }
+        }
+        return found;
     }
 
     private void record(IExpr.IIdentifier id, IExpr.IIdentifier declaration) {

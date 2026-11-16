@@ -270,13 +270,15 @@ public class GoldenTest extends ProtocolTestBase {
             case "format" -> {
                 JsonObject resp = docRequest("textDocument/formatting", rest,
                         ",\"options\":{\"tabSize\":2,\"insertSpaces\":true}");
-                JsonArray edits = resp.getAsJsonArray("result");
-                if (edits.isEmpty()) out.append("  (no edits)\n");
-                for (JsonElement e : edits) {
-                    JsonObject te = e.getAsJsonObject();
-                    out.append("  edit ").append(range(te.getAsJsonObject("range"))).append(":\n");
-                    for (String l : te.get("newText").getAsString().split("\n", -1)) out.append("  | ").append(l).append('\n');
-                }
+                printEdits(resp);
+            }
+            case "rangeFormat" -> {
+                String[] w = rest.split("\\s+");
+                JsonObject resp = docRequest("textDocument/rangeFormatting", w[0], ",\"range\":{\"start\":{\"line\":"
+                        + (Integer.parseInt(w[1]) - 1) + ",\"character\":" + (Integer.parseInt(w[2]) - 1)
+                        + "},\"end\":{\"line\":" + (Integer.parseInt(w[3]) - 1) + ",\"character\":"
+                        + (Integer.parseInt(w[4]) - 1) + "}},\"options\":{\"tabSize\":2,\"insertSpaces\":true}");
+                printEdits(resp);
             }
             case "complete" -> {
                 String[] w = rest.split("\\s+");
@@ -553,6 +555,17 @@ public class GoldenTest extends ProtocolTestBase {
     private void printError(JsonObject error) {
         out.append("  error ").append(error.get("code").getAsInt()).append(": ")
            .append(error.get("message").getAsString()).append('\n');
+    }
+
+    /** Prints a formatting response's edits: range, then the new text */
+    private void printEdits(JsonObject resp) {
+        JsonArray edits = resp.getAsJsonArray("result");
+        if (edits.isEmpty()) out.append("  (no edits)\n");
+        for (JsonElement e : edits) {
+            JsonObject te = e.getAsJsonObject();
+            out.append("  edit ").append(range(te.getAsJsonObject("range"))).append(":\n");
+            for (String l : te.get("newText").getAsString().split("\n", -1)) out.append("  | ").append(l).append('\n');
+        }
     }
 
     private static String range(JsonObject r) {

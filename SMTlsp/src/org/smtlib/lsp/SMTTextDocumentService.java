@@ -199,10 +199,11 @@ public final class SMTTextDocumentService implements TextDocumentService {
         });
     }
 
-    /** For a linked identifier at the position: its sort and where it is declared, as Markdown; else "" */
+    /** For a linked identifier at the position: its sort and where it is declared, as Markdown; else, in a
+     *  term, the innermost term's sort; else "" */
     private static String symbolInfo(ParsedDocument doc, Position pos) {
         SymbolIndex.Occurrence o = doc.index().at(pos);
-        if (o == null || o.declaration() == null) return "";
+        if (o == null || o.declaration() == null) return termInfo(doc.index().termAt(pos));
         StringBuilder sb = new StringBuilder("`").append(o.node()).append('`');
         if (o.sort() != null) sb.append(" : `").append(o.sort()).append('`');
         Range d = doc.index().definition(o);
@@ -210,6 +211,21 @@ public final class SMTTextDocumentService implements TextDocumentService {
         else if (d != null) sb.append(", declared on line ").append(d.getStart().getLine() + 1);
         else sb.append(", from the logic's theories");
         return sb.append("\n\n").toString();
+    }
+
+    /** The longest term printed in full in a hover; a longer one is shown by its head */
+    private static final int HOVER_TERM_WIDTH = 60;
+
+    /** A term and its sort, as Markdown, or "" for none */
+    private static String termInfo(SymbolIndex.Term t) {
+        if (t == null) return "";
+        String text = t.printed();
+        if (text.length() > HOVER_TERM_WIDTH || text.indexOf('\n') >= 0) {
+            int end = 1;
+            while (end < text.length() && !Character.isWhitespace(text.charAt(end)) && text.charAt(end) != '(') end++;
+            text = text.substring(0, end) + " ...)";
+        }
+        return "`" + text + "` : `" + t.sort() + "`\n\n";
     }
 
     // -----------------------------------------------------------------------
@@ -263,20 +279,28 @@ public final class SMTTextDocumentService implements TextDocumentService {
     /** The document pretty-printed, keeping its comments; no edit if it is unchanged or has a lexical error */
     @Override
     public CompletableFuture<List<? extends TextEdit>> formatting(DocumentFormattingParams params) {
-        String uri = params.getTextDocument().getUri();
-        String text = texts.get(uri);
+        String text = texts.get(params.getTextDocument().getUri());
         if (text == null) return CompletableFuture.completedFuture(List.of());
+        return CompletableFuture.completedFuture(Formatting.document(formattingConfig(), text));
+    }
+
+    /** The top-level commands the range touches, pretty-printed (see Formatting) */
+    @Override
+    public CompletableFuture<List<? extends TextEdit>> rangeFormatting(DocumentRangeFormattingParams params) {
+        String text = texts.get(params.getTextDocument().getUri());
+        if (text == null) return CompletableFuture.completedFuture(List.of());
+        return CompletableFuture.completedFuture(Formatting.range(formattingConfig(), text, params.getRange()));
+    }
+
+    /** A jSMTLIB configuration under the server's arguments, for formatting */
+    private org.smtlib.SMT.Configuration formattingConfig() {
         org.smtlib.SMT smt = new org.smtlib.SMT();
         try {
             ServerConfiguration.configure(smt, configuration.args(List.of()), null);
         } catch (ServerConfiguration.ConfigurationException e) {
             // not reached: the configuration was checked when it was set
         }
-        String pretty = org.smtlib.sexpr.PrettyPrinter.print(
-                org.smtlib.sexpr.ScriptText.of(smt.smtConfig, text), true, FORMAT_WIDTH);
-        if (pretty.equals(text)) return CompletableFuture.completedFuture(List.of());
-        Position end = Selections.position(text, text.length());
-        return CompletableFuture.completedFuture(List.of(new TextEdit(new Range(new Position(0, 0), end), pretty)));
+        return smt.smtConfig;
     }
 
     /** Completion at the position (see Completions) */
@@ -327,9 +351,6 @@ public final class SMTTextDocumentService implements TextDocumentService {
         }
         return CompletableFuture.completedFuture(SemanticTokensProvider.of(smt.smtConfig, text, documents.get(uri)));
     }
-
-    /** The width documents are formatted in */
-    static final int FORMAT_WIDTH = 80;
 
     private SymbolIndex.Occurrence occurrence(TextDocumentIdentifier id, Position p) {
         ParsedDocument doc = documents.get(id.getUri());

@@ -228,7 +228,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/diagnostic` (pull) | Yes | For a client that declares pull support, diagnostics are not pushed: each pull returns the checking diagnostics of the latest text (checked at once if need be) and those of the last solver run, always as a full report. |
 | `workspace/diagnostic` | No | The server works per document. |
 | `workspace/diagnostic/refresh` (server to client) | Yes | Sent to a pulling client that supports it when a document's diagnostics change (a check, a run). |
-| `textDocument/hover` | Partial | On a symbol: its sort and where it is declared. Always: the enclosing command, printed. On a constant, after a `sat` answer that still applies: its value in the session's model. Planned: the sort of any term. |
+| `textDocument/hover` | Yes | On a symbol: its sort and where it is declared. Elsewhere in a term: the innermost term there and its sort (a long term is shown by its head). Always: the enclosing command, printed. On a constant, after a `sat` answer that still applies: its value in the session's model. |
 | `textDocument/documentSymbol` | Yes | Declarations, definitions and `set-logic`, nested under the `push` level they are made at (a level not popped ends with the document). Datatypes are not listed yet. |
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
@@ -251,7 +251,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `workspace/semanticTokens/refresh` | No | |
 | `textDocument/codeAction`, `codeAction/resolve` | No | No automatic fixes are planned yet. |
 | `textDocument/formatting` | Yes | Pretty-prints the document in width 80, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
-| `textDocument/rangeFormatting` | Planned | |
+| `textDocument/rangeFormatting` | Yes | The range is widened to the whole top-level commands it touches, which are formatted as the document is; a command sharing a line with another is moved onto its own line. |
 | `textDocument/onTypeFormatting` | No | |
 | `textDocument/inlayHint`, `inlayHint/resolve` | No | |
 | `workspace/inlayHint/refresh` | No | |
