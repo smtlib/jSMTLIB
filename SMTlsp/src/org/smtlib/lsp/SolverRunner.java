@@ -28,7 +28,8 @@ public final class SolverRunner {
 
     /** The outcome of a run */
     public record Result(String solver, int exitCode, String status, List<Entry> transcript,
-            Map<Integer, String> answers, List<Diagnostic> diagnostics, boolean cancelled) {}
+            Map<Integer, String> answers, List<Diagnostic> diagnostics, boolean cancelled,
+            List<IResponse> responses) {}
 
     private final RunningSMT smt = new RunningSMT();
     private volatile boolean cancelled = false;
@@ -46,6 +47,10 @@ public final class SolverRunner {
     private volatile String lastAnswer;
     /** The 0-based line of that check-sat in the text that was run */
     private volatile int lastAnswerLine = -1;
+    /** Counts the check-sat answers, so that what is derived from one (a model) can be cached */
+    private volatile int answerCount = 0;
+    /** Set while a query runs: its check-sat commands answer for the run's last check-sat line */
+    private volatile boolean inQuery = false;
 
     public SolverRunner() {
         this(n -> { }, false);
@@ -94,12 +99,15 @@ public final class SolverRunner {
         collector = new Collector();
         smt.smtConfig.log.addListener(collector);
         int exitCode;
+        inQuery = true;
         try {
             exitCode = smt.continueWith(commands);
         } catch (RuntimeException | StackOverflowError e) {
             ServerLog.serverLog("internal error in a query to " + solver + ": " + e);
             collector.entries.add(new Entry(-1, "error", "jSMTLIB internal error: " + e));
             exitCode = 2;
+        } finally {
+            inQuery = false;
         }
         return result(exitCode);
     }
@@ -129,7 +137,13 @@ public final class SolverRunner {
         return lastAnswer;
     }
 
-    /** The 0-based line, in the text that was run, of the check-sat whose answer lastAnswer is */
+    /** The number of check-sat commands answered so far, in the run and in queries */
+    public int answerCount() {
+        return answerCount;
+    }
+
+    /** The 0-based line, in the text that was run, of the check-sat whose answer lastAnswer is (for an
+     *  answer to a query, the line of the run's last answered check-sat) */
     public int lastAnswerLine() {
         return lastAnswerLine;
     }
@@ -142,7 +156,8 @@ public final class SolverRunner {
             diagnostics.add(new Diagnostic(e.range, e.message, DiagnosticSeverity.Error, source));
         }
         return new Result(solver, exitCode, status == null ? null : status.toString(),
-                List.copyOf(collector.entries), Map.copyOf(collector.answers), diagnostics, cancelled);
+                List.copyOf(collector.entries), Map.copyOf(collector.answers), diagnostics, cancelled,
+                List.copyOf(collector.responses));
     }
 
     /** Stops the run's solver, if it is running */
@@ -182,7 +197,8 @@ public final class SolverRunner {
                 if (isCheckSat(command)) {
                     onAnswer.accept(++answered);
                     lastAnswer = result.isError() ? null : smtConfig.defaultPrinter.toString(result);
-                    lastAnswerLine = line(command.pos());
+                    answerCount++;
+                    if (!inQuery) lastAnswerLine = line(command.pos());
                 } else if (!isInquiry(command)) {
                     lastAnswer = null;   // the assertions the last answer concerns may have changed
                 }
@@ -209,6 +225,8 @@ public final class SolverRunner {
         final List<Entry> entries = new ArrayList<>();
         final Map<Integer, String> answers = new LinkedHashMap<>();
         final List<Error> errors = new ArrayList<>();
+        /** The responses other than success, in order */
+        final List<IResponse> responses = new ArrayList<>();
 
         @Override
         public void logOut(String msg) {
@@ -225,6 +243,7 @@ public final class SolverRunner {
             String text = smt.smtConfig.defaultPrinter.toString(result);
             int line = smt.reportingLine();
             entries.add(new Entry(line, "response", text));
+            if (!result.isOK()) responses.add(result);
             if (isCheckSat(smt.reporting)) answers.put(line, text);
         }
 
@@ -239,6 +258,7 @@ public final class SolverRunner {
             IPos pos = result.pos() != null ? result.pos() : smt.reporting == null ? null : smt.reporting.pos();
             int line = pos != null ? line(pos) : smt.reportingLine();
             entries.add(new Entry(line, "error", result.errorMsg()));
+            responses.add(result);
             if (isCheckSat(smt.reporting)) answers.put(smt.reportingLine(), "error");
             Range range = pos == null || pos.source() == null ? new Range(new Position(0, 0), new Position(0, 0))
                     : PositionUtils.toRange(pos);
