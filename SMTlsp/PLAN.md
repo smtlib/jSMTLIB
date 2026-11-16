@@ -270,7 +270,8 @@ Items are numbered continuously across phases.
 - **23.** Formatting, once jSMTLIB keeps whitespace and comments and has the printers (see Formatting)
   (done, with #222: range formatting re-prints the top-level commands the range touches).
 
-**Phase 4: clients and packaging**
+**Phase 4: clients and packaging** (first versions done, 2026-11-16: grammar in `SMTlsp/textmate/`; VS Code
+extension, Eclipse plug-in and LSP4IJ template in sibling repositories; a fuller pass follows the server)
 - **24.** Shared TextMate grammar for SMT-LIB 2.7.
 - **25.** VS Code extension (launch, `jsmtlib.args` setting, run command, output channel).
 - **26.** Eclipse plug-in on LSP4E and TM4E, on the current Eclipse API: `SMTPlugin` is morphed into it, or

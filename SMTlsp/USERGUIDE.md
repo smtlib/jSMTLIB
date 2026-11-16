@@ -180,9 +180,9 @@ changed while the server runs.
 
 | Editor | How |
 | --- | --- |
-| VS Code | A jSMTLIB extension is planned. Until then, a generic LSP client extension can launch `smtlib-lsp` for the `smt2` language. |
-| Eclipse | A plug-in on LSP4E is planned. LSP4E's generic support can launch the server meanwhile. |
-| IntelliJ IDEA and other JetBrains IDEs | With the LSP4IJ plug-in: *Languages & Frameworks > Language Servers > New Language Server*, command `smtlib-lsp`, file name pattern `*.smt2`. |
+| VS Code | The jSMTLIB extension (repository `jSMTLIB-vscode`), which bundles the server: settings `jsmtlib.args`, `jsmtlib.maxSessions`, `jsmtlib.java`, `jsmtlib.serverJar`; commands *jSMTLIB: Run Solver on File*, *Stop Solver Run*, *Restart Language Server*. |
+| Eclipse | The plug-in in repository `jSMTLIB-eclipse` (LSP4E and TM4E), which bundles the server; install it from its update site. |
+| IntelliJ IDEA and other JetBrains IDEs | With the LSP4IJ plug-in, from the template in repository `jSMTLIB-intellij` (*New Language Server > Import from custom template...*), plus its TextMate bundle for coloring; or by hand: command `smtlib-lsp`, file name pattern `*.smt2`. |
 | Neovim (0.11 or later) | `vim.lsp.config('smtlib', { cmd = { 'smtlib-lsp' }, filetypes = { 'smt2' } })` and `vim.lsp.enable('smtlib')`. |
 | Emacs (eglot) | `(add-to-list 'eglot-server-programs '(smtlib-mode "smtlib-lsp"))`. |
 
