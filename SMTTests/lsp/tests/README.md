@@ -17,6 +17,7 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | `initialize [<json>]` | Sends `initialize`, with the JSON as `initializationOptions`. Without it the first other step initializes with none. |
 | `open <f>` | Opens `f` and prints the diagnostics published for it. |
 | `change <f> <g>` | Replaces the text of open document `f` with the content of file `g`, and prints the diagnostics. |
+| `edit <f> <g>` | As `change`, but sends the change without waiting for the diagnostics of the recheck. |
 | `diagnostics <f>` | Prints the next diagnostics published for `f`. |
 | `settings <json>` | Sends `workspace/didChangeConfiguration` with the JSON as its settings. |
 | `message` | Prints the next `window/showMessage`. |

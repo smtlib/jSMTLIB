@@ -150,12 +150,16 @@ public final class SolverRunner {
 
     private Result result(int exitCode) {
         String source = "jsmtlib:" + solver;
-        IResponse status = smt.checkSatStatus;
+        // the answer of the last check-sat run here, since jSMTLIB's own status is cleared by later changes
+        // to the assertions (a pop); a query without check-sat reports jSMTLIB's status
+        String status = null;
+        for (String answer : collector.answers.values()) status = answer.equals("error") ? null : answer;
+        if (collector.answers.isEmpty() && smt.checkSatStatus != null) status = smt.checkSatStatus.toString();
         List<Diagnostic> diagnostics = new ArrayList<>();
         for (Collector.Error e : collector.errors) {
             diagnostics.add(new Diagnostic(e.range, e.message, DiagnosticSeverity.Error, source));
         }
-        return new Result(solver, exitCode, status == null ? null : status.toString(),
+        return new Result(solver, exitCode, status,
                 List.copyOf(collector.entries), Map.copyOf(collector.answers), diagnostics, cancelled,
                 List.copyOf(collector.responses));
     }

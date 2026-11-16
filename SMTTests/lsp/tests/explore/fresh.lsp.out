@@ -1,0 +1,28 @@
+> requires z3-4.16.0
+> settings {"jsmtlib":{"args":["--solver","z3-4.16.0","--set-option",":produce-unsat-cores true"]}}
+> open core.smt2
+  (no diagnostics)
+> run core.smt2
+  solver z3-4.16.0, exit 0, status unsat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response success
+  6 response success
+  7 response unsat
+  8 response (:name "Z3")
+> edit core.smt2 coreShifted.smt2
+> command jsmtlib.unsatCore core.smt2
+  {"solver":"z3-4.16.0","line":6,"stale":true,"kind":"names","core":[{"name":"pos","range":{"start":{"line":4,"character":8},"end":{"line":4,"character":30}},"assertion":{"start":{"line":4,"character":0},"end":{"line":4,"character":31}}},{"name":"neg","range":{"start":{"line":7,"character":8},"end":{"line":7,"character":30}},"assertion":{"start":{"line":7,"character":0},"end":{"line":7,"character":31}}}],"named":[{"name":"pos","range":{"start":{"line":4,"character":8},"end":{"line":4,"character":30}},"assertion":{"start":{"line":4,"character":0},"end":{"line":4,"character":31}}},{"name":"small","range":{"start":{"line":5,"character":8},"end":{"line":5,"character":33}},"assertion":{"start":{"line":5,"character":0},"end":{"line":5,"character":34}}},{"name":"neg","range":{"start":{"line":7,"character":8},"end":{"line":7,"character":30}},"assertion":{"start":{"line":7,"character":0},"end":{"line":7,"character":31}}}]}
+> open popAfter.smt2
+  (no diagnostics)
+> run popAfter.smt2
+  solver z3-4.16.0, exit 0, status unsat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response success
+  6 response unsat
+  7 response success

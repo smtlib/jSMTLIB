@@ -130,6 +130,8 @@ message and one line per document in the log.
 | `jsmtlib.describeOptions` | none | `[{ "name", "shortName", "kind", "repeatable", "argument", "description", "value" }]`: each option the server accepts, with its value in the effective configuration. `kind` is `flag`, `integer`, `number`, `string`, `path`, `solver`, `smtlib_option` or `channel`; members that are null (no short name, an unset value) are omitted. An editor can build a settings page from this and write the page back as `jsmtlib.args`. |
 | `jsmtlib.runSolverBatch` | `{ "uris": [<URIs>] }`, or `{ "folder": <URI>, "pattern": "<glob>" }` (default `*.smt2`); optionally `"args": [<extra jSMTLIB options>]` and `"parallel": n` (default half the processors) | `{ "documents": n, "cancelled": false, "results": [{ "uri", "solver", "exitCode", "status", "cancelled", "milliseconds" }, or { "uri", "error" }] }` |
 
+In the results of all these commands, a member whose value is null is omitted.
+
 `exitCode` has the command-line tool's meaning: 0 if every command succeeded, 1 if any command reported an
 error or the solver could not be started, 2 if processing failed outright. `status` is the answer of the last
 `check-sat`, or null if none was executed. In the transcript, `line` is the 0-based line of the command an

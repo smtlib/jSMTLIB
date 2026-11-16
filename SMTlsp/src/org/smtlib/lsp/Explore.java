@@ -95,7 +95,7 @@ final class Explore {
         return CompletableFuture.supplyAsync(() -> {
             SolverRunner s = sessionAnswering(uri, "sat");
             List<ModelEntry> entries = modelOf(s);
-            Map<String, Range> declarations = declarations(documents.parsed(uri));
+            Map<String, Range> declarations = declarations(current(uri));
             // in declaration order; entries not declared in the text last, as the solver gave them
             List<ModelEntry> sorted = new ArrayList<>(entries);
             List<String> order = new ArrayList<>(declarations.keySet());
@@ -222,7 +222,7 @@ final class Explore {
     CompletableFuture<Object> unsatCore(String uri) {
         return CompletableFuture.supplyAsync(() -> {
             SolverRunner s = sessionAnswering(uri, "unsat");
-            ParsedDocument doc = documents.parsed(uri);
+            ParsedDocument doc = current(uri);
             ICommand check = commandOnLine(doc, s.lastAnswerLine());
             Map<String, Object> json = new LinkedHashMap<>();
             json.put("solver", s.solverName());
@@ -339,6 +339,12 @@ final class Explore {
     }
 
     // -----------------------------------------------------------------------
+
+    /** The document's current text, parsed (the last check may be of older text) */
+    private ParsedDocument current(String uri) {
+        String text = documents.text(uri);
+        return text == null ? null : documents.parse(uri, text);
+    }
 
     /** The ranges of the document's declarations and definitions, by name (the last of each name) */
     private Map<String, Range> declarations(ParsedDocument doc) {

@@ -178,6 +178,11 @@ public class GoldenTest extends ProtocolTestBase {
                 didChange(uri(w[0]), 2, read(w[1]));
                 printDiagnostics(w[0]);
             }
+            case "edit" -> {
+                // as change, without waiting for the recheck
+                String[] w = rest.split("\\s+");
+                didChange(uri(w[0]), 2, read(w[1]));
+            }
             case "diagnostics" -> printDiagnostics(rest);
             case "close" -> {
                 didClose(uri(rest));
