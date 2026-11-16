@@ -118,3 +118,47 @@
   11:2 keyword  declare-const
   11:16 variable declaration readonly  n
   11:18 type defaultLibrary  Int
+  12:2 keyword  define-sort
+  12:14 type declaration  M
+  12:17 type declaration  X
+  12:21 type defaultLibrary  Array
+  12:27 type  X
+  12:29 type  X
+  13:2 keyword  declare-const
+  13:16 variable declaration readonly  m
+  13:19 type  M
+  13:21 type defaultLibrary  Int
+  14:2 keyword  declare-datatypes
+  14:22 type declaration  Pair
+  14:27 number  1
+  14:33 keyword  par
+  14:38 type declaration  T
+  14:43 function declaration  pair
+  14:49 function declaration  first
+  14:55 type  T
+  14:59 function declaration  second
+  14:66 type  T
+  15:2 keyword  declare-const
+  15:16 variable declaration readonly  pr
+  15:20 type  Pair
+  15:25 type defaultLibrary  Int
+> definition sorts.smt2 12 27
+  12:17-12:18
+> definition sorts.smt2 12 29
+  12:17-12:18
+> references sorts.smt2 12 17
+  12:17-12:18
+  12:27-12:28
+  12:29-12:30
+> definition sorts.smt2 14 55
+  14:38-14:39
+> definition sorts.smt2 14 66
+  14:38-14:39
+> references sorts.smt2 14 38
+  14:38-14:39
+  14:55-14:56
+  14:66-14:67
+> rename sorts.smt2 12 17 Elt
+  12:17-12:18 -> Elt
+  12:27-12:28 -> Elt
+  12:29-12:30 -> Elt

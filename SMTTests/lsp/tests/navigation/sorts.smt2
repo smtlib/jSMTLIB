@@ -9,3 +9,7 @@
 (assert (= (bvadd b b) (bvadd b #x01)))
 (assert (forall ((x U)) (= (f x) (f x))))
 (declare-const n Int)
+(define-sort M (X) (Array X X))
+(declare-const m (M Int))
+(declare-datatypes ((Pair 1)) ((par (T) ((pair (first T) (second T))))))
+(declare-const pr (Pair Int))

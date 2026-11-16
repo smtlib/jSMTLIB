@@ -67,6 +67,7 @@ public final class SymbolIndex {
             site(d.sortSymbol(), Kind.TYPE);
         } else if (cmd instanceof ICommand.Idefine_sort d) {
             site(d.sortSymbol(), Kind.TYPE);
+            for (org.smtlib.ISort.IParameter p : d.parameters()) site(p.symbol(), Kind.TYPE);
             sort(d.expression());
         } else if (cmd instanceof ICommand.Ideclare_datatypes d) {
             for (IExpr.ISortDeclaration sd : d.sortDeclarations()) site(sd.symbol(), Kind.TYPE);
@@ -107,6 +108,8 @@ public final class SymbolIndex {
 
     /** Records a datatype's constructors and selectors as sites, and the sort names of its selectors */
     private void datatype(org.smtlib.ISort.IDatatype dt) {
+        // the par parameters, if any
+        if (dt.symbols() != null) for (IExpr.ISymbol p : dt.symbols()) site(p, Kind.TYPE);
         for (IExpr.IConstructor c : dt.constructors()) {
             site(c.symbol(), c.selectors().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
             for (IExpr.ISelector sel : c.selectors()) {
@@ -118,7 +121,14 @@ public final class SymbolIndex {
 
     /** Records the sort names written in a sort expression, with the declarations they were linked to */
     private void sort(org.smtlib.ISort s) {
-        if (s instanceof org.smtlib.ISort.IApplication a) {
+        if (s instanceof org.smtlib.ISort.IParameter p) {
+            // a use of a sort parameter, linked to the parameter when parsed (#231); not the declaration itself
+            IExpr.ISymbol written = p.symbol();
+            if (written.declaration() != null && written.pos() != null && written.pos().source() == source) {
+                occurrences.add(new Occurrence(written, PositionUtils.toRange(written.pos()),
+                        written.declaration(), null, true));
+            }
+        } else if (s instanceof org.smtlib.ISort.IApplication a) {
             // an indexed sort, (_ BitVec 8), is recorded at its head symbol, with the family's link
             IExpr.IIdentifier written = a.family() instanceof IExpr.IParameterizedIdentifier p ? p.headSymbol() : a.family();
             if (written.pos() != null && written.pos().source() == source) {

@@ -27,3 +27,11 @@ hover sorts.smt2 2 15
 hover sorts.smt2 5 17
 rename sorts.smt2 2 15 Elem
 tokens sorts.smt2
+# sort parameters: each use goes to its parameter (in define-sort and in a datatype's par)
+definition sorts.smt2 12 27
+definition sorts.smt2 12 29
+references sorts.smt2 12 17
+definition sorts.smt2 14 55
+definition sorts.smt2 14 66
+references sorts.smt2 14 38
+rename sorts.smt2 12 17 Elt

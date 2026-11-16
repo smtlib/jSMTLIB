@@ -14,8 +14,8 @@ import java.util.Map;
  * Semantic tokens: literals, keywords (reserved words), attribute and option keywords, comments, and for
  * a symbol type checking linked, its role: a sort, a function or constant declared in the document, a
  * bound variable or parameter, or a theory's sort or symbol (defaultLibrary). Symbols not linked (logic
- * names, sort parameters, symbols of commands that failed to check) are left to the client's grammar,
- * as are tokens spanning lines.
+ * names, symbols of commands that failed to check) are left to the client's grammar, as are tokens
+ * spanning lines.
  */
 final class SemanticTokensProvider {
 
