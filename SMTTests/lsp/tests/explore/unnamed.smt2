@@ -1,0 +1,7 @@
+(set-logic QF_LIA)
+(declare-fun x () Int)
+(declare-fun a4 () Int)
+(assert (> x 0))
+(assert (! (< x 10) :named small))
+(assert (< x 0)) (assert (= a4 x))
+(check-sat)

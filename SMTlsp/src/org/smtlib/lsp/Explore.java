@@ -205,6 +205,7 @@ final class Explore {
             String block = equalities.size() == 1 ? equalities.get(0) : "(and " + String.join(" ", equalities) + ")";
             SolverRunner.Result r = s.query("(assert (not " + block + "))\n(check-sat)");
             if (r == null) throw error("The session ended");
+            documents.runs().refreshCodeLenses();
             if (r.exitCode() != 0) throw error(RunReport.responses(r));
             return state(uri, s);
         }, executor);
