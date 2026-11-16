@@ -54,17 +54,24 @@ public final class SMTTextDocumentService implements TextDocumentService {
     /** The latest text of each open document */
     private final ConcurrentHashMap<String, String> texts = new ConcurrentHashMap<>();
     private final Runs runs;
+    private final Explore explore;
 
     private volatile LanguageClient client;
 
     public SMTTextDocumentService(ServerConfiguration configuration) {
         this.configuration = configuration;
         this.runs = new Runs(configuration, this);
+        this.explore = new Explore(this, runs.executor());
     }
 
     public void connect(LanguageClient client) {
         this.client = client;
         runs.connect(client);
+    }
+
+    /** Exploring the results of the documents' sessions */
+    Explore explore() {
+        return explore;
     }
 
     /** The solver runs of the documents */
@@ -75,6 +82,22 @@ public final class SMTTextDocumentService implements TextDocumentService {
     /** The latest text of the open document, or null if it is not open */
     String text(String uri) {
         return texts.get(uri);
+    }
+
+    /** The document as last parsed, or null if it is not open */
+    ParsedDocument parsed(String uri) {
+        return documents.get(uri);
+    }
+
+    /** The text parsed as the document's (unchecked), under the configuration */
+    ParsedDocument parse(String uri, String text) {
+        ParsedDocument doc = documents.get(uri);
+        if (doc != null && doc.text().equals(text)) return doc;
+        try {
+            return DocumentParser.parse(uri, text, configuration.args(List.of()), List.of());
+        } catch (ServerConfiguration.ConfigurationException e) {
+            throw new IllegalStateException(e);   // the configuration was checked when it was set
+        }
     }
 
     /** The number of check-sat commands in the document's text */

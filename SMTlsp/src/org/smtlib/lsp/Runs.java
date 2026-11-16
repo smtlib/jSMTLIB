@@ -82,6 +82,27 @@ final class Runs {
         progressCreate = supported;
     }
 
+    /** Runs tasks of the server's runs and queries */
+    ExecutorService executor() {
+        return executor;
+    }
+
+    /** The client, once connected */
+    LanguageClient client() {
+        return client;
+    }
+
+    /** Whether the client accepts window/workDoneProgress/create */
+    boolean progressCreate() {
+        return progressCreate;
+    }
+
+    /** Sets (or, with null, removes) what cancelling the progress token stops */
+    void onCancel(String key, Runnable cancel) {
+        if (cancel == null) cancels.remove(key);
+        else cancels.put(key, cancel);
+    }
+
     /** The result of the last run of the document, if it has not changed since */
     SolverRunner.Result result(String uri) {
         return results.get(uri);

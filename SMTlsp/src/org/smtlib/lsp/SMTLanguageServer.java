@@ -77,7 +77,8 @@ public class SMTLanguageServer implements LanguageServer, LanguageClientAware {
         caps.setCodeLensProvider(new CodeLensOptions(false));
         caps.setExecuteCommandProvider(new ExecuteCommandOptions(
                 List.of(RunReport.RUN_SOLVER, RunReport.CANCEL_RUN, RunReport.RUN_BATCH, RunReport.DESCRIBE_OPTIONS,
-                        RunReport.QUERY)));
+                        RunReport.QUERY, Explore.SESSION, Explore.MODEL, Explore.GET_VALUES, Explore.NEXT_MODEL,
+                        Explore.UNSAT_CORE, Explore.CORE_SCRIPT, Solvers.LIST, Solvers.COMPARE)));
 
         var workspace = params.getCapabilities() == null ? null : params.getCapabilities().getWorkspace();
         textDocumentService.runs().setCodeLensRefresh(workspace != null && workspace.getCodeLens() != null
