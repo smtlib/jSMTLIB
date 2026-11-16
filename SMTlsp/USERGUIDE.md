@@ -187,7 +187,7 @@ changed while the server runs.
 These commands serve editor tools that show a document's model or unsat core (the VS Code, Eclipse and
 IntelliJ clients use them). Each takes `{ "uri": <document URI> }` plus the members listed, and works on the
 document's session (Interactive queries, above). Ranges are LSP ranges in the document's current text, found
-by name, or null if the name is not found there; `stale` tells whether the text has changed since the run.
+by name, or null if the name is not found there; `stale` tells whether the text has changed since the run, other than by additions at its end (which leave the results' ranges valid).
 A command that needs a `sat` (or `unsat`) answer fails, with a message, if the session's last answer is
 another or no longer applies; one whose query the solver rejects fails with the solver's message.
 
