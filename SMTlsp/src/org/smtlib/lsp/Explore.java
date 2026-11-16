@@ -96,12 +96,24 @@ final class Explore {
             SolverRunner s = sessionAnswering(uri, "sat");
             List<ModelEntry> entries = modelOf(s);
             Map<String, Range> declarations = declarations(documents.parsed(uri));
+            // in declaration order; entries not declared in the text last, as the solver gave them
+            List<ModelEntry> sorted = new ArrayList<>(entries);
+            List<String> order = new ArrayList<>(declarations.keySet());
+            sorted.sort(java.util.Comparator.comparingInt(e -> {
+                int k = order.indexOf(e.name());
+                return k < 0 ? Integer.MAX_VALUE : k;
+            }));
             List<Map<String, Object>> list = new ArrayList<>();
-            for (ModelEntry e : entries) {
+            for (ModelEntry e : sorted) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("name", e.name());
                 List<Map<String, String>> params = new ArrayList<>();
-                for (String[] p : e.parameters()) params.add(Map.of("name", p[0], "sort", p[1]));
+                for (String[] p : e.parameters()) {
+                    Map<String, String> pm = new LinkedHashMap<>();
+                    pm.put("name", p[0]);
+                    pm.put("sort", p[1]);
+                    params.add(pm);
+                }
                 m.put("parameters", params);
                 m.put("sort", e.sort());
                 m.put("value", e.value());

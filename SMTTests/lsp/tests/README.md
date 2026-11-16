@@ -31,6 +31,8 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | `openAs <f> <g>` | Opens the real file `f` (beside the script, with its real URI) with the content of file `g`, and prints its diagnostics. |
 | `batch <folder> [<json>]` | Runs `jsmtlib.runSolverBatch` on the folder beside the script, with the JSON object's members added to the argument, and prints the result: per document, its file name and outcome (not its time). |
 | `batchUris <f>...` | Runs `jsmtlib.runSolverBatch` on the listed files beside the script. |
+| `command <name> <f> [<json>]` | Runs the custom command `<name>` with `f`'s URI and the JSON object's members as its argument, and prints the result as `request` does. |
+| `compare <f> <json>` | Runs `jsmtlib.compareSolvers` on `f` with the JSON object's members added, and prints per solver its outcome, its answers as `<line>:<answer>`, and its number of errors (not its time). |
 | `requires <solver>` | Skips the script unless the solver's executable is in `SMT_SOLVER_DIR`. |
 | `close <f>` | Closes `f` and prints the diagnostics published for it. |
 | `hover <f> <line> <col>` | Prints the hover at the 1-based position, each line prefixed by `|`. |

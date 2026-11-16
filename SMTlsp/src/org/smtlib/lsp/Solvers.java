@@ -50,8 +50,22 @@ final class Solvers {
         for (String key : props.stringPropertyNames()) {
             if (!key.startsWith(Utils.PROPS_SOLVER_PREFIX)) continue;
             String rest = key.substring(Utils.PROPS_SOLVER_PREFIX.length());
-            int dot = rest.indexOf('.');
-            if (dot > 0) names.add(rest.substring(0, dot));
+            for (String suffix : List.of(Utils.PROPS_EXEC_SUFFIX, Utils.PROPS_ADAPTER_SUFFIX, Utils.PROPS_COMMAND_SUFFIX)) {
+                int k = rest.lastIndexOf(suffix);
+                if (k > 0 && (rest.length() == k + suffix.length() || rest.charAt(k + suffix.length()) == '.')) {
+                    names.add(rest.substring(0, k));
+                    break;
+                }
+            }
+        }
+        // versioned executables in SMT_SOLVER_DIR (such as z3-4.16.0), which can be used by name
+        String dir = System.getenv("SMT_SOLVER_DIR");
+        File[] files = dir == null ? null : new File(dir).listFiles();
+        if (files != null) {
+            for (File f : files) {
+                String n = f.getName();
+                if (f.isFile() && f.canExecute() && n.matches("[A-Za-z][A-Za-z0-9]*(-[A-Za-z]+)?-[0-9][0-9.]*")) names.add(n);
+            }
         }
         if (c.solvername != null) names.add(c.solvername);
         names.remove("test");
@@ -179,7 +193,10 @@ final class Solvers {
             entry.put("cancelled", r.cancelled());
             List<Map<String, Object>> answers = new ArrayList<>();
             for (var a : new java.util.TreeMap<>(r.answers()).entrySet()) {
-                answers.add(Map.of("line", a.getKey(), "answer", a.getValue()));
+                Map<String, Object> am = new java.util.LinkedHashMap<>();
+                am.put("line", a.getKey());
+                am.put("answer", a.getValue());
+                answers.add(am);
             }
             entry.put("answers", answers);
             entry.put("milliseconds", (System.nanoTime() - start) / 1_000_000);

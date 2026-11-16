@@ -1,0 +1,8 @@
+(set-logic QF_UFLIA)
+(declare-const x Int)
+(declare-fun y () Int)
+(declare-fun f (Int) Int)
+(assert (and (> x 0) (< x 3)))
+(assert (= y (+ x 1)))
+(assert (= (f x) 5))
+(check-sat)
