@@ -307,7 +307,7 @@ public class GoldenTest extends ProtocolTestBase {
             }
             case "tokens" -> {
                 // the server's legend (SemanticTokensProvider)
-                String[] types = { "keyword", "function", "variable", "parameter", "number", "string", "comment", "property" };
+                String[] types = { "keyword", "function", "variable", "parameter", "number", "string", "comment", "property", "type" };
                 String[] mods = { "declaration", "readonly", "defaultLibrary" };
                 JsonObject resp = docRequest("textDocument/semanticTokens/full", rest, "");
                 JsonArray data = resp.getAsJsonObject("result").getAsJsonArray("data");

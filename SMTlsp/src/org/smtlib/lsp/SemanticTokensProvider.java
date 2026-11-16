@@ -12,17 +12,17 @@ import java.util.Map;
 
 /**
  * Semantic tokens: literals, keywords (reserved words), attribute and option keywords, comments, and for
- * a symbol type checking linked, its role: a function or constant declared in the document, a bound
- * variable or parameter, or a theory symbol (defaultLibrary). Symbols not linked (sort and logic names,
- * symbols of commands that failed to check) are left to the client's grammar, as are tokens spanning
- * lines.
+ * a symbol type checking linked, its role: a sort, a function or constant declared in the document, a
+ * bound variable or parameter, or a theory's sort or symbol (defaultLibrary). Symbols not linked (logic
+ * names, sort parameters, symbols of commands that failed to check) are left to the client's grammar,
+ * as are tokens spanning lines.
  */
 final class SemanticTokensProvider {
 
     private SemanticTokensProvider() {}
 
     static final List<String> TYPES = List.of("keyword", "function", "variable", "parameter", "number", "string",
-            "comment", "property");
+            "comment", "property", "type");
     static final List<String> MODIFIERS = List.of("declaration", "readonly", "defaultLibrary");
 
     static SemanticTokensLegend legend() {
@@ -62,7 +62,10 @@ final class SemanticTokensProvider {
                 SymbolIndex.Occurrence o = byStart.get(key(line, t.start() - lineStarts[line]));
                 if (o != null && o.declaration() != null) {
                     SymbolIndex.Kind kind = doc.index().kind(o.declaration());
-                    if (!doc.index().inDocument(o.declaration())) {
+                    if (o.sortName() || kind == SymbolIndex.Kind.TYPE) {
+                        type = TYPES.indexOf("type");
+                        if (!doc.index().inDocument(o.declaration())) mods = bit("defaultLibrary");
+                    } else if (!doc.index().inDocument(o.declaration())) {
                         type = TYPES.indexOf("function");
                         mods = bit("defaultLibrary");
                     } else if (kind == SymbolIndex.Kind.FUNCTION) {

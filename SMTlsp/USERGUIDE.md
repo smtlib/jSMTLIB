@@ -233,7 +233,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
 | `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |
-| `textDocument/definition` | Yes | Goes to the declaration or binder of a function or constant, as type checking resolved it (scopes, `push`/`pop`, `let`, quantifiers, parameters). Nothing for theory symbols, sort names, datatype constructors in patterns, or symbols in commands that failed to check. |
+| `textDocument/definition` | Yes | Goes to the declaration or binder of a function, constant or sort, as type checking resolved it (scopes, `push`/`pop`, `let`, quantifiers, parameters, `match` patterns, datatype constructors and selectors). Nothing for theory symbols and sorts, sort parameters (#231), or symbols in commands that failed to check. |
 | `textDocument/declaration` | Yes | Same as definition: SMT-LIB does not separate the two. |
 | `textDocument/typeDefinition` | Planned | Goes to the declaration of a term's sort, where it is user-declared. |
 | `textDocument/implementation` | No | No such concept in SMT-LIB. |
@@ -245,7 +245,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/completion` | Yes | Triggered by `(` and `:`. Command names after a top-level parenthesis; logic names in `set-logic`; option keywords in `set-option`/`get-option`; info keywords in `get-info`/`set-info`; `:named`/`:pattern` in `!`; in a term, the variables of enclosing binders, the document's declared functions and constants, and the logic's theory symbols. Filtered by the prefix typed. Not yet: sort names, datatype constructors, scoping of declarations by `push`/`pop`. |
 | `completionItem/resolve` | Planned | Documentation for theory symbols. |
 | `textDocument/signatureHelp` | Yes | Triggered by a space or `(`. In an application, the head's signatures written `(f S1 S2) R`, with the argument being typed active; for overloaded theory symbols, the first signature with room for it is active. |
-| `textDocument/semanticTokens/full` | Yes | Types `keyword` (reserved words), `function`, `variable`, `parameter`, `number`, `string`, `comment`, `property` (`:keywords`); modifiers `declaration`, `readonly` (constants), `defaultLibrary` (theory symbols). A symbol is classified by what type checking linked it to; unlinked symbols (sort and logic names) and tokens spanning lines are left to the client's grammar. |
+| `textDocument/semanticTokens/full` | Yes | Types `keyword` (reserved words), `type` (sort names), `function`, `variable`, `parameter`, `number`, `string`, `comment`, `property` (`:keywords`); modifiers `declaration`, `readonly` (constants), `defaultLibrary` (theory sorts and symbols). A symbol is classified by what type checking linked it to; unlinked symbols (logic names, sort parameters) and tokens spanning lines are left to the client's grammar. |
 | `textDocument/semanticTokens/range` | No | The whole document is small enough to send. |
 | `textDocument/semanticTokens/full/delta` | No | Documents are small enough to send in full. |
 | `workspace/semanticTokens/refresh` | No | |

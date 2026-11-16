@@ -22,12 +22,13 @@ public final class SymbolIndex {
 
     /** An identifier in the document: its node, range, declaration (itself for a declaration site, null if
      *  not linked) and sort as printed (or null) */
-    public record Occurrence(IExpr.IIdentifier node, Range range, IExpr.IIdentifier declaration, String sort) {}
+    public record Occurrence(IExpr.IIdentifier node, Range range, IExpr.IIdentifier declaration, String sort,
+            boolean sortName) {}
 
     private final List<Occurrence> occurrences = new ArrayList<>();
 
     /** What a declaration site declares */
-    public enum Kind { FUNCTION, CONSTANT, VARIABLE }
+    public enum Kind { FUNCTION, CONSTANT, VARIABLE, TYPE }
 
     /** The kind of each declaration site (by identity) */
     private final java.util.Map<IExpr.IIdentifier, Kind> kinds = new java.util.IdentityHashMap<>();
@@ -57,16 +58,32 @@ public final class SymbolIndex {
             site(f.symbol(), f.argSorts().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
             List<org.smtlib.ISort> args = f.argSorts();
             signature(f.symbol(), args, f.resultSort());
+            for (org.smtlib.ISort a : args) sort(a);
+            sort(f.resultSort());
         } else if (cmd instanceof ICommand.Ideclare_const c) {
             site(c.symbol(), Kind.CONSTANT);
+            sort(c.resultSort());
+        } else if (cmd instanceof ICommand.Ideclare_sort d) {
+            site(d.sortSymbol(), Kind.TYPE);
+        } else if (cmd instanceof ICommand.Idefine_sort d) {
+            site(d.sortSymbol(), Kind.TYPE);
+            sort(d.expression());
+        } else if (cmd instanceof ICommand.Ideclare_datatypes d) {
+            for (IExpr.ISortDeclaration sd : d.sortDeclarations()) site(sd.symbol(), Kind.TYPE);
+            for (org.smtlib.ISort.IDatatype dt : d.datatypes()) datatype(dt);
+        } else if (cmd instanceof ICommand.Ideclare_datatype d) {
+            site(d.sortDeclaration().symbol(), Kind.TYPE);
+            datatype(d.datatype());
         } else if (cmd instanceof ICommand.Idefine_fun f) {
             site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
             List<org.smtlib.ISort> args = new ArrayList<>();
             for (IExpr.IDeclaration d : f.parameters()) {
                 site(d.parameter(), Kind.VARIABLE);
                 args.add(d.sort());
+                sort(d.sort());
             }
             signature(f.symbol(), args, f.resultSort());
+            sort(f.resultSort());
             walk(f.expression());
         } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
             site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
@@ -74,8 +91,10 @@ public final class SymbolIndex {
             for (IExpr.IDeclaration d : f.parameters()) {
                 site(d.parameter(), Kind.VARIABLE);
                 args.add(d.sort());
+                sort(d.sort());
             }
             signature(f.symbol(), args, f.resultSort());
+            sort(f.resultSort());
             walk(f.expression());
         } else if (cmd instanceof ICommand.Iassert a) {
             walk(a.expr());
@@ -83,6 +102,30 @@ public final class SymbolIndex {
             for (IExpr e : c.terms()) walk(e);
         } else if (cmd instanceof ICommand.Iget_value g) {
             for (IExpr e : g.exprs()) walk(e);
+        }
+    }
+
+    /** Records a datatype's constructors and selectors as sites, and the sort names of its selectors */
+    private void datatype(org.smtlib.ISort.IDatatype dt) {
+        for (IExpr.IConstructor c : dt.constructors()) {
+            site(c.symbol(), c.selectors().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
+            for (IExpr.ISelector sel : c.selectors()) {
+                site(sel.symbol(), Kind.FUNCTION);
+                sort(sel.sort());
+            }
+        }
+    }
+
+    /** Records the sort names written in a sort expression, with the declarations they were linked to */
+    private void sort(org.smtlib.ISort s) {
+        if (s instanceof org.smtlib.ISort.IApplication a) {
+            // an indexed sort, (_ BitVec 8), is recorded at its head symbol, with the family's link
+            IExpr.IIdentifier written = a.family() instanceof IExpr.IParameterizedIdentifier p ? p.headSymbol() : a.family();
+            if (written.pos() != null && written.pos().source() == source) {
+                occurrences.add(new Occurrence(written, PositionUtils.toRange(written.pos()),
+                        a.family().declaration(), null, true));
+            }
+            for (org.smtlib.ISort p : a.parameters()) sort(p);
         }
     }
 
@@ -123,6 +166,24 @@ public final class SymbolIndex {
                 @Override
                 public Void visit(IExpr.IDeclaration d) throws IVisitor.VisitorException {
                     site(d.parameter(), Kind.VARIABLE);
+                    sort(d.sort());
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IPattern p) throws IVisitor.VisitorException {
+                    // the constructor links to its declaration (or, alone, may be a variable it binds)
+                    IExpr.ISymbol c = p.constructor();
+                    if (c.declaration() != null) record(c, c.declaration());
+                    else site(c, Kind.VARIABLE);
+                    for (IExpr.ISymbol v : p.params()) site(v, Kind.VARIABLE);
+                    return null;
+                }
+
+                @Override
+                public Void visit(IExpr.IAsIdentifier q) throws IVisitor.VisitorException {
+                    q.head().accept(this);
+                    sort(q.qualifier());
                     return null;
                 }
 
@@ -141,7 +202,8 @@ public final class SymbolIndex {
     private void record(IExpr.IIdentifier id, IExpr.IIdentifier declaration) {
         if (id.pos() == null || id.pos().source() != source) return;
         String sort = id instanceof IExpr ex && ex.sort() != null ? printer.toString(ex.sort()) : null;
-        occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration, sort));
+        occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration, sort,
+                kinds.get(id) == Kind.TYPE));
     }
 
     /** Records the theory symbols in the symbol table at the end of checking: those not declared in
