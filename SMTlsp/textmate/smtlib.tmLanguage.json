@@ -1,0 +1,71 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "SMT-LIB",
+  "scopeName": "source.smtlib",
+  "fileTypes": ["smt2", "smt"],
+  "patterns": [{ "include": "#expression" }],
+  "repository": {
+    "expression": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "include": "#quoted-symbol" },
+        { "include": "#command" },
+        { "include": "#reserved" },
+        { "include": "#keyword" },
+        { "include": "#number" },
+        { "include": "#constant" },
+        { "include": "#paren" },
+        { "include": "#symbol" }
+      ]
+    },
+    "comment": {
+      "match": ";.*$",
+      "name": "comment.line.semicolon.smtlib"
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"(?!\")",
+      "name": "string.quoted.double.smtlib",
+      "patterns": [{ "match": "\"\"", "name": "constant.character.escape.smtlib" }]
+    },
+    "quoted-symbol": {
+      "begin": "\\|",
+      "end": "\\|",
+      "name": "variable.other.quoted.smtlib"
+    },
+    "command": {
+      "comment": "A command name right after an opening parenthesis (SMT-LIB 2.7 commands; theory and logic for theory and logic files)",
+      "match": "(?<=\\()\\s*(assert|check-sat-assuming|check-sat|declare-const|declare-datatypes|declare-datatype|declare-fun|declare-sort-parameter|declare-sort|define-const|define-funs-rec|define-fun-rec|define-fun|define-sort|echo|exit|get-assertions|get-assignment|get-info|get-model|get-option|get-proof|get-unsat-assumptions|get-unsat-core|get-value|pop|push|reset-assertions|reset|set-info|set-logic|set-option|theory|logic)(?![^\\s()|\";])",
+      "captures": { "1": { "name": "keyword.control.command.smtlib" } }
+    },
+    "reserved": {
+      "match": "(?<![^\\s()|\";])(!|_|as|exists|forall|lambda|let|match|par|BINARY|DECIMAL|HEXADECIMAL|NUMERAL|STRING)(?![^\\s()|\";])",
+      "name": "keyword.other.reserved.smtlib"
+    },
+    "keyword": {
+      "match": ":[a-zA-Z0-9~!@$%^&*_+=<>.?/-]+",
+      "name": "constant.other.keyword.smtlib"
+    },
+    "number": {
+      "patterns": [
+        { "match": "#x[0-9a-fA-F]+(?![^\\s()|\";])", "name": "constant.numeric.hex.smtlib" },
+        { "match": "#b[01]+(?![^\\s()|\";])", "name": "constant.numeric.binary.smtlib" },
+        { "match": "(?<![^\\s()|\";])(0|[1-9][0-9]*)\\.[0-9]+(?![^\\s()|\";])", "name": "constant.numeric.decimal.smtlib" },
+        { "match": "(?<![^\\s()|\";])(0|[1-9][0-9]*)(?![^\\s()|\";])", "name": "constant.numeric.integer.smtlib" }
+      ]
+    },
+    "constant": {
+      "match": "(?<![^\\s()|\";])(true|false)(?![^\\s()|\";])",
+      "name": "constant.language.boolean.smtlib"
+    },
+    "paren": {
+      "match": "[()]",
+      "name": "punctuation.section.parens.smtlib"
+    },
+    "symbol": {
+      "match": "[a-zA-Z~!@$%^&*_+=<>.?/-][a-zA-Z0-9~!@$%^&*_+=<>.?/-]*",
+      "name": "variable.other.smtlib"
+    }
+  }
+}
