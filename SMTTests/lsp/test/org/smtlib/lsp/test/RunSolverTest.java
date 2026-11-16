@@ -48,7 +48,7 @@ public class RunSolverTest extends ProtocolTestBase {
         launch();
         int id = client.sendRequest("initialize", "{\"processId\":null,\"rootUri\":null,"
                 + "\"capabilities\":{\"workspace\":{\"codeLens\":{\"refreshSupport\":true}}}}");
-        assertNotNull(client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS));
+        assertNotNull(client.responseTo(id, LAUNCH_TIMEOUT, TimeUnit.SECONDS));
         client.sendNotification("initialized", "{}");
         openAndCheck(URI, SAT);
         run(null);

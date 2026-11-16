@@ -327,8 +327,11 @@ final class Runs {
                 for (String uri : uris) {
                     tasks.add(() -> {
                         Map<String, Object> entry = runOne(uri, args, cancelled, active);
-                        int k = done.incrementAndGet();
-                        progress.report(Progress.count(k, n, "documents"), Progress.percent(k, n));
+                        // counted and sent together, so the reports go out in order
+                        synchronized (done) {
+                            int k = done.incrementAndGet();
+                            progress.report(Progress.count(k, n, "documents"), Progress.percent(k, n));
+                        }
                         return entry;
                     });
                 }

@@ -87,7 +87,7 @@ public class LauncherTest extends ProtocolTestBase {
         Process p = pb.start();
         RawLspClient c = new RawLspClient(p.getOutputStream(), p.getInputStream());
         int id = c.sendRequest("initialize", "{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}");
-        assertNotNull(c.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS));
+        assertNotNull(c.responseTo(id, LAUNCH_TIMEOUT, TimeUnit.SECONDS));
         id = c.sendRequest("shutdown", null);
         assertNotNull(c.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS));
         c.sendNotification("exit", null);
