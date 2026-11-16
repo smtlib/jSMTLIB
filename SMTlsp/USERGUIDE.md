@@ -158,7 +158,11 @@ running the document again:
 - after an `unsat` answer, a **Show unsat core** lens on the `check-sat` shows the unsat core
   (`get-unsat-core`);
 - the custom command `jsmtlib.query` sends any SMT-LIB commands to the session; they are processed and
-  reported as script commands are, and the response appears as a message and in the log.
+  reported as script commands are, and the response appears as a message and in the log;
+- after `sat`, declared constants show their values beside their declarations (inlay hints), and editor
+  tools get the model, values of any terms, and further models from the commands under Exploring results;
+- after `unsat`, editor tools get the core with the positions of its assertions, and a script reduced to
+  the core, from the same commands.
 
 The session is in the state at the end of the run, so values and cores concern the last `check-sat`
 executed, and the server offers them only while nothing after that `check-sat` has changed the assertions
@@ -175,6 +179,29 @@ the server does not add them, so add them to your configuration, for example
 Each session is a solver process, so the setting `jsmtlib.maxSessions` (default 4) limits how many are
 kept: when a run would exceed it, the session used least recently is closed. `0` keeps none. It can be
 changed while the server runs.
+
+## Exploring results
+
+These commands serve editor tools that show a document's model or unsat core (the VS Code, Eclipse and
+IntelliJ clients use them). Each takes `{ "uri": <document URI> }` plus the members listed, and works on the
+document's session (Interactive queries, above). Ranges are LSP ranges in the document's current text, found
+by name, or null if the name is not found there; `stale` tells whether the text has changed since the run.
+A command that needs a `sat` (or `unsat`) answer fails, with a message, if the session's last answer is
+another or no longer applies; one whose query the solver rejects fails with the solver's message.
+
+| Command | Extra arguments | Result |
+| --- | --- | --- |
+| `jsmtlib.session` | | `{ "solver", "answer", "line", "stale" }`, or null if the document has no session: the last answer (null once a command changed the assertions) and the 0-based line of its `check-sat` |
+| `jsmtlib.model` | | after `sat`: `{ "solver", "line", "stale", "entries": [{ "name", "parameters": [{ "name", "sort" }], "sort", "value", "range" }] }`, in declaration order; `range` is that of the declared name |
+| `jsmtlib.getValues` | `"terms": [<terms>]` | after `sat`: `{ "values": [{ "term", "value" }` or `{ "term", "error" }] }`, each term asked separately |
+| `jsmtlib.nextModel` | | after `sat`: asserts in the session that the model's constants do not all keep their values, checks again, and answers as `jsmtlib.session`; constants with values that cannot be written (such as z3's abstract `@` values) are left out. The text is unchanged. |
+| `jsmtlib.unsatCore` | | after `unsat`: `{ "solver", "line", "stale", "kind", "core": [{ "name", "range", "assertion" }], "named": [...] }`. With `kind` `names`, `core` is the named terms of `get-unsat-core`, `range` the named term's and `assertion` its command's, and `named` lists every named term up to the query, so a client can set apart those outside the core. After `check-sat-assuming`, `kind` is `assumptions`: the terms of `get-unsat-assumptions`. |
+| `jsmtlib.coreScript` | | after `unsat`: `{ "text" }`, the text that was run, through the query, with each assertion whose names are all outside the core commented out (unnamed assertions are kept) |
+| `jsmtlib.listSolvers` | none, no `uri` | `[{ "name", "executable", "available" }]`: the solvers named in `jsmtlib.properties`, the configured one, and the versioned executables in `SMT_SOLVER_DIR` (such as `z3-4.16.0`), with the executable each resolves to and whether it exists |
+| `jsmtlib.compareSolvers` | `"solvers": [<names>]`; optional `"args"`, `"parallel"` (default half the processors) | `{ "cancelled", "results": [{ "solver", "exitCode", "status", "cancelled", "answers": [{ "line", "answer" }], "milliseconds", "errors": [<messages>] }` or `{ "solver", "error" }] }`: each solver run on the document's text; the document's results and session are unchanged. Progress and cancellation as for a batch. |
+
+Models need `:produce-models`, cores `:produce-unsat-cores` (or `:produce-unsat-assumptions` for
+`check-sat-assuming`), set in the configuration as described under Interactive queries.
 
 ## Editor setup
 
@@ -249,12 +276,14 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/semanticTokens/range` | No | The whole document is small enough to send. |
 | `textDocument/semanticTokens/full/delta` | No | Documents are small enough to send in full. |
 | `workspace/semanticTokens/refresh` | No | |
-| `textDocument/codeAction`, `codeAction/resolve` | No | No automatic fixes are planned yet. |
+| `textDocument/codeAction` | Yes | *Name this assertion* (`refactor.rewrite`) on an assertion without a name, and *Name all assertions* (`source`): each term becomes `(! t :named aN)`, N the assertion's line, made unique. Unsat cores list only named assertions. |
+| `codeAction/resolve` | No | Actions are complete when sent. |
 | `textDocument/formatting` | Yes | Pretty-prints the document in width 80, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
 | `textDocument/rangeFormatting` | Yes | The range is widened to the whole top-level commands it touches, which are formatted as the document is; a command sharing a line with another is moved onto its own line. |
 | `textDocument/onTypeFormatting` | No | |
-| `textDocument/inlayHint`, `inlayHint/resolve` | No | |
-| `workspace/inlayHint/refresh` | No | |
+| `textDocument/inlayHint` | Yes | After a `sat` answer that still applies, each declared constant's value in the model, after its declaration. |
+| `inlayHint/resolve` | No | Hints are complete when sent. |
+| `workspace/inlayHint/refresh` (server to client) | Yes | Sent with the code lens refresh, to clients that support it. |
 | `textDocument/inlineValue`, `workspace/inlineValue/refresh` | No | Debugger feature. |
 | `textDocument/documentLink`, `documentLink/resolve` | No | SMT-LIB has no includes or links. |
 | `textDocument/documentColor`, `colorPresentation` | No | |

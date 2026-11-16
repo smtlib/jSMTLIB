@@ -138,19 +138,7 @@ Runs, models and cores belong to the text that was run. When the text changes:
 - *Another model* and *Evaluate* still work while the session lives, since they ask the solver, but the
   answer concerns the old text.
 
-## Server commands added for the tools
+## Server support
 
-All take `{ "uri": <document URI> }` plus the members listed; ranges are LSP ranges in the document's
-current text (null when a name is not found there). Each answers with an error if the document has no
-session, or if the session's last answer is not the one the command needs.
-
-| Command | Extra arguments | Result |
-| --- | --- | --- |
-| `jsmtlib.session` | | `{ "solver", "answer", "line", "stale" }` for the document's session, or null: the last answer (`sat`, `unsat`, `unknown`, or null once the assertions changed), the 0-based line of its `check-sat`, and whether the text changed since the run |
-| `jsmtlib.model` | | `{ "solver", "line", "stale", "entries": [{ "name", "parameters": [{ "name", "sort" }], "sort", "value", "range" }] }` after `sat`; `range` is the declaration's |
-| `jsmtlib.getValues` | `"terms": [<SMT-LIB terms>]` | `{ "values": [{ "term", "value" }` or `{ "term", "error" }] }` after `sat` |
-| `jsmtlib.nextModel` | | as `jsmtlib.session`, after asserting in the session that the constants differ from the current model and checking again |
-| `jsmtlib.unsatCore` | | `{ "solver", "line", "stale", "kind": "names" \| "assumptions", "core": [{ "name", "range", "assertion" }], "named": [{ "name", "range", "assertion" }] }` after `unsat`; for names, `range` is the named term's and `assertion` the enclosing command's; `named` lists every named assertion up to the query, so a client can dim those not in the core; for assumptions, `name` is the printed term |
-| `jsmtlib.coreScript` | | `{ "text" }`: the run text through the query, with the named assertions not in the core commented out |
-| `jsmtlib.listSolvers` | none (no `uri`) | `[{ "name", "executable", "available" }]`: the solvers named in jsmtlib.properties and the default, with the executable each resolves to and whether it exists |
-| `jsmtlib.compareSolvers` | `"solvers": [<names>]`, optional `"args"`, `"parallel"` | `{ "cancelled", "results": [{ "solver", "exitCode", "status", "answers": [{ "line", "answer" }], "milliseconds", "errors" }` or `{ "solver", "error" }] }`; progress and cancellation as for a batch |
+The commands and LSP methods named above are described in the server's user guide (`USERGUIDE.md`):
+the custom commands under Running a solver and Exploring results, the LSP methods in its method table.
