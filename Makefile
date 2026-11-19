@@ -12,12 +12,10 @@
 # running bibtex against that master .bib, then copying the .bbl here) if
 # the tutorial's own citations ever change.
 #
-# Uses MacTeX (/Library/TeX/texbin) explicitly: whatever MiKTeX install is
-# first on PATH here is missing its hyphenation/language.dat data and fails
-# outright on \usepackage[USenglish]{babel}.
+# Uses whichever pdflatex/makeindex is first on PATH (TeX Live via
+# /Library/TeX/texbin on the author's Mac).
 TEXDIR  := tex
 TEXNAME := SMTLIBTutorial
-TEXBIN  := /Library/TeX/texbin
 
 # LaTeX byproducts, gitignored, that `build` leaves behind and `clean`
 # removes. Deliberately excludes $(TEXNAME).bbl, which is checked in (see
@@ -39,10 +37,10 @@ solver-table:
 # two more pdflatex passes to settle cross-references/TOC) and copies the
 # result into this branch.
 build:
-	cd $(TEXDIR) && PATH="$(TEXBIN):$$PATH" pdflatex -interaction=nonstopmode $(TEXNAME).tex
-	cd $(TEXDIR) && PATH="$(TEXBIN):$$PATH" makeindex $(TEXNAME).idx
-	cd $(TEXDIR) && PATH="$(TEXBIN):$$PATH" pdflatex -interaction=nonstopmode $(TEXNAME).tex
-	cd $(TEXDIR) && PATH="$(TEXBIN):$$PATH" pdflatex -interaction=nonstopmode $(TEXNAME).tex
+	cd $(TEXDIR) && pdflatex -interaction=nonstopmode $(TEXNAME).tex
+	cd $(TEXDIR) && makeindex $(TEXNAME).idx
+	cd $(TEXDIR) && pdflatex -interaction=nonstopmode $(TEXNAME).tex
+	cd $(TEXDIR) && pdflatex -interaction=nonstopmode $(TEXNAME).tex
 	cp $(TEXDIR)/$(TEXNAME).pdf ./$(TEXNAME).pdf
 
 # Removes generated files (all gitignored; see GENERATED above). Leaves the
