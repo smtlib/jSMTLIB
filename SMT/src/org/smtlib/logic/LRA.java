@@ -14,6 +14,7 @@ import org.smtlib.IExpr.*;
 /** This logic does not allow uninterpreted functions or nonlinear arithmetic terms */
 public class LRA extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public LRA(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

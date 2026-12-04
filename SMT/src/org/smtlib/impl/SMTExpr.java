@@ -23,11 +23,13 @@ public abstract class SMTExpr implements IExpr {
 
     /** Abstract base class for all literal value AST nodes; holds the typed value and provides a shared implementation. */
     static abstract public class Literal<T> extends Pos.AbstractExpr {
+        /** The literal's value. */
         protected T value;
 
         /** Creates a literal with the given value. */
         public Literal(T value) { this.value = value; }
 
+        /** The literal's value. */
         public T value() { return value; }
 
         public boolean isError() { return false; }
@@ -127,7 +129,8 @@ public abstract class SMTExpr implements IExpr {
 
     /** This class represents an SMT Keyword syntax token */
     static public class Keyword extends Pos.Printable implements IKeyword {
-        protected String value; // Keyword string with leading colon
+        /** The keyword's text, including the leading colon. */
+        protected String value;
 
         /** Creates a Keyword from the given canonical string (including the leading colon). */
         public Keyword(String v) {
@@ -159,7 +162,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** This class represents an SMT as-identifier AST */
     static public class AsIdentifier extends Pos.AbstractExpr implements IAsIdentifier {
+        /** The identifier being qualified. */
         protected IIdentifier head;
+        /** The sort given by the {@code as}. */
         protected ISort qualifier;
 
         /** Creates an as-identifier from the given base identifier and sort qualifier. */
@@ -204,7 +209,9 @@ public abstract class SMTExpr implements IExpr {
         protected /*@Nullable*/ IIdentifier declaration;
         @Override public /*@Nullable*/ IIdentifier declaration() { return declaration; }
         @Override public void setDeclaration(/*@Nullable*/ IIdentifier declaration) { this.declaration = declaration; }
+        /** The identifier's head symbol. */
         protected ISymbol head;
+        /** The indices, in order. */
         protected List<IIndex> indices;
 
         /** Creates a parameterized identifier from the given head symbol and index list. */
@@ -269,7 +276,9 @@ public abstract class SMTExpr implements IExpr {
 
         // FIXME - this incorporates some concrete syntax
 
-        protected String value; // canonical string (without bars)
+        /** The canonical text: without enclosing bars. */
+        protected String value;
+        /** The text as written, with any enclosing bars. */
         protected String originalString;
 
         /** The argument is a Symbol string, with or without enclosing bars; a lone or unmatched bar
@@ -318,7 +327,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a function-application expression: a qualified identifier applied to a list of argument expressions. */
     static public class FcnExpr extends Pos.AbstractExpr implements IFcnExpr {
+        /** The function being applied. */
         protected IQualifiedIdentifier id;
+        /** The arguments, in order. */
         protected List<IExpr> args;
 
         /** Creates a function application from the given identifier and argument list. */
@@ -340,7 +351,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB binary literal (e.g. {@code #b1010}); the value string contains only {@code 0} and {@code 1} digits. */
     static public class BinaryLiteral extends Literal<String> implements IBinaryLiteral {
+        /** The number of binary digits. */
         protected int length;
+        /** The value as an unsigned integer. */
         protected BigInteger intValue;
 
         /** Creates a binary literal from a string of {@code 0} and {@code 1} digits (no {@code #b} prefix). */
@@ -373,7 +386,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB hex literal (e.g. {@code #xDEAD}); the value string holds the hex digits as written. */
     static public class HexLiteral extends Literal<String> implements IHexLiteral {
-        protected int length; // in hex digits
+        /** The number of hexadecimal digits. */
+        protected int length;
+        /** The value as an unsigned integer. */
         protected BigInteger intValue;
 
         /** Creates a hex literal from a string of hex digits (no {@code #x} prefix). */
@@ -406,7 +421,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB let expression: a list of bindings and a body expression. */
     static public class Let extends Pos.AbstractExpr implements ILet {
+        /** The bindings, in order. */
         protected List<IBinding> bindings;
+        /** The body. */
         protected IExpr expression;
 
         /** Creates a let expression with the given bindings and body. */
@@ -428,7 +445,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB existential quantifier expression. */
     static public class Exists extends Pos.AbstractExpr implements IExists {
+        /** The bound variables. */
         protected List<IDeclaration> parameters;
+        /** The body. */
         protected IExpr expression;
 
         /** Creates an exists expression with the given bound variable declarations and body. */
@@ -450,7 +469,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB universal quantifier expression. */
     static public class Forall extends Pos.AbstractExpr implements IForall {
+        /** The bound variables. */
         protected List<IDeclaration> parameters;
+        /** The body. */
         protected IExpr expression;
 
         /** Creates a forall expression with the given bound variable declarations and body. */
@@ -472,7 +493,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB lambda expression (SMT-LIB 2.7ff, HO-Core theory). */
     static public class Lambda extends Pos.AbstractExpr implements ILambda {
+        /** The parameters. */
         protected List<IDeclaration> parameters;
+        /** The body. */
         protected IExpr expression;
 
         /** Creates a lambda expression with the given bound variable declarations and body. */
@@ -494,7 +517,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a sort declaration (symbol and arity) used in declare-datatype and declare-datatypes. */
     static public class SortDeclaration extends Pos.Printable implements IExpr.ISortDeclaration {
+        /** The sort name. */
         protected ISymbol symbol;
+        /** The number of sort parameters. */
         protected INumeral arity;
 
         /** Creates a sort declaration for the given sort name and arity. */
@@ -512,7 +537,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a selector declaration within a datatype constructor. */
     static public class Selector extends Pos.Printable implements ISelector {
+        /** The selector name. */
         protected ISymbol symbol;
+        /** The sort of the selected field. */
         protected ISort sort;
 
         /** Creates a selector with the given name and result sort. */
@@ -532,7 +559,9 @@ public abstract class SMTExpr implements IExpr {
     /** Represents a constructor declaration within a datatype, consisting of a name and a list of selectors. */
     static public class Constructor extends Pos.Printable implements IConstructor {
         //@ nullable
+        /** The constructor name. */
         protected ISymbol symbol;
+        /** The selectors, in order. */
         protected List<ISelector> selectors;
 
         /** Creates a constructor with the given name and list of selector declarations. */
@@ -551,7 +580,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a datatype body: a list of constructors and (for parametric forms) a list of sort parameter symbols. */
     static public class Datatype extends Pos.Printable implements ISort.IDatatype {
+        /** The constructors. */
         protected List<IConstructor> constructors;
+        /** The sort parameters of a parametric datatype, or null. */
         /*@ nullable */ protected List<ISymbol> symbols;
 
         /** Creates a datatype body; {@code symbols} is non-null only for parametric (par) forms. */
@@ -570,7 +601,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a sorted variable declaration (parameter name and its sort), used in forall/exists/define-fun. */
     static public class Declaration extends Pos.Printable implements IDeclaration {
+        /** The variable. */
         protected ISymbol parameter;
+        /** The variable's sort. */
         protected ISort sort;
 
         /** Creates a declaration binding the given symbol to the given sort. */
@@ -591,8 +624,11 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a function declaration header (name, sorted parameters, result sort), used in define-funs-rec. */
     static public class FunctionDeclaration extends Pos.Printable implements IExpr.IFunctionDeclaration {
+        /** The function name. */
         protected ISymbol symbol;
+        /** The parameters, in order. */
         protected List<IDeclaration> parameters;
+        /** The result sort. */
         protected ISort sort;
 
         /** Creates a function declaration with the given name, parameter declarations, and result sort. */
@@ -614,7 +650,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a let-binding: a symbol bound to an expression. */
     static public class Binding extends Pos.Printable implements IBinding {
+        /** The bound variable. */
         protected ISymbol parameter;
+        /** The expression bound to it. */
         protected IExpr expression;
 
         /** Creates a binding of the given symbol to the given expression. */
@@ -635,7 +673,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB attribute: a keyword optionally paired with a value. */
     static public class Attribute<TT extends IAttributeValue> extends Pos.Printable implements IAttribute<TT> {
+        /** The attribute's keyword. */
         protected IKeyword keyword;
+        /** The attribute's value, or null if it has none. */
         protected TT value;
 
         /** Creates an attribute from the given keyword and (possibly null) value. */
@@ -659,6 +699,7 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents the value of a {@code :pattern} attribute: a list of trigger terms. */
     static public class PatternTerms extends Pos.Printable implements IExpr.IPatternTerms {
+        /** The terms, in order. */
         protected List<IExpr> terms;
 
         /** Creates a pattern from the given (possibly empty) list of terms. */
@@ -675,7 +716,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB attributed expression ({@code (! expr attrs...)}). */
     static public class AttributedExpr extends Pos.AbstractExpr implements IAttributedExpr {
+        /** The expression being annotated. */
         protected IExpr expression;
+        /** The attributes, in order. */
         protected List<IAttribute<?>> attributes;
 
         /** Creates an attributed expression from the given base expression and attribute list. */
@@ -695,6 +738,7 @@ public abstract class SMTExpr implements IExpr {
 
     }
 
+    /** A logic definition, as read from a logic file. */
     static public class Logic extends Pos.Printable implements ILogic {
         /** The configuration this logic instance is scoped to; see issue #22. */
         protected final SMT.Configuration smtConfig;
@@ -751,6 +795,7 @@ public abstract class SMTExpr implements IExpr {
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
     }
 
+    /** A theory definition, as read from a theory file. */
     static public class Theory extends Pos.Printable implements ITheory {
         /** The name of the theory */
         protected ISymbol theoryName;
@@ -807,6 +852,7 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an expression-level error node inserted during parsing to allow error recovery. */
     static public class Error extends Pos.AbstractExpr implements IError {
+        /** The error message. */
         protected String message;
 
         /** Creates an error expression node with the given informational message. */
@@ -825,7 +871,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a match pattern: a constructor name applied to zero or more variable symbols. */
     static public class Pattern extends Pos.Printable implements IExpr.IPattern {
+        /** The constructor, or the variable for a bare-symbol pattern. */
         protected ISymbol constructor;
+        /** The variables bound to the constructor's fields. */
         protected List<ISymbol> params;
 
         /** Whether the pattern was written as (c), in parentheses with no variables */
@@ -853,7 +901,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents a single case in a match expression: a pattern and its result body. */
     static public class MatchCase extends Pos.Printable implements IExpr.IMatchCase {
+        /** The pattern. */
         protected IExpr.IPattern pattern;
+        /** The body. */
         protected IExpr body;
 
         /** Creates a match case from the given pattern and body expression. */
@@ -871,7 +921,9 @@ public abstract class SMTExpr implements IExpr {
 
     /** Represents an SMT-LIB 2.7 match expression: an expression matched against a list of cases. */
     static public class Match extends Pos.AbstractExpr implements IExpr.IMatch {
+        /** The expression being matched. */
         protected IExpr expression;
+        /** The cases, in order. */
         protected List<IExpr.IMatchCase> cases;
 
         /** Creates a match expression from the given scrutinee and list of cases. */

@@ -22,96 +22,176 @@ import org.smtlib.sexpr.ISexpr;
  * The type parameter T is the return type of the visit method.
  */
 public interface IVisitor</*@Nullable*/T extends /*@Nullable*/ Object> {
+    /** Visits an attribute. */
     public /*@Nullable*/T visit(IAttribute<?> e) throws VisitorException;
     //public /*@Nullable*/T visit(IAttributeValue e) throws VisitorException;
+    /** Visits an attributed expression {@code (! e attr...)}. */
     public /*@Nullable*/T visit(IAttributedExpr e) throws VisitorException;
     /** Visits the value of a programmatically built {@code :pattern} attribute; by default does nothing. */
     default public /*@Nullable*/T visit(IPatternTerms e) throws VisitorException { return null; }
+    /** Visits a binary literal. */
     public /*@Nullable*/T visit(IBinaryLiteral e) throws VisitorException;
+    /** Visits a let binding. */
     public /*@Nullable*/T visit(IBinding e) throws VisitorException;
+    /** Visits a decimal literal. */
     public /*@Nullable*/T visit(IDecimal e) throws VisitorException;
+    /** Visits an error node. */
     public /*@Nullable*/T visit(IError e) throws VisitorException;
+    /** Visits an exists expression. */
     public /*@Nullable*/T visit(IExists e) throws VisitorException;
+    /** Visits a function application. */
     public /*@Nullable*/T visit(IFcnExpr e) throws VisitorException;
+    /** Visits a forall expression. */
     public /*@Nullable*/T visit(IForall e) throws VisitorException;
+    /** Visits a hexadecimal literal. */
     public /*@Nullable*/T visit(IHexLiteral e) throws VisitorException;
     //public /*@Nullable*/T visit(IIdentifier e) throws VisitorException;
+    /** Visits a keyword. */
     public /*@Nullable*/T visit(IKeyword e) throws VisitorException;
+    /** Visits a lambda expression. */
     public /*@Nullable*/T visit(ILambda e) throws VisitorException;
+    /** Visits a let expression. */
     public /*@Nullable*/T visit(ILet e) throws VisitorException;
     //public /*@Nullable*/T visit(ILiteral e) throws VisitorException;
+    /** Visits a numeral. */
     public /*@Nullable*/T visit(INumeral e) throws VisitorException;
+    /** Visits a datatype body. */
     public /*@Nullable*/T visit(ISort.IDatatype e) throws VisitorException;
+    /** Visits a datatype's sort declaration (name and arity). */
     public /*@Nullable*/T visit(IExpr.ISortDeclaration e) throws VisitorException;
+    /** Visits a datatype selector. */
     public /*@Nullable*/T visit(ISelector e) throws VisitorException;
+    /** Visits a datatype constructor. */
     public /*@Nullable*/T visit(IConstructor e) throws VisitorException;
+    /** Visits a sorted variable declaration. */
     public /*@Nullable*/T visit(IDeclaration e) throws VisitorException;
+    /** Visits a function declaration of define-funs-rec. */
     public /*@Nullable*/T visit(IFunctionDeclaration e) throws VisitorException;
+    /** Visits an indexed identifier {@code (_ f i...)}. */
     public /*@Nullable*/T visit(IParameterizedIdentifier e) throws VisitorException;
+    /** Visits a sort-qualified identifier {@code (as f s)}. */
     public /*@Nullable*/T visit(IAsIdentifier e) throws VisitorException;
+    /** Visits a string literal. */
     public /*@Nullable*/T visit(IStringLiteral e) throws VisitorException;
+    /** Visits a symbol. */
     public /*@Nullable*/T visit(ISymbol e) throws VisitorException;
+    /** Visits a script. */
     public /*@Nullable*/T visit(IScript e) throws VisitorException;
+    /** Visits a command; the default for every command kind. */
     public /*@Nullable*/T visit(ICommand e) throws VisitorException;
     // Specific visit methods for ICommand subtypes; by default delegate to visit(ICommand e)
     // so that existing IVisitor implementations need not be updated.
+    /** Visits an assert command. */
     default public /*@Nullable*/T visit(ICommand.Iassert e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a check-sat command. */
     default public /*@Nullable*/T visit(ICommand.Icheck_sat e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a check-sat-assuming command. */
     default public /*@Nullable*/T visit(ICommand.Icheck_sat_assuming e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a declare-const command. */
     default public /*@Nullable*/T visit(ICommand.Ideclare_const e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a declare-datatype command. */
     default public /*@Nullable*/T visit(ICommand.Ideclare_datatype e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a declare-datatypes command. */
     default public /*@Nullable*/T visit(ICommand.Ideclare_datatypes e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a declare-fun command. */
     default public /*@Nullable*/T visit(ICommand.Ideclare_fun e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a declare-sort command. */
     default public /*@Nullable*/T visit(ICommand.Ideclare_sort e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a declare-sort-parameter command. */
     default public /*@Nullable*/T visit(ICommand.Ideclare_sort_parameter e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a define-const command. */
     default public /*@Nullable*/T visit(ICommand.Idefine_const e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a define-fun command. */
     default public /*@Nullable*/T visit(ICommand.Idefine_fun e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a define-fun-rec command. */
     default public /*@Nullable*/T visit(ICommand.Idefine_fun_rec e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a define-funs-rec command. */
     default public /*@Nullable*/T visit(ICommand.Idefine_funs_rec e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a define-sort command. */
     default public /*@Nullable*/T visit(ICommand.Idefine_sort e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits an echo command. */
     default public /*@Nullable*/T visit(ICommand.Iecho e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a comment. */
     default public /*@Nullable*/T visit(ICommand.Icomment e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits an exit command. */
     default public /*@Nullable*/T visit(ICommand.Iexit e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-assertions command. */
     default public /*@Nullable*/T visit(ICommand.Iget_assertions e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-assignment command. */
     default public /*@Nullable*/T visit(ICommand.Iget_assignment e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-info command. */
     default public /*@Nullable*/T visit(ICommand.Iget_info e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-model command. */
     default public /*@Nullable*/T visit(ICommand.Iget_model e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-option command. */
     default public /*@Nullable*/T visit(ICommand.Iget_option e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-proof command. */
     default public /*@Nullable*/T visit(ICommand.Iget_proof e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-unsat-assumptions command. */
     default public /*@Nullable*/T visit(ICommand.Iget_unsat_assumptions e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-unsat-core command. */
     default public /*@Nullable*/T visit(ICommand.Iget_unsat_core e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a get-value command. */
     default public /*@Nullable*/T visit(ICommand.Iget_value e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a pop command. */
     default public /*@Nullable*/T visit(ICommand.Ipop e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a push command. */
     default public /*@Nullable*/T visit(ICommand.Ipush e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a reset command. */
     default public /*@Nullable*/T visit(ICommand.Ireset e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a reset-assertions command. */
     default public /*@Nullable*/T visit(ICommand.Ireset_assertions e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a set-info command. */
     default public /*@Nullable*/T visit(ICommand.Iset_info e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a set-logic command. */
     default public /*@Nullable*/T visit(ICommand.Iset_logic e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a set-option command. */
     default public /*@Nullable*/T visit(ICommand.Iset_option e) throws VisitorException { return visit((ICommand)e); }
+    /** Visits a match expression. */
     public /*@Nullable*/T visit(IExpr.IMatch e) throws VisitorException;
+    /** Visits a match case. */
     public /*@Nullable*/T visit(IExpr.IMatchCase e) throws VisitorException;
+    /** Visits a match pattern. */
     public /*@Nullable*/T visit(IExpr.IPattern e) throws VisitorException;
 
+    /** Visits a sort family. */
     public /*@Nullable*/T visit(ISort.IFamily s) throws VisitorException;
+    /** Visits a sort abbreviation. */
     public /*@Nullable*/T visit(ISort.IAbbreviation s) throws VisitorException;
+    /** Visits a sort application. */
     public /*@Nullable*/T visit(ISort.IApplication s) throws VisitorException;
+    /** Visits a function sort. */
     public /*@Nullable*/T visit(ISort.IFcnSort s) throws VisitorException;
+    /** Visits a sort parameter. */
     public /*@Nullable*/T visit(ISort.IParameter s) throws VisitorException;
 
+    /** Visits a logic definition. */
     public /*@Nullable*/T visit(ILogic s) throws VisitorException;
+    /** Visits a theory definition. */
     public /*@Nullable*/T visit(ITheory s) throws VisitorException;
 
+    /** Visits a response. */
     public /*@Nullable*/T visit(IResponse e) throws VisitorException;
+    /** Visits an error response. */
     public /*@Nullable*/T visit(IResponse.IError e) throws VisitorException;
+    /** Visits a get-assertions response. */
     public /*@Nullable*/T visit(IResponse.IAssertionsResponse e) throws VisitorException;
+    /** Visits a get-assignment response. */
     public /*@Nullable*/T visit(IResponse.IAssignmentResponse e) throws VisitorException;
+    /** Visits a get-proof response. */
     public /*@Nullable*/T visit(IResponse.IProofResponse e) throws VisitorException;
+    /** Visits a get-value response. */
     public /*@Nullable*/T visit(IResponse.IValueResponse e) throws VisitorException;
+    /** Visits a get-unsat-core response. */
     public /*@Nullable*/T visit(IResponse.IUnsatCoreResponse e) throws VisitorException;
+    /** Visits a get-unsat-assumptions response. */
     public /*@Nullable*/T visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException;
+    /** Visits a get-info response. */
     public /*@Nullable*/T visit(IResponse.IAttributeList e) throws VisitorException;
 
+    /** Visits a sequence s-expression. */
     public /*@Nullable*/T visit(ISexpr.ISeq e) throws VisitorException;
+    /** Visits a token s-expression. */
     public /*@Nullable*/T visit(ISexpr.IToken<?> e) throws VisitorException;
 
     /** This class is an implementation of IVisitor meant for further derivation:

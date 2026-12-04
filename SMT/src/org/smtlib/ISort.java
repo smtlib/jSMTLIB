@@ -196,13 +196,17 @@ public interface ISort extends INode, IPosable {
      * ids uniformly with the sorts of other ids.  // FIXME - perhaps we can get around this - IFcnSort
      */
     static public interface IFcnSort extends ISort {
+        /** The result sort. */
         ISort resultSort();
+        /** The argument sorts, in order. */
         ISort[] argSorts();
     }
 
     /** The interface for a datatype declaration (used in declare-datatype and declare-datatypes). */
     static public interface IDatatype extends INode, IPosable {
+        /** The datatype's constructors. */
         List<IConstructor> constructors();
+        /** The sort parameters of a parametric (par) datatype, or null if it is not parametric. */
         /*@ nullable */ List<ISymbol> symbols();
         //@ pure
         @Override

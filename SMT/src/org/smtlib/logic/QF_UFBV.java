@@ -13,6 +13,7 @@ import org.smtlib.IExpr.ISymbol;
  *  here). */
 public class QF_UFBV extends QF_UF {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_UFBV(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

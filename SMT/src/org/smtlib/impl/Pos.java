@@ -46,6 +46,7 @@ public class Pos implements IPos {
     public static class Posable implements IPosable {
         /** Creates an object with no position */
         public Posable() {}
+        /** The source position, or null if unknown. */
         protected /*@Nullable*/ IPos pos;
         @Override
         public IPos pos() { return pos; }
@@ -89,6 +90,7 @@ public class Pos implements IPos {
     public static abstract class AbstractExpr extends Printable implements IExpr {
         /** Constructor for subclasses */
         protected AbstractExpr() {}
+        /** The sort assigned by the type checker, or null if not yet checked. */
         protected /*@Nullable*/ ISort sort;
         @Override
         public /*@Nullable*/ ISort sort() { return sort; }

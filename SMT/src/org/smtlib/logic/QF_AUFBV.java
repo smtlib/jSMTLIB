@@ -15,6 +15,7 @@ import org.smtlib.IExpr.ISymbol;
 /** This logic does not allow quantifiers; all array terms have sort (Array (_ BitVec i) (_ BitVec j)) */
 public class QF_AUFBV extends QF_UF {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_AUFBV(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

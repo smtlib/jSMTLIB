@@ -35,6 +35,7 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
      *  see issue #22. */
     protected final SMT.Configuration smtConfig;
 
+    /** Creates a factory for the given configuration. */
     public Factory(SMT.Configuration smtConfig) {
         this.smtConfig = smtConfig;
     }

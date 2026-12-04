@@ -20,12 +20,16 @@ public final class SolverCapabilities {
 
     /** The capabilities that can be queried; {@link #token} is the name used in the properties */
     public enum Capability {
+        /** The Strings theory. */
         STRINGS("strings"),
+        /** The FloatingPoint theory. */
         FLOATING_POINT("floating-point"),
+        /** Algebraic datatypes. */
         DATATYPES("datatypes"),
         /** get-proof returns a parsable s-expression (SMT-LIB fixes no proof format) */
         PROOFS("proofs");
 
+        /** The capability's name in the properties. */
         public final String token;
 
         Capability(String token) {
@@ -42,7 +46,14 @@ public final class SolverCapabilities {
     }
 
     /** The answer to a query; UNKNOWN means the solver's entry does not record the capability */
-    public enum Support { YES, NO, UNKNOWN }
+    public enum Support {
+        /** Recorded as supported */
+        YES,
+        /** Recorded as unsupported */
+        NO,
+        /** Not recorded */
+        UNKNOWN
+    }
 
     /** The suffix of the property that lists a solver's capabilities */
     public static final String PROPS_CAPABILITIES_SUFFIX = ".capabilities";

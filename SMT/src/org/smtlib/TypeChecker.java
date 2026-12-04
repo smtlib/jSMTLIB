@@ -160,6 +160,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return smtConfig.defaultPrinter.toString(e);
     }
 
+    /** Checks a define-sort; returns the errors found, empty if none. */
     public static List<IResponse> checkSortAbbreviation(SymbolTable symTable, IIdentifier id, List<ISort.IParameter> params, ISort expr) {
         TypeChecker f = new TypeChecker(symTable); // FIXME - we should use a factory
         symTable.push();
@@ -198,6 +199,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return f.result;
     }
 
+    /** Checks a function declaration's argument and result sorts; returns the errors found, empty if none. */
     public static List<IResponse> checkFcn(SymbolTable symTable, IIdentifier id, List<ISort> sorts, ISort result, IPos pos) {
         List<IResponse> errors = new LinkedList<IResponse>();
         resolveFcnSort(symTable, id, sorts, result, pos, errors);
@@ -430,6 +432,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return f.result;
     }
 
+    /** Records {@code s} as the sort of {@code e} and returns it. */
     public /*@Nullable*/ ISort save(/*@NonNull*/IExpr e, /*@Nullable*/ISort s) {
         e.setSort(s);
         return s;
@@ -1178,7 +1181,9 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return resultSort;
     }
 
+    /** The variables in scope at the current point of the term being checked. */
     protected Map<ISymbol,Variable> currentScope = new HashMap<ISymbol,Variable>();
+    /** The saved outer scopes, innermost first. */
     protected List<Map<ISymbol,Variable>> parameters = new LinkedList<Map<ISymbol,Variable>>();
 
     @Override
@@ -1925,9 +1930,14 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return errors;
     }
 
+    /** A variable in scope: a function parameter, or a variable bound by a quantifier, let, lambda or match
+     *  case. */
     public static class Variable {
+        /** The variable's name. */
         public ISymbol symbol;
+        /** The variable's sort. */
         public ISort sort;
+        /** The expression a let binds to the variable; null for other variables. */
         public /*@Nullable*/IExpr expression;
         /** Whether a reference to this variable is itself closed (no free/bound variable
          *  reachable through it) -- false for a quantifier- or match-pattern-bound
@@ -1937,6 +1947,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
          *  {@code r} is not closed, because {@code r}'s value is the outer free {@code
          *  q}). See visit(ISymbol)/visit(ILet). */
         public boolean closed;
+        /** Creates a variable record. */
         public Variable(ISymbol sym, ISort sort, IExpr expr, boolean closed) {
             this.symbol = sym;
             this.sort = sort;

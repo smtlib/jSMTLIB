@@ -15,10 +15,12 @@ import org.smtlib.SMT;
  *  reset-assertions and a malformed reply for an invalid get-info :reason-unknown (#210) */
 public class Solver_z3_4_5 extends Solver_z3_recent {
 
+    /** Creates an adapter that launches the given executable. */
     public Solver_z3_4_5(SMT.Configuration smtConfig, /*@NonNull*/ String executable) {
         super(smtConfig, executable);
     }
 
+    /** Creates an adapter that launches the solver with the given command line. */
     public Solver_z3_4_5(SMT.Configuration smtConfig, /*@NonNull*/ String[] command) {
         super(smtConfig, command);
     }

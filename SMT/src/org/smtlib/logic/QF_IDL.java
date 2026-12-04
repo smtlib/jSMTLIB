@@ -18,6 +18,7 @@ import org.smtlib.IExpr.ISymbol;
  *  free constants of sort Int and n a numeral. */
 public class QF_IDL extends DifferenceLogic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_IDL(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

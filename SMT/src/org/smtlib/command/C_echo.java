@@ -19,6 +19,7 @@ import org.smtlib.sexpr.Parser;
 
 /** Implements the echo command */
 public class C_echo extends Command implements Iecho {
+    /** The string to be echoed. */
     protected IStringLiteral arg;
 
     /** The string literal argument to be echoed. */
@@ -38,6 +39,7 @@ public class C_echo extends Command implements Iecho {
         return new C_echo(expr);
     }
 
+    /** The command name. */
     public static final String commandName = "echo";
     /** The command name */
     @Override

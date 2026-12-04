@@ -22,11 +22,13 @@ public interface ISexpr extends IPosable, IAttributeValue, INode {
 
     /** Represents a sequence of S-expressions */
     public static interface ISeq extends ISexpr {
+        /** The elements of the sequence. */
         List<ISexpr> sexprs();
     }
 
     /** Represents a single S-expression token */
     public static interface IToken<T> extends ISexpr  {
+        /** The token's value. */
         T value();
     }
 

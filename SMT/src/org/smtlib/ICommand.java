@@ -152,10 +152,14 @@ public interface ICommand extends INode, IPos.IPosable {
     /** Interface to be implemented by all objects representing SMT-LIB scripts. A script may consist of a file or an explicit list of commands. */ // FIXME - Or both?
     // FIXME - move to org.smtlib?
     static public interface IScript extends INode {
+        /** The file the script is read from, or null if it is an explicit list of commands. */
         /*@Nullable*/ IStringLiteral filename();
+        /** The script's commands, or null if it is to be read from a file. */
         /*@Nullable*/ List<ICommand> commands(); // FIXME - is the list mutable
         /** Adds a command to the end of the script's command list. */
         void add(ICommand command);
+        /** Executes the script's commands on the given solver, stopping at the first error; returns the last
+         *  response. */
         IResponse execute(ISolver solver);
     }
 

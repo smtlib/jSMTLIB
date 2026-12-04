@@ -31,8 +31,11 @@ public class Lexer implements ILexer {
 
     /** An interface used for punctuation tokens that can be retrieved from the parser input.*/
     public static interface IPLexToken extends ILexToken {
+        /** The right-parenthesis token text. */
         public final static String RP = ")".intern();
+        /** The left-parenthesis token text. */
         public final static String LP = "(".intern();
+        /** The empty token text. */
         public final static String EMPTY = "".intern();
         @Override /*@ReadOnly*/ IPos pos();
         @Override String kind();
@@ -86,6 +89,7 @@ public class Lexer implements ILexer {
         private IPos pos;
         @Override
         public IPos pos() { return pos; }
+        /** Creates a one-character token with text {@code s} at code-point position {@code cp}. */
         public LexToken(String s, int cp) { // FIXME - factory? or Lexer.pos?
             chars = s.intern();
             pos = new Pos(cp,cp+1,source);
@@ -156,6 +160,7 @@ public class Lexer implements ILexer {
      *  same-line span can contain at most one comment, since a comment consumes to end of
      *  line by construction, so nothing else can follow it before the line terminator. */
     public String sameLineTrailingText;
+    /** The start and end positions of {@link #sameLineTrailingText}. */
     public int sameLineTrailingStart, sameLineTrailingEnd;
 
     /** The position of a vertical tab or form feed, outside a comment, in the white space before the

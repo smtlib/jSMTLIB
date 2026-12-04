@@ -28,22 +28,36 @@ public abstract class Response {
 
     final static String ERROR = "error";
     final static String OK = "success";
+    /** The empty response, which prints as nothing. */
     final static public SMTExpr.Symbol EMPTY = new SMTExpr.Symbol("");
+    /** The {@code success} response. */
     final static public SMTExpr.Symbol SUCCESS = new SMTExpr.Symbol(OK);
+    /** The {@code unsupported} response. */
     final static public SMTExpr.Symbol UNSUPPORTED = new SMTExpr.Symbol("unsupported");
+    /** The {@code unknown} response. */
     final static public SMTExpr.Symbol UNKNOWN = new SMTExpr.Symbol("unknown");
+    /** The {@code sat} response. */
     final static public SMTExpr.Symbol SAT = new SMTExpr.Symbol("sat");
+    /** The {@code unsat} response. */
     final static public SMTExpr.Symbol UNSAT = new SMTExpr.Symbol("unsat");
+    /** The {@code immediate-exit} value of {@code :error-behavior}. */
     final static public SMTExpr.Symbol IMMEDIATE_EXIT = new SMTExpr.Symbol(Utils.IMMEDIATE_EXIT);
+    /** The {@code continued-execution} value of {@code :error-behavior}. */
     final static public SMTExpr.Symbol CONTINUED_EXECUTION = new SMTExpr.Symbol(Utils.CONTINUED_EXECUTION);
+    /** The {@code memout} value of {@code :reason-unknown}. */
     final static public SMTExpr.Symbol MEMOUT = new SMTExpr.Symbol(Utils.MEMOUT);
+    /** The {@code timeout} response; see {@link IResponse.IFactory#timeout()}. */
     final static public SMTExpr.Symbol TIMEOUT = new SMTExpr.Symbol("timeout"); // not standard SMT-LIB: see IResponse.IFactory#timeout
+    /** The {@code incomplete} value of {@code :reason-unknown}. */
     final static public SMTExpr.Symbol INCOMPLETE = new SMTExpr.Symbol(Utils.INCOMPLETE); // TODO - incomplete is not standard SMTLIB
 
     /** Implements the IResponse.IPair interface */
     static public class Pair<T1,T2> implements IResponse.IPair<T1,T2>{
+        /** Creates a pair of the given objects. */
         public Pair(T1 first, T2 second) { this.first = first; this.second = second; }
+        /** The first element. */
         protected T1 first;
+        /** The second element. */
         protected T2 second;
         @Override
         public T1 first() { return first; }
@@ -54,6 +68,7 @@ public abstract class Response {
     /** Implements the IResponse.IFactory interface */
     static public class Factory implements IResponse.IFactory {
         SMT.Configuration smtConfig;
+        /** Creates a factory for the given configuration. */
         public Factory(SMT.Configuration smtConfig) { this.smtConfig = smtConfig; }
 
         @Override
@@ -160,10 +175,12 @@ public abstract class Response {
 
         private String msg;
 
+        /** Creates an error response with no position. */
         public Error(String errorMsg) {
             this(null,errorMsg);
         }
 
+        /** Creates an error response with the given position (may be null). */
         public Error(/*@Nullable*//*@ReadOnly*/ IPos pos, String errorMsg) {
             setPos(pos);
             this.msg = errorMsg;
@@ -198,12 +215,14 @@ public abstract class Response {
         private List<IPair<IExpr.ISymbol,Boolean>> assignments = new LinkedList<IPair<IExpr.ISymbol,Boolean>>();
         @Override
         public List<IPair<IExpr.ISymbol,Boolean>> assignments() { return assignments; }
+        /** Creates a response holding the given assignments. */
         public AssignmentResponse(List<IPair<IExpr.ISymbol,Boolean>> assignments) {
             this.assignments = assignments;
         }
 
         @Override public boolean isOK() { return false; }
         @Override public boolean isError() { return false; }
+        /** Appends an assignment. */
         public void add(IExpr.ISymbol name, Boolean value) {
             assignments.add(new Pair<IExpr.ISymbol,Boolean>(name,value));
         }
@@ -218,6 +237,7 @@ public abstract class Response {
     static public class ValueResponse extends Pos.Printable implements IResponse.IValueResponse {
         private List<IPair<IExpr,IExpr>> values = new LinkedList<IPair<IExpr,IExpr>>();
         @Override public List<IPair<IExpr,IExpr>> values() { return values; }
+        /** Creates a response holding the given (term, value) pairs. */
         public ValueResponse(List<IPair<IExpr,IExpr>> values) {
             this.values = values;
         }
@@ -237,6 +257,7 @@ public abstract class Response {
     static public class AssertionsResponse extends Pos.Printable implements IResponse.IAssertionsResponse {
         private List<IExpr> assertions = new LinkedList<IExpr>();
         @Override public List<IExpr> assertions() { return assertions; }
+        /** Creates a response holding the given assertions. */
         public AssertionsResponse(List<IExpr> assertions) {
             this.assertions = assertions;
         }
@@ -258,6 +279,7 @@ public abstract class Response {
         @Override
         public List<IExpr> assumptions() { return assumptions; }
 
+        /** Creates a response holding the given assumptions. */
         public UnsatAssumptionsResponse(List<IExpr> assumptions) {
             this.assumptions = assumptions;
         }
@@ -279,6 +301,7 @@ public abstract class Response {
         @Override 
         public List<ISymbol> names() { return names; }
 
+        /** Creates a response holding the given unsat-core names. */
         public UnsatCoreResponse(List<ISymbol> names) {
             this.names = names;
         }
@@ -297,6 +320,7 @@ public abstract class Response {
     /** Implements the IResponse.IProofResponse interface */
     static public class ProofResponse extends Pos.Printable implements IResponse.IProofResponse {
         private final ISexpr proof;
+        /** Creates a response holding the given proof. */
         public ProofResponse(ISexpr proof) { this.proof = proof; }
         @Override public ISexpr proof() { return proof; }
         @Override public boolean isOK() { return false; }
@@ -312,10 +336,12 @@ public abstract class Response {
     static public class AttributeList extends Pos.Printable implements IAttributeList {
         List<IAttribute<? extends IAttributeValue>> list = new LinkedList<IAttribute<? extends IAttributeValue>>();
 
+        /** Creates a list holding a single attribute. */
         public <T extends IAttributeValue> AttributeList(IAttribute<T> attr) {
             list.add(attr);
         }
 
+        /** Creates a list holding the given attributes. */
         public AttributeList(List<IAttribute<? extends IAttributeValue>> list) {
             this.list = list;
         }

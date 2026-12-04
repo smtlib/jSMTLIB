@@ -337,6 +337,7 @@ public class Utils {
      * family check) instead of comparing via .toString(). */
     static public final ISymbol BITVEC_SYM = new SMTExpr.Symbol(BITVEC.intern());
 
+    /** Name of the FloatingPoint sort */
     public static final String FLOATINGPOINT = "FloatingPoint";
     /** Canonical ISymbol form of FLOATINGPOINT, for structural comparison against a parsed
      * identifier's head symbol (see TypeChecker.isFloatingPoint() and SymbolTable's
@@ -406,6 +407,7 @@ public class Utils {
     final public Map<String, IAttributeValue> defaults = new HashMap<String, IAttributeValue>();
 
 
+    /** The keywords of the standard get-info attributes. */
     static final public HashSet<IKeyword> infoKeywords = new HashSet<IKeyword>();
     static {
         for (IKeyword k : new IKeyword[] { NAME, AUTHORS, VERSION, ERROR_BEHAVIOR,
@@ -870,6 +872,8 @@ public class Utils {
 
     private <T extends IPos.IPosable> T setPos(T p, IPos pos) { p.setPos(pos); return p; }
 
+    /** Loads the theories of the given logic into the symbol table; returns null on success, or an error
+     *  response. */
     public /* @Nullable */ IResponse loadLogic(ILogic logicExpr, SymbolTable symTable) {
         String logicName = logicExpr.logicName().value();
 
@@ -923,6 +927,8 @@ public class Utils {
         return null;
     }
 
+    /** Loads the sorts and functions of the given theory into the symbol table; returns null on success, or
+     *  an error response. */
     public /* @Nullable */ IResponse loadTheory(ITheory theory, SymbolTable symTable) {
         String theoryName = theory.theoryName().value();
 
@@ -1124,7 +1130,8 @@ public class Utils {
         return null;
     }
 
-    // FIXME - needs an explanation
+    /** Resolves a sort written in a theory file (a sort name or a sort family applied to sorts) against the
+     *  symbol table; returns null if it cannot. */
     public /* @Nullable */ ISort asSort(ISexpr sexpr, SymbolTable symtab) {
         if (sexpr instanceof IExpr.ISymbol) {
             IExpr.ISymbol sym = (IExpr.ISymbol) sexpr;

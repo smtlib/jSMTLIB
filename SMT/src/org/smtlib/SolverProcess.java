@@ -63,18 +63,23 @@ public class SolverProcess {
     /** Set before start() by an adapter whose solver writes only diagnostics to stderr, to discard them */
     public boolean discardErrorOutput = false;
 
+    /** The platform line separator. */
     final static protected String eol = System.getProperty("line.separator");
 
     // Set by start() and kept by exit(): a thread blocked in listen() when another thread calls
     // exit() (e.g. through forceExit()) still reads them once it wakes (#156)
+    /** Reads the process's standard output. */
     protected StreamGobbler standardOut;
+    /** Reads the process's standard error. */
     protected StreamGobbler errorOut;
 
     /** Wraps an exception thrown because of a failure in the prover */
     public static class ProverException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
+        /** Creates an exception with the given message. */
         public ProverException(String s) { super(s); }
+        /** Creates an exception with the given message and cause. */
         public ProverException(String s, Throwable cause) { super(s, cause); }
     }
 
@@ -92,6 +97,7 @@ public class SolverProcess {
     public static class NoResponseException extends IOException {
         private static final long serialVersionUID = 1L;
 
+        /** Creates an exception with the given message. */
         public NoResponseException(String s) { super(s); }
     }
 
@@ -168,6 +174,7 @@ public class SolverProcess {
         }
     }
 
+    /** The JVM shutdown hook that kills the process if the JVM exits first; null when not running. */
     protected Thread shutdownThread = null;
 
     /** Starts the process; if the argument is true, then also listens to its output until a prompt is read.
@@ -737,6 +744,8 @@ public class SolverProcess {
 
         private final BlockingQueue<Chunk> queue = new LinkedBlockingQueue<Chunk>();
 
+        /** Creates a reader of {@code is}; {@code endRecognizer}, if not null, says when the text read so
+         *  far ends a response. */
         public StreamGobbler(/*@ non_null */InputStream is,
                                 /*@ nullable */ Function<StringBuilder,Boolean> endRecognizer,
                                 /*@ non_null */ Charset charset) {

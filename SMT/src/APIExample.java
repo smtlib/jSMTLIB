@@ -4,8 +4,10 @@ import java.util.List;
 import org.smtlib.*;
 import org.smtlib.command.C_declare_fun;
 
+/** An example of the jSMTLIB API: parsing, building and printing commands, and running a script on a solver. */
 public class APIExample {
 
+    /** Runs the example; the solver directory comes from the SMT_SOLVER_DIR environment variable. */
     public static void main(String... args) {
         SMT smt = new SMT();
         String solvers = System.getenv("SMT_SOLVER_DIR");

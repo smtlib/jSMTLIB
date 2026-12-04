@@ -12,8 +12,11 @@ import org.smtlib.IExpr.IAttribute;
 import org.smtlib.IExpr.IIdentifier;
 import org.smtlib.IExpr.ISymbol;
 
+/** The logic AUFNIRA: quantified formulas over arrays, uninterpreted functions and nonlinear mixed integer
+ *  and real arithmetic. */
 public class AUFNIRA extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public AUFNIRA(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

@@ -12,8 +12,10 @@ import org.smtlib.IExpr.IAttribute;
 import org.smtlib.IExpr.IIdentifier;
 import org.smtlib.IExpr.ISymbol;
 
+/** The logic UFNIA: quantified uninterpreted functions with nonlinear integer arithmetic. */
 public class UFNIA extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public UFNIA(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

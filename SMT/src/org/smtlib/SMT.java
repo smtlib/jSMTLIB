@@ -175,9 +175,13 @@ public class SMT {
         public /*@Nullable*/ SMTLIB smtlib = null;
         /** Enumeration of the supported SMT-LIB versions, in declaration order from oldest to newest. */
         public static enum SMTLIB {
+            /** SMT-LIB version 2.0. */
             V20("V2.0"),
+            /** SMT-LIB version 2.5. */
             V25("V2.5"),
+            /** SMT-LIB version 2.6. */
             V26("V2.6"),
+            /** SMT-LIB version 2.7. */
             V27("V2.7");
             /** The canonical string identifier for this version (e.g. {@code "V2.6"}). */
             public String id;
@@ -344,6 +348,7 @@ public class SMT {
          * implements the command.
          */
         public String[] commandExtensionPrefixes = { "org.smtlib.command.C_","org.smtlib.ext.C_"};
+        /** The prefixes used for command classes when {@code relax} is off: standard commands only. */
         public String[] strictCommandExtensionPrefixes = { "org.smtlib.command.C_" };
 
         /** The path on which to find logic and theory definitions */
@@ -427,6 +432,14 @@ public class SMT {
         /** Encodes an aspect of current parser state so that we know what kind of prompt to use. */
         public boolean topLevel = true;
 
+        /** Reports a properties file that exists but could not be read; reading goes on without it */
+        private void reportPropertiesError(String path, Exception e) {
+            String reason = String.valueOf(e.getMessage());
+            // A FileNotFoundException's message starts with the file's (platform-separator) path
+            if (reason.replace('\\', '/').startsWith(path)) reason = reason.substring(path.length()).trim();
+            log.logDiag("Error reading properties file " + path + ": " + reason);
+        }
+
         /** Reads and returns the properties file for the application, merging in this order
          *  (each later source overriding matching keys from earlier ones):
          *  1. The Utils.PROPS_FILE resource embedded inside the jar this code is actually
@@ -441,14 +454,6 @@ public class SMT {
          *  3. Utils.PROPS_FILE in the user's home directory.
          *  4. Utils.PROPS_FILE in the current working directory.
          */
-        /** Reports a properties file that exists but could not be read; reading goes on without it */
-        private void reportPropertiesError(String path, Exception e) {
-            String reason = String.valueOf(e.getMessage());
-            // A FileNotFoundException's message starts with the file's (platform-separator) path
-            if (reason.replace('\\', '/').startsWith(path)) reason = reason.substring(path.length()).trim();
-            log.logDiag("Error reading properties file " + path + ": " + reason);
-        }
-
         public Properties readProperties() {
             Properties p = new Properties();
             File f;
@@ -784,6 +789,7 @@ public class SMT {
         if (s instanceof AbstractSolver a) a.interrupt();
     }
 
+    /** The solver currently in use, or null if none. */
     protected /*@Nullable*/ ISolver solver = null;
 
     /** Forcibly stops the active solver, if any. Safe to call when no solver is running. */
@@ -1165,7 +1171,6 @@ public class SMT {
         smtConfig.log.discardHeld();
     }
 
-    /** Parses the command-line, setting any option in the given configuration argument. */
     /** Keeps the first error message logged (used while parsing --set-option arguments) */
     private static class ErrorCapture implements Log.IListener {
         /*@Nullable*/ String first = null;
@@ -1178,6 +1183,8 @@ public class SMT {
         @Override public void indent(String chars) {}
     }
 
+    /** Parses the command line, setting options in {@code options}; returns 0 to go on, -1 after --help or
+     *  --version (nothing more to do), 1 on an error. */
     public int processCommandLine(String[] args, SMT.Configuration options) {
         //smtConfig.log.logDiag("#Start processing command-line");
         // Handle smtConfig
@@ -1733,6 +1740,7 @@ public class SMT {
     public static class InternalException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
+        /** Creates an exception with the given message. */
         public InternalException(String msg) {
             super(msg);
         }
@@ -1740,6 +1748,7 @@ public class SMT {
 
     /** This class is a prompter used when more data is needed from a data source */
     public static class Prompter implements CharSequenceInfinite.IPrompter {
+        /** The configuration whose settings determine the prompt. */
         public SMT.Configuration smtConfig;
 
         /** Creates a prompter object - the object knows how to prompt for input based on current settings and state */

@@ -46,8 +46,11 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
     /** Represents a new sort symbol, with a given identifier and arity */
     static public class Family extends Pos.Printable implements IFamily {
+        /** The sort's name. */
         protected IIdentifier identifier;
+        /** The number of sort parameters. */
         protected INumeral arity;
+        /** The attributes, or null if none. */
         protected List<IExpr.IAttribute<?>> attributes;
         /** Creates a sort family with the given identifier, arity, and attributes (null or empty if none). */
         public Family(IIdentifier identifier, INumeral arity, /*@Nullable*/ List<IExpr.IAttribute<?>> attributes) {
@@ -101,8 +104,11 @@ public abstract class Sort extends Pos.Printable implements ISort {
     /** Implements a Sort abbreviation (parameterized definition, possibly with no parameters) */
     static public class Abbreviation extends Pos.Printable implements IAbbreviation {
 
+        /** The abbreviation's name. */
         protected IIdentifier identifier;
+        /** The parameters, in order. */
         protected List<IParameter> parameters;
+        /** The sort the abbreviation stands for. */
         protected ISort sortExpression;
 
         /** Creates a sort abbreviation with the given identifier, parameter list, and defining expression. */
@@ -165,7 +171,9 @@ public abstract class Sort extends Pos.Printable implements ISort {
      * corresponding number of sort arguments 
      */
     static public class Application extends Sort implements IApplication {
+        /** The sort family's name. */
         protected IIdentifier sortID;
+        /** The sort arguments, in order. */
         protected List<ISort> sortParameters;
 
         /** Reference to definition; filled in during type-checking */
@@ -332,8 +340,11 @@ public abstract class Sort extends Pos.Printable implements ISort {
      * commands and in theory definitions.
      */
     static public class FcnSort extends Sort implements IFcnSort {
+        /** An empty argument list. */
         static protected final ISort[] noargs = new ISort[0];
+        /** The result sort. */
         protected ISort resultSort;
+        /** The argument sorts, in order. */
         protected ISort[] argSorts;
 
         /** Creates a function sort with the given argument sorts and result sort. */
@@ -411,6 +422,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
     /** Represents a Sort parameter, such as in either the parameter list or the expression of a Sort abbreviation */
     static public final class Parameter extends Sort implements IParameter {
+        /** The parameter's name. */
         protected IExpr.ISymbol symbol;
 
         /** Creates a sort parameter for the given symbol name. */
@@ -538,7 +550,9 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
     /** A placeholder sort definition used when a sort declaration is ill-formed, to suppress cascading errors. */
     static public final class ErrorDefinition extends Pos.Printable implements ISort.IErrorDefinition {
+        /** The identifier whose declaration was ill-formed. */
         protected IIdentifier id;
+        /** The error message. */
         protected String error;
 
         /** Creates an error placeholder for the given identifier, source position, and error message. */

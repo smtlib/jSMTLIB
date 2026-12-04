@@ -1174,6 +1174,7 @@ public class Parser extends Lexer implements IParser {
     public static final String UNEXPECTED_RESPONSE = "Unexpected response from the solver: ";
 
     //@Override // FIXME - put this in the interface
+    /** Converts a solver's reply text into a response; text that is not SMT-LIB becomes an error response. */
     public /*@Nullable*/ IResponse parseResponse(String response) throws IOException, ParserException {
         IResponse.IFactory f = smtConfig.responseFactory;
         response = response.trim();

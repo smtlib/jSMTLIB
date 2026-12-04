@@ -54,9 +54,12 @@ import org.smtlib.sexpr.Parser;
  */
 public class AbstractSolver implements ISolver {
 
+    /** True when running on Windows. */
     protected static boolean isWindows = System.getProperty("os.name").contains("Wind");
+    /** True when running on macOS. */
     protected static boolean isMac = System.getProperty("os.name").contains("Mac");
 
+    /** The {@code :print-success} keyword. */
     final protected IKeyword printSuccess;
 
 
@@ -267,6 +270,7 @@ public class AbstractSolver implements ISolver {
     }
 
 
+    /** Creates a solver with a default configuration. */
     public AbstractSolver() {
         try {
             SMT.Configuration c = new SMT.Configuration();
@@ -276,6 +280,7 @@ public class AbstractSolver implements ISolver {
         }
     }
 
+    /** The response to a successful command: empty if {@code smtConfig.nosuccess} is set, otherwise success. */
     public IResponse successOrEmpty(SMT.Configuration smtConfig) {
         return smtConfig.nosuccess ? smtConfig.responseFactory.empty() : smtConfig.responseFactory.success();
     }
@@ -581,6 +586,7 @@ public class AbstractSolver implements ISolver {
             this.scrub = scrub;
         }
 
+        /** True once the response to the command has been read. */
         public boolean isReady() { return response != null; }
 
         /** The response read for the command, or null if not yet read */
@@ -1490,8 +1496,30 @@ public class AbstractSolver implements ISolver {
      *  does a set-logic that a solver accepts after a check (SMT-LIB makes that an error, but
      *  --relax may allow it) */
     public enum StackChange {
-        DECLARE_FUN, DECLARE_SORT, DECLARE_SORT_PARAMETER, DECLARE_DATATYPE, DEFINE_FUN, DEFINE_FUN_REC,
-        DEFINE_SORT, ASSERT, PUSH, POP, RESET_ASSERTIONS, SET_LOGIC
+        /** declare-fun or declare-const */
+        DECLARE_FUN,
+        /** declare-sort */
+        DECLARE_SORT,
+        /** declare-sort-parameter */
+        DECLARE_SORT_PARAMETER,
+        /** declare-datatype or declare-datatypes */
+        DECLARE_DATATYPE,
+        /** define-fun or define-const */
+        DEFINE_FUN,
+        /** define-fun-rec or define-funs-rec */
+        DEFINE_FUN_REC,
+        /** define-sort */
+        DEFINE_SORT,
+        /** assert */
+        ASSERT,
+        /** push */
+        PUSH,
+        /** pop */
+        POP,
+        /** reset-assertions */
+        RESET_ASSERTIONS,
+        /** set-logic */
+        SET_LOGIC
     }
 
     /** The kinds of command the solver accepted since the last check command, among those whose
