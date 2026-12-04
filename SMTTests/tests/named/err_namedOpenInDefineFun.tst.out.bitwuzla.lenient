@@ -1,0 +1,7 @@
+success
+success
+success
+success
+(error "Unexpected (non-SMT-LIB) response from bitwuzla: [error] <stdin>:7:14: symbol 'p' already defined at line 4 column 49
+")
+(error "The solver process has exited")

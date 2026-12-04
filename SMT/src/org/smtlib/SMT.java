@@ -323,6 +323,12 @@ public class SMT {
          */
         public boolean relax = false;
 
+        /** Whether a command that fails still defines the :named labels in it, as SMT-LIB 4.1.6's
+         *  reading of a command as a sequence of label definitions implies and most solvers do. False:
+         *  a failed command leaves the state unchanged, so it can be corrected and resubmitted (#246).
+         *  Applied by {@link SymbolTable#endCommandScope}. */
+        public boolean failedCommandDefinesLabels = false;
+
         /** When true, a solver's raw response text is scrubbed of known non-deterministic
          *  content (elapsed-time figures, memory usage) before being parsed, replacing each
          *  with a fixed placeholder (e.g. TIME, VALUE) so that otherwise-identical output is

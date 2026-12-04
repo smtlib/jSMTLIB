@@ -1,0 +1,11 @@
+success
+success
+(error "<stdin>:5:13: Sort mismatch")
+success
+(error "<stdin>:7:69: Function q is already defined.")
+success
+(error "<stdin>:9:13: Function r is already defined.")
+success
+(error "<stdin>:11:14: Function s is already defined.")
+(error "<stdin>:12:14: Function q is already defined.")
+sat

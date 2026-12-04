@@ -1,0 +1,11 @@
+success
+success
+(error "Declared sort of the result does not match the sort of the expression: Int vs. Bool")
+(error "Unknown constant symbol s")
+(error "Symbol q is already defined")
+(error "Unknown constant symbol q")
+(error "Symbol r is already defined")
+(error "Unknown constant symbol r")
+success
+success
+unknown

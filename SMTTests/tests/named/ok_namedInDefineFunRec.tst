@@ -1,0 +1,13 @@
+; Labels on closed terms in define-fun-rec, define-funs-rec and define-const bodies are defined (#244).
+(set-logic ALL)
+(declare-fun y () Bool)
+(declare-fun z () Bool)
+(define-fun-rec g ((n Bool)) Bool (ite (! (not y) :named py) n (g (not n))))
+(define-funs-rec ((h1 ((n Bool)) Bool) (h2 ((n Bool)) Bool)) ((! (or y z) :named a1) (and (! (and y z) :named a2) (h1 n))))
+(define-const k Bool (! (= y z) :named pk))
+(assert (not py))
+(assert a1)
+(assert pk)
+(check-sat)
+(assert (not a2))
+(check-sat)

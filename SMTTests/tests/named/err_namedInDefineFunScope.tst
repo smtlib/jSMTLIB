@@ -1,0 +1,10 @@
+; A define-fun label belongs to the current assertion level: pop removes it (#244).
+(set-logic ALL)
+(declare-fun y () Bool)
+(push 1)
+(define-fun c () Bool (! (not y) :named p))
+(assert (not p))
+(pop 1)
+(assert p)
+(declare-fun p () Int)
+(check-sat)
