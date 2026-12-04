@@ -62,12 +62,11 @@ public class SourceTokensTests {
     }
 
     @Test
-    public void withoutSourceTokensNoTriviaIsKept() throws Exception {
+    public void withoutSourceTokensTriviaIsKeptButNodesOwnNothing() throws Exception {
         SMT.Configuration config = config(false);
         Parser p = new Parser(config, config.smtFactory.createSource("  ; c\n(assert   x)", null));
         ILexToken t = p.getToken();
-        Assert.assertEquals(t.pos().charStart(), t.triviaStart());
-        Assert.assertEquals("", t.leadingTrivia());
+        Assert.assertEquals("  ; c\n", t.leadingTrivia());
         ICommand c = parseOne(config, "(assert (and x y))");
         Assert.assertNull(((IPos.IPosable) c).sourceElements());
         Assert.assertEquals(Printer.write(config, c), SourcePrinter.write(config, c));
@@ -116,11 +115,10 @@ public class SourceTokensTests {
     }
 
     @Test
-    public void parsedCommentIsTriviaAndACodeBuiltOneIsPrinted() throws Exception {
+    public void commentIsTriviaAndACodeBuiltOneIsPrinted() throws Exception {
         SMT.Configuration config = config(true);
-        SourceTokens.Parsed p = SourceTokens.parse(config, "; a comment\n(check-sat)");
-        Assert.assertTrue(p.commands().get(0) instanceof C_comment);
-        Assert.assertEquals("", SourcePrinter.write(config, p.commands().get(0)));
+        ICommand c = parseOne(config, "; a comment\n(check-sat)");
+        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
         C_comment built = new C_comment("; built");
         Assert.assertEquals(Printer.write(config, built), SourcePrinter.write(config, built));
     }
@@ -221,5 +219,48 @@ public class SourceTokensTests {
         Assert.assertEquals("\"a\u0001b\"| ", t.sourceText() + "|" + t.leadingTrivia());
         Assert.assertEquals(3, t.errorPos().charStart());
         Assert.assertEquals(4, t.errorPos().charEnd());
+    }
+
+    /** Prints the commands of text with the given trivia, from the first token's leading trivia on */
+    private static String print(String text, SourcePrinter.Trivia trivia) throws Exception {
+        SMT.Configuration config = config(true);
+        StringWriter w = new StringWriter();
+        for (ICommand c : SourceTokens.parse(config, text).commands()) new SourcePrinter(config, w, true, trivia).print(c);
+        return w.toString();
+    }
+
+    @Test
+    public void triviaOptionsKeepTheSourceSpelling() throws Exception {
+        String text = "; head\n(assert  ( and  |x| ; c\n   #x0A  ) )";
+        Assert.assertEquals(text, print(text, SourcePrinter.Trivia.ALL));
+        Assert.assertEquals("; head\n(assert (and |x| ; c\n#x0A))", print(text, SourcePrinter.Trivia.COMMENTS));
+        Assert.assertEquals("(assert (and |x| #x0A))", print(text, SourcePrinter.Trivia.NONE));
+        ICommand c = parseOne(config(true), text);
+        Assert.assertEquals("(assert (and |x| #x0A))", SourcePrinter.write(config(true), c, SourcePrinter.Trivia.NONE));
+    }
+
+    @Test
+    public void triviaOptionsPassToChildPrinters() throws Exception {
+        SMT.Configuration config = config(true);
+        StringWriter w = new StringWriter();
+        Printer p = new SourcePrinter(config, new StringWriter(), false, SourcePrinter.Trivia.NONE).newPrinter(w);
+        parseOne(config, "(assert  (and  x  y))").accept(p);
+        Assert.assertEquals("(assert (and x y))", w.toString());
+    }
+
+    @Test
+    public void commentCommandPrintsItsLeadingTriviaAfterSource() throws Exception {
+        SMT.Configuration config = config(true);
+        String text = "(check-sat) ; same\n\n; one\n";
+        ICommand c = parseOne(config, text);
+        C_comment comment = new C_comment("; one\n");
+        int end = text.length();
+        comment.setPos(new org.smtlib.sexpr.Lexer.TokenPos(c.pos().charEnd(), end - 6, end, c.pos().source()));
+        StringWriter w = new StringWriter();
+        SourcePrinter sp = new SourcePrinter(config, w);
+        sp.print(c);
+        sp.print(comment);
+        Assert.assertEquals(text, w.toString());
+        Assert.assertEquals("; one\n", SourcePrinter.write(config, comment));
     }
 }

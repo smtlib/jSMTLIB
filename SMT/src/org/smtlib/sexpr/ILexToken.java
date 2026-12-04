@@ -26,8 +26,8 @@ public interface ILexToken {
     /** Where an error token's error is: the token itself, or a character within it */
     default /*@Nullable*/ IPos errorPos() { return pos(); }
 
-    /** Where this token's leading white space and comments begin in its source: its own start if they
-     *  were not kept (see SMT.Configuration.sourceTokens), or -1 if it has no position */
+    /** Where this token's leading white space and comments begin in its source: its own start if it
+     *  was not made by a Lexer, or -1 if it has no position */
     default int triviaStart() {
         IPos p = pos();
         if (p == null) return -1;

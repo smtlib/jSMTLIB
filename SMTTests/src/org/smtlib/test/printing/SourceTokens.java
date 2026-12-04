@@ -25,10 +25,14 @@ final class SourceTokens {
 
     /** Parses text command by command with the given configuration, reporting errors to nobody */
     static Parsed parse(SMT.Configuration config, String text) throws IOException, org.smtlib.IParser.ParserException {
+        return parse(config, new Parser(config, config.smtFactory.createSource(text, null)));
+    }
+
+    /** Parses the parser's input command by command, reporting errors to nobody */
+    static Parsed parse(SMT.Configuration config, Parser parser) throws IOException, org.smtlib.IParser.ParserException {
         int[] errors = { 0 };
         config.log.clearListeners();
         config.log.addListener(new ErrorCounter(errors));
-        Parser parser = new Parser(config, config.smtFactory.createSource(text, null));
         List<ICommand> commands = new ArrayList<>();
         boolean hasError = false;
         ICommand c;

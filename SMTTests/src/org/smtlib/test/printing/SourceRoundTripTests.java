@@ -7,15 +7,18 @@ import java.util.Collection;
 import java.util.List;
 
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized.Parameters;
 import org.junit.runners.ParameterizedWithNames;
 import org.smtlib.ICommand;
 import org.smtlib.INode;
+import org.smtlib.IParser;
 import org.smtlib.IPos;
 import org.smtlib.SMT;
 import org.smtlib.sexpr.ILexToken;
+import org.smtlib.sexpr.Parser;
 import org.smtlib.sexpr.Printer;
 import org.smtlib.sexpr.SourcePrinter;
 
@@ -23,7 +26,8 @@ import org.smtlib.sexpr.SourcePrinter;
  * Every script of the printing corpus (see ScriptTextPropertyTests) reprints
  * exactly from its parse tree (#92); and every node that owns tokens prints as the source text of its
  * position, as does every token in it printed alone; input that did not parse is in ErrorCommands. Without
- * source tokens, every parsed command prints as Printer prints it.
+ * source tokens, every parsed command prints as Printer prints it. In a script without errors, every position
+ * the parser makes starts and ends on token boundaries.
  */
 @RunWith(ParameterizedWithNames.class)
 public class SourceRoundTripTests {
@@ -62,13 +66,41 @@ public class SourceRoundTripTests {
         }
     }
 
+    /** In a script without errors, every position the parser makes starts and ends on token boundaries */
+    @Test
+    public void parserPositionsLieOnTokenBoundaries() throws Exception {
+        String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        SMT.Configuration config = new SMT().smtConfig;
+        java.util.Set<Integer> starts = new java.util.HashSet<>(), ends = new java.util.HashSet<>();
+        List<int[]> ranges = new java.util.ArrayList<>();
+        Parser parser = new Parser(config, config.smtFactory.createSource(text, null)) {
+            @Override
+            public ILexToken getToken() throws java.io.IOException, IParser.ParserException {
+                ILexToken t = super.getToken();
+                starts.add(t.pos().charStart());
+                ends.add(t.pos().charEnd());
+                return t;
+            }
+            @Override
+            public IPos pos(int start, int end) {
+                ranges.add(new int[] { start, end });
+                return super.pos(start, end);
+            }
+        };
+        SourceTokens.Parsed parsed = SourceTokens.parse(config, parser);
+        Assume.assumeFalse("parse error", parsed.hasError());
+        for (int[] r : ranges) {
+            Assert.assertTrue("position " + r[0] + "-" + r[1] + " starts a token", starts.contains(r[0]));
+            Assert.assertTrue("position " + r[0] + "-" + r[1] + " ends a token", ends.contains(r[1]));
+        }
+    }
+
     /** A node that owns tokens prints as the text of its position, as does each of its tokens that
      *  is a node (a leaf atom); then its child nodes, recursively */
     private void checkNodes(SMT.Configuration config, String text, Object node) {
         if (!(node instanceof IPos.IPosable n) || node instanceof ILexToken) return;
         List<Object> elements = n.sourceElements();
         Assert.assertNotNull("no source elements: " + node, elements);
-        if (elements.isEmpty()) return; // a comment command: its text is the next token's trivia
         IPos p = n.pos();
         Assert.assertEquals(text.substring(p.charStart(), p.charEnd()), SourcePrinter.write(config, (INode) node));
         for (Object o : elements) {

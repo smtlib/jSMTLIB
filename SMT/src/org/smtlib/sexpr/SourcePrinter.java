@@ -26,18 +26,44 @@ import org.smtlib.SMT;
  * node (e.g. one built in code) prints as Printer prints it, with its children printed by this
  * printer. A token's leading white space and comments are printed only when the output before it
  * is source text, so a parsed node inside a node built in code is printed without them.
+ * The Trivia option selects which of a token's leading white space and comments are printed.
  * Printer itself never prints source text, so the solver translators that extend it cannot.
  */
 public class SourcePrinter extends Printer {
 
+    /** Which of a token's leading white space and comments are printed */
+    public enum Trivia {
+        /** All of them, as in the source */
+        ALL,
+        /** The comments, each followed by a line break; tokens are otherwise separated by one space
+         *  where needed */
+        COMMENTS,
+        /** None; tokens are separated by one space where needed (not after a left parenthesis or
+         *  before a right one) */
+        NONE
+    }
+
+    /** Which of a token's leading white space and comments are printed */
+    private final Trivia trivia;
+
     /** Whether the output so far ends with source text */
     private boolean afterSource;
 
-    /** Creates a printer writing to w; if leadingTrivia, the first token printed has its leading
-     *  white space and comments */
-    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean leadingTrivia) {
+    /** The last character this printer printed, or 0 if none */
+    private char last;
+
+    /** Creates a printer writing to w that prints the given trivia; if leadingTrivia, the first token
+     *  printed has its leading trivia */
+    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean leadingTrivia, Trivia trivia) {
         super(smtConfig, w);
         afterSource = leadingTrivia;
+        this.trivia = trivia;
+    }
+
+    /** Creates a printer writing to w that prints all trivia; if leadingTrivia, the first token
+     *  printed has its leading white space and comments */
+    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean leadingTrivia) {
+        this(smtConfig, w, leadingTrivia, Trivia.ALL);
     }
 
     /** Creates a printer writing to w that omits the leading white space and comments of the first token */
@@ -47,7 +73,7 @@ public class SourcePrinter extends Printer {
 
     @Override
     public SourcePrinter newPrinter(Writer w) {
-        return new SourcePrinter(smtConfig, w);
+        return new SourcePrinter(smtConfig, w, false, trivia);
     }
 
     @Override
@@ -57,9 +83,14 @@ public class SourcePrinter extends Printer {
 
     /** The source text of the node, without its leading white space and comments */
     static public <T extends INode> String write(SMT.Configuration smtConfig, T e) {
+        return write(smtConfig, e, Trivia.ALL);
+    }
+
+    /** The source text of the node with the given trivia, without its own leading trivia */
+    static public <T extends INode> String write(SMT.Configuration smtConfig, T e, Trivia trivia) {
         try {
             StringWriter w = new StringWriter();
-            e.accept(new SourcePrinter(smtConfig, w));
+            e.accept(new SourcePrinter(smtConfig, w, false, trivia));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
             return "<<ERROR: " + ex.getMessage() + ">>";
@@ -68,17 +99,50 @@ public class SourcePrinter extends Printer {
 
     @Override
     protected void append(String s) throws IVisitor.VisitorException {
-        super.append(s);
+        emit(s);
         afterSource = false;
+    }
+
+    /** Prints s */
+    private void emit(String s) throws IVisitor.VisitorException {
+        if (s.isEmpty()) return;
+        super.append(s);
+        last = s.charAt(s.length() - 1);
     }
 
     /** Prints a token's source text, preceded by its leading trivia if the output ends with source text */
     public void printToken(ILexToken t) throws IVisitor.VisitorException {
         String text = t.sourceText();
         if (text == null) throw new IVisitor.VisitorException(t.pos(), "A token without source: " + t);
-        if (afterSource) super.append(t.leadingTrivia());
-        super.append(text);
+        if (afterSource) printTrivia(t.leadingTrivia(), t.isRP());
+        emit(text);
         afterSource = true;
+    }
+
+    /** Prints the leading trivia text of what is printed next (a right parenthesis if rp), as selected
+     *  by the Trivia option */
+    private void printTrivia(String text, boolean rp) throws IVisitor.VisitorException {
+        if (trivia == Trivia.ALL) {
+            emit(text);
+            return;
+        }
+        if (trivia == Trivia.COMMENTS) {
+            for (int i = 0; i < text.length(); i++) {
+                if (text.charAt(i) != ';') continue;
+                int end = i;
+                while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
+                if (needsSpace()) emit(" ");
+                emit(text.substring(i, end));
+                emit("\n");
+                i = end;
+            }
+        }
+        if (needsSpace() && !rp) emit(" ");
+    }
+
+    /** Whether a token or comment printed next must be separated from what precedes it */
+    private boolean needsSpace() {
+        return last != 0 && last != '\n' && last != '(';
     }
 
     /** Prints e from its source if it is a token with a source or has sourceElements; returns whether it did */
@@ -124,7 +188,12 @@ public class SourcePrinter extends Printer {
 
     @Override
     public Void visit(ICommand.Icomment e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        if (printSource(e)) return null;
+        // A comment command's own leading trivia (e.g. one the command-line tool makes, see SMT.ParsedCommands)
+        if (afterSource && e instanceof IPos.IPosable n && n.pos() instanceof Lexer.TokenPos p && p.source() != null) {
+            printTrivia(p.source().chars().subSequence(p.triviaStart, p.charStart()).toString(), false);
+        }
+        return super.visit(e);
     }
 
     @Override

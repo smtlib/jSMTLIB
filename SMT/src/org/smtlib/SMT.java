@@ -432,9 +432,9 @@ public class SMT {
         /** Encodes an aspect of current parser state so that we know what kind of prompt to use. */
         public boolean topLevel = true;
 
-        /** If true, the parser keeps each token's leading white space and comments (as a source range)
-         *  and gives each node of a parsed command its own tokens and child nodes, so the command can be
-         *  reprinted exactly (sexpr.SourcePrinter, #92) */
+        /** If true, the parser gives each node of a parsed command its own tokens and child nodes, and
+         *  keeps input that does not parse in an ErrorCommand, so the input can be reprinted exactly
+         *  (sexpr.SourcePrinter, #92); each token's leading white space and comments are kept either way */
         public boolean sourceTokens = true;
 
         /** Reports a properties file that exists but could not be read; reading goes on without it */
@@ -862,23 +862,42 @@ public class SMT {
         void abortLine() throws IOException;
     }
 
-    /** The commands a parser reads */
+    /** The commands a parser reads; a command with comments before it is preceded by a C_comment
+     *  holding them, which is forwarded to the solver and echoed (#42) */
     private final class ParsedCommands implements CommandSource {
         private final IParser p;
+        /** The token whose comments were last looked for */
+        private /*@Nullable*/ org.smtlib.sexpr.ILexToken commented;
+        /** Whether the command last returned is such a C_comment, which has no errors of its own */
+        private boolean comment;
         ParsedCommands(IParser p) {
             this.p = p;
         }
         @Override public ICommand next() throws IOException, ParserException {
+            org.smtlib.sexpr.ILexToken t = p.peekToken();
+            if (t != commented) {
+                commented = t;
+                String text = org.smtlib.sexpr.Lexer.commentsBefore(t);
+                if (text != null) {
+                    org.smtlib.command.C_comment c = new org.smtlib.command.C_comment(text);
+                    // Its leading trivia is what precedes the comments (see Lexer.commentsBefore)
+                    int end = t.pos().charStart();
+                    c.setPos(new org.smtlib.sexpr.Lexer.TokenPos(t.triviaStart(), end - text.length(), end, t.pos().source()));
+                    comment = true;
+                    return c;
+                }
+            }
+            comment = false;
             return p.parseCommand();
         }
         @Override public boolean atEnd() throws IOException, ParserException {
             return SMT.this.atEnd(p);
         }
         @Override public boolean hasError() {
-            return p.commandHasError();
+            return !comment && p.commandHasError();
         }
         @Override public boolean hasLexicalError() {
-            return p.commandHasLexicalError();
+            return !comment && p.commandHasLexicalError();
         }
         @Override public IResponse lastError() {
             return p.lastError();

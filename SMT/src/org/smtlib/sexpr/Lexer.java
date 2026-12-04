@@ -142,33 +142,6 @@ public class Lexer implements ILexer {
     /** The Matcher used to do lexical scanning */
     final protected Matcher matcher;
 
-    /** Any comment text found before the current token, starting from the first line
-     *  terminator onward -- i.e. excluding whatever is captured separately in {@link
-     *  #sameLineTrailingText} below. This is what becomes a standalone C_comment node (see
-     *  command/C_comment.java): text that occupies its own line(s), not sharing a line with
-     *  whatever token preceded it. */
-    public String prefixCommentText;
-
-    /** The character range prefixCommentText was captured from (before the one leading
-     *  newline stripping below, if any, is applied to prefixCommentText itself) -- lets a
-     *  caller that turns a comment into its own node (see command/C_comment.java) give that
-     *  node an accurate pos(). */
-    public int prefixCommentStart, prefixCommentEnd;
-
-    /** Whitespace/comment text, if any, found between the previous token and the first line
-     *  terminator after it -- i.e. sharing a physical line with whatever token preceded it
-     *  (typically a trailing "; comment" right after a command's closing parenthesis). Null
-     *  unless that same-line span actually contains a comment (plain trailing whitespace
-     *  doesn't count). Kept separate from {@link #prefixCommentText} so a caller can attach
-     *  it to the command that precedes it (see Parser.parseCommand()) rather than folding it
-     *  into the next command's leading comment -- the two are semantically different: this
-     *  is "trailing decoration of a real source line," not "a comment line of its own." A
-     *  same-line span can contain at most one comment, since a comment consumes to end of
-     *  line by construction, so nothing else can follow it before the line terminator. */
-    public String sameLineTrailingText;
-    /** The start and end positions of {@link #sameLineTrailingText}. */
-    public int sameLineTrailingStart, sameLineTrailingEnd;
-
     /** The position of a vertical tab or form feed, outside a comment, in the white space before the
      *  token last scanned, or null: \p{Space} reads them as white space, which SMT-LIB's white space
      *  is not; the Parser reports them (the Lexer reports nothing itself, #148) */
@@ -481,9 +454,26 @@ public class Lexer implements ILexer {
     /** Where the token being scanned, with its leading white space and comments, begins */
     private int scanStart;
 
-    /** The position of the token being scanned: a TokenPos if sourceTokens is set */
+    /** The position of the token being scanned, with where its leading white space and comments begin */
     private IPos tokenPos(int start, int end) {
-        return smtConfig.sourceTokens ? new TokenPos(scanStart, start, end, source) : new Pos(start, end, source);
+        return new TokenPos(scanStart, start, end, source);
+    }
+
+    /** The comments before t that the command-line tool forwards to the solver as a C_comment (#42):
+     *  its leading white space and comments after the line of the token before it, or null if they
+     *  hold no comment */
+    public static /*@Nullable*/ String commentsBefore(ILexToken t) {
+        String text = t.leadingTrivia();
+        if (text == null) return null;
+        int nl = -1;
+        for (int i = 0; i < text.length() && nl < 0; i++) {
+            if (text.charAt(i) == '\n' || text.charAt(i) == '\r') nl = i;
+        }
+        // What shares a line with the token before is not forwarded
+        if (nl > 0 && t.triviaStart() > 0) text = text.substring(nl);
+        if (text.startsWith("\r\n")) text = text.substring(2);
+        else if (text.startsWith("\n")) text = text.substring(1);
+        return text.trim().isEmpty() ? null : text;
     }
 
     /** For SMT-LIB 2.0, which allows only ASCII in quoted symbols, returns an error token at the first
@@ -561,12 +551,9 @@ public class Lexer implements ILexer {
             found = matcher.lookingAt();
         }
         if (found) {
-            prefixCommentText = null;
-            sameLineTrailingText = null;
             if (matcher.groupCount() >= 1 && matcher.end(1) != matcher.start(1)) {
                 String full = matcher.group(1);
                 int fullStart = matcher.start(1);
-                int fullEnd = matcher.end(1);
                 for (int i = 0; i < full.length(); i++) {
                     char c = full.charAt(i);
                     if (c == ';') { // a comment may contain anything up to the line end
@@ -575,40 +562,6 @@ public class Lexer implements ILexer {
                         badWhitespace = pos(fullStart + i, fullStart + i + 1);
                         break;
                     }
-                }
-                // Split at the first line terminator: group 1 is guaranteed (by construction
-                // of the combined regex) to consist purely of whitespace/comment runs, never
-                // a real token, so there is no risk of this splitting into the middle of
-                // something else. Anything before the first line terminator shares a physical
-                // line with whatever token preceded this span (a trailing same-line comment,
-                // if it's not just whitespace); anything from the line terminator onward is
-                // genuinely leading material for whatever token follows. fullStart == 0 means
-                // this span starts at the very beginning of the source -- nothing precedes it
-                // at all, so there is no "previous token's line" for anything here to trail; a
-                // comment that happens to be the first thing in the file must always be
-                // treated as leading (for whatever real command eventually follows), never as
-                // trailing (of nothing).
-                int nl = -1;
-                for (int i = 0; i < full.length(); i++) {
-                    char c = full.charAt(i);
-                    if (c == '\n' || c == '\r') { nl = i; break; }
-                }
-                if (nl > 0 && fullStart > 0) {
-                    String sameLine = full.substring(0, nl);
-                    if (!sameLine.trim().isEmpty()) {
-                        sameLineTrailingText = sameLine;
-                        sameLineTrailingStart = fullStart;
-                        sameLineTrailingEnd = fullStart + nl;
-                    }
-                    full = full.substring(nl);
-                    fullStart = fullStart + nl;
-                }
-                if (!full.isEmpty()) {
-                    prefixCommentText = full;
-                    prefixCommentStart = fullStart;
-                    prefixCommentEnd = fullEnd;
-                    if (prefixCommentText.startsWith("\n")) { prefixCommentText = prefixCommentText.substring(1); prefixCommentStart++; }
-                    else if (prefixCommentText.startsWith("\r\n")) { prefixCommentText = prefixCommentText.substring(2); prefixCommentStart += 2; }
                 }
             }
             int end = matcher.end(2);

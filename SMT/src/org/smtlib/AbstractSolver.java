@@ -1294,12 +1294,10 @@ public class AbstractSolver implements ISolver {
         return sendCommand(smtConfig.commandFactory.echo(arg));
     }
 
-    /** Forwards a standalone comment (its own C_comment pseudo-command -- see issue #42) to
-     *  the solver process, uniformly for every solver adapter: a comment is legal SMT-LIB input
-     *  (any conforming solver must silently ignore it), and the solver's log then shows the
-     *  script's comments. It has no response to wait for. A trailing, same-line comment never
-     *  reaches here -- it's captured as Command.trailingText instead (see Parser.parseCommand())
-     *  and is never sent to a solver. */
+    /** Forwards a comment (a C_comment, e.g. one the command-line tool makes from the comments before a
+     *  parsed command, #42) to the solver process, uniformly for every solver adapter: a comment is
+     *  legal SMT-LIB input (any conforming solver must silently ignore it), and the solver's log then
+     *  shows the script's comments. It has no response to wait for. */
     @Override public void comment(String comment) {
         try {
             solverProcess.sendNoListen(comment);
