@@ -1,0 +1,53 @@
+name: Publish API docs
+
+## Puts a published release's javadoc (its jSMTLIB-javadoc.jar asset, uploaded by build.yml) on the
+## website: gh-pages api/. Runs when a release is published; run it manually to redo a release's docs.
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release whose javadoc to put on the website, e.g. 0.18.0'
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download the release's javadoc
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      run: |
+        isDraft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
+        if [ "$isDraft" != "false" ]; then
+          echo "ERROR: release $TAG is not published — its docs stay off the website"
+          exit 1
+        fi
+        gh release download "$TAG" --pattern jSMTLIB-javadoc.jar
+
+    - name: Deploy to gh-pages
+      env:
+        TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      run: |
+        git clone --branch gh-pages \
+          https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git gh-pages-dir
+        rm -rf gh-pages-dir/api
+        mkdir gh-pages-dir/api
+        unzip -q jSMTLIB-javadoc.jar -d gh-pages-dir/api
+        rm -rf gh-pages-dir/api/META-INF
+        cd gh-pages-dir
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        if ! grep -q 'HREF="api/"' index.html; then
+          sed -i 's|<LI><A HREF="jSMTLIBUserGuide.pdf">|<LI><A HREF="api/">API documentation for the jSMTLIB library.</A>\n<LI><A HREF="jSMTLIBUserGuide.pdf">|' index.html
+        fi
+        git add -A api/ index.html
+        git diff --cached --quiet || git commit -m "Update API docs for version $TAG"
+        git push

@@ -1,8 +1,8 @@
 name: 'jSMTLIB Javadoc'
-description: 'A composite action that generates javadoc for jSMTLIB into jSMTLIB/SMT/doc/'
+description: 'A composite action that generates the jSMTLIB javadoc and copies jSMTLIB-javadoc.jar to the workspace root'
 
 ## Presumes jSMTLIB/ exists in the current working directory (from jsmtlib-checkout).
-## Produces jSMTLIB/SMT/doc/.
+## Produces jSMTLIB/SMT/doc/ and jSMTLIB-javadoc.jar, with the options of `make javadoc`.
 
 runs:
   using: 'composite'
@@ -10,15 +10,6 @@ runs:
     - name: Generate javadoc
       shell: bash
       run: |
-        cd jSMTLIB/SMT
-        mkdir -p doc
-        "$JAVA_HOME/bin/javadoc" \
-          -protected -author -version \
-          -d doc \
-          -doctitle "jSMTLIB API documentation" \
-          -sourcepath src \
-          -subpackages org.smtlib \
-          -source 21 \
-          -splitindex -use \
-          src/APIExample.java
-        echo "Generated javadoc ($(find doc -name '*.html' | wc -l) HTML files)"
+        make -C jSMTLIB/SMT javadoc
+        cp jSMTLIB/SMT/jSMTLIB-javadoc.jar $GITHUB_WORKSPACE/jSMTLIB-javadoc.jar
+        echo "Generated javadoc ($(find jSMTLIB/SMT/doc -name '*.html' | wc -l) HTML files)"
