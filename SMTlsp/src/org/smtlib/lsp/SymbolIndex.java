@@ -45,6 +45,8 @@ public final class SymbolIndex {
     private final java.util.Map<IExpr.IIdentifier, org.smtlib.ISort> siteSorts = new java.util.IdentityHashMap<>();
     /** The names of the functions and constants of the logic's theories, as printed (for completion) */
     private java.util.SortedSet<String> theorySymbols = new java.util.TreeSet<>();
+    /** For each theory function name, the positions of its declarations in the theory files */
+    private java.util.Map<String, List<org.smtlib.IPos>> theoryPositions = new java.util.HashMap<>();
     /** For each theory function name, its signatures: each the printed argument sorts and result sort */
     private java.util.Map<String, List<List<String>>> signatures = new java.util.HashMap<>();
     /** The signatures of the functions the document declares or defines, recorded as each is checked (the
@@ -347,6 +349,7 @@ public final class SymbolIndex {
     void addTheorySymbols(org.smtlib.SymbolTable table) {
         java.util.SortedSet<String> names = new java.util.TreeSet<>();
         java.util.Map<String, List<List<String>>> sigs = new java.util.HashMap<>();
+        java.util.Map<String, List<org.smtlib.IPos>> positions = new java.util.HashMap<>();
         for (var it = table.iterator(); it.hasNext();) {
             org.smtlib.SymbolTable.Entry e = it.next();
             if (e.name.pos() != null) {
@@ -359,8 +362,10 @@ public final class SymbolIndex {
             // declared in this document, or a placeholder built in code (e.g. NUMERAL), not from a theory file
             if (e.name.pos() == null || e.name.pos().source() == source) continue;
             names.add(printer.toString(e.name));
+            positions.computeIfAbsent(printer.toString(e.name), k -> new ArrayList<>()).add(e.name.pos());
         }
         theorySymbols = names;
+        theoryPositions = positions;
         signatures = sigs;
     }
 
@@ -368,6 +373,33 @@ public final class SymbolIndex {
     public List<List<String>> signatures(String name) {
         List<List<String>> user = userSignatures.get(name);
         return user != null ? user : signatures.getOrDefault(name, List.of());
+    }
+
+    private static final java.util.regex.Pattern THEORY_NAME =
+            java.util.regex.Pattern.compile("\\(\\s*(theory|logic)\\s+([^\\s()]+)");
+
+    /** Markdown documenting a theory symbol: for each theory (or logic) file that declares it, the file's name
+     *  and the lines that declare it, as written there (attributes and comments kept); null if the name
+     *  is not a theory symbol */
+    public String theoryDocumentation(String name) {
+        List<org.smtlib.IPos> positions = theoryPositions.get(name);
+        if (positions == null) return null;
+        java.util.Map<String, java.util.Set<String>> byTheory = new java.util.LinkedHashMap<>();
+        for (org.smtlib.IPos p : positions) {
+            ISource src = p.source();
+            if (src == null) continue;
+            java.util.regex.Matcher m = THEORY_NAME.matcher(src.chars());
+            String theory = m.lookingAt() || m.find() ? m.group(1) + " " + m.group(2) : String.valueOf(src.location());
+            byTheory.computeIfAbsent(theory, k -> new java.util.LinkedHashSet<>()).add(src.textLine(p.charStart()).strip());
+        }
+        StringBuilder sb = new StringBuilder();
+        for (var e : byTheory.entrySet()) {
+            if (sb.length() > 0) sb.append("\n\n");
+            sb.append('*').append(e.getKey()).append("*\n\n```smt2\n");
+            for (String line : e.getValue()) sb.append(line).append('\n');
+            sb.append("```");
+        }
+        return sb.toString();
     }
 
     /** The names of the logic's functions and constants */

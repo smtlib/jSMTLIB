@@ -295,6 +295,36 @@ public class GoldenTest extends ProtocolTestBase {
                 for (JsonElement e : items) labels.add(e.getAsJsonObject().get("label").getAsString());
                 out.append("  ").append(labels.isEmpty() ? "(none)" : String.join(" ", labels)).append('\n');
             }
+            case "resolve" -> {
+                String[] w = rest.split("\\s+");
+                JsonObject resp = docRequest("textDocument/completion", w[0], ",\"position\":{\"line\":"
+                        + (Integer.parseInt(w[1]) - 1) + ",\"character\":" + (Integer.parseInt(w[2]) - 1) + "}");
+                JsonElement result = resp.get("result");
+                JsonArray items = result.isJsonArray() ? result.getAsJsonArray() : result.getAsJsonObject().getAsJsonArray("items");
+                JsonObject item = null;
+                for (JsonElement e : items) {
+                    if (e.getAsJsonObject().get("label").getAsString().equals(w[3])) item = e.getAsJsonObject();
+                }
+                if (item == null) {
+                    out.append("  (no item ").append(w[3]).append(")\n");
+                    break;
+                }
+                int id = client.sendRequest("completionItem/resolve", item.toString());
+                JsonObject r = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+                assertNotNull("no response to completionItem/resolve; stderr:\n" + stderr(), r);
+                if (r.has("error")) {
+                    printError(r.getAsJsonObject("error"));
+                    break;
+                }
+                JsonObject res = r.getAsJsonObject("result");
+                if (res.has("detail")) out.append("  detail: ").append(res.get("detail").getAsString()).append('\n');
+                if (!res.has("documentation")) out.append("  (no documentation)\n");
+                else {
+                    JsonElement d = res.get("documentation");
+                    String text = d.isJsonPrimitive() ? d.getAsString() : d.getAsJsonObject().get("value").getAsString();
+                    for (String line : text.split("\n", -1)) out.append("  | ").append(line).append('\n');
+                }
+            }
             case "signature" -> {
                 String[] w = rest.split("\\s+");
                 JsonObject resp = docRequest("textDocument/signatureHelp", w[0], ",\"position\":{\"line\":"

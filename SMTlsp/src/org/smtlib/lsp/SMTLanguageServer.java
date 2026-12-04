@@ -65,7 +65,7 @@ public class SMTLanguageServer implements LanguageServer, LanguageClientAware {
         caps.setSelectionRangeProvider(Boolean.TRUE);
         caps.setDocumentFormattingProvider(Boolean.TRUE);
         caps.setDocumentRangeFormattingProvider(Boolean.TRUE);
-        caps.setCompletionProvider(new CompletionOptions(false, List.of("(", ":")));
+        caps.setCompletionProvider(new CompletionOptions(true, List.of("(", ":")));
         caps.setSignatureHelpProvider(new SignatureHelpOptions(List.of(" ", "(")));
         caps.setSemanticTokensProvider(new SemanticTokensWithRegistrationOptions(
                 SemanticTokensProvider.legend(), Boolean.TRUE, Boolean.FALSE));

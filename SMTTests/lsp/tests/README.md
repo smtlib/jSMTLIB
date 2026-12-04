@@ -50,4 +50,5 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | `complete <f> <line> <col>` | Prints the labels of the completion items at the position. |
 | `pull <f>` | Sends `textDocument/diagnostic` and prints the report: its kind, then each diagnostic. |
 | `tokens <f>` | Prints the semantic tokens, decoded: position, type, modifiers, text. |
+| `resolve <f> <line> <col> <label>` | Asks for completion at the position, sends `completionItem/resolve` for the item with the label, and prints its detail and documentation, each line prefixed by `|`. |
 | `signature <f> <line> <col>` | Prints the signatures at the position, marking the active one (`*`) and its active argument. |

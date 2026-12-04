@@ -341,7 +341,19 @@ public final class SMTTextDocumentService implements TextDocumentService {
         int offset = TextPositions.offset(text, params.getPosition());
         if (offset < 0) return CompletableFuture.completedFuture(Either.forLeft(List.of()));
         return CompletableFuture.completedFuture(Either.forLeft(
-                Completions.at(smt.smtConfig, text, offset, documents.get(uri))));
+                Completions.at(smt.smtConfig, uri, text, offset, documents.get(uri))));
+    }
+
+    /** Documentation for a theory symbol offered by completion: its declarations in the theory files */
+    @Override
+    public CompletableFuture<CompletionItem> resolveCompletionItem(CompletionItem item) {
+        Object data = item.getData();
+        String uri = data instanceof com.google.gson.JsonPrimitive j && j.isString() ? j.getAsString()
+                : data instanceof String str ? str : null;
+        ParsedDocument doc = uri == null ? null : documents.get(uri);
+        String md = doc == null ? null : doc.index().theoryDocumentation(item.getLabel());
+        if (md != null) item.setDocumentation(new MarkupContent(MarkupKind.MARKDOWN, md));
+        return CompletableFuture.completedFuture(item);
     }
 
     /** Signature help inside a function application (see SignatureHelps) */

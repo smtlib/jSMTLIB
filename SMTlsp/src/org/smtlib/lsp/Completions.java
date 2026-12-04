@@ -86,7 +86,7 @@ final class Completions {
         return new Context(open, prefix);
     }
 
-    static List<CompletionItem> at(SMT.Configuration config, String text, int offset, ParsedDocument doc) {
+    static List<CompletionItem> at(SMT.Configuration config, String uri, String text, int offset, ParsedDocument doc) {
         Context ctx = context(config, text, offset);
         Deque<Open> open = ctx.open();
         String prefix = ctx.prefix();
@@ -124,7 +124,12 @@ final class Completions {
             }
             add(items, variables, prefix, CompletionItemKind.Variable);
             add(items, declared(doc), prefix, CompletionItemKind.Function);
-            if (doc != null) add(items, doc.index().theorySymbols(), prefix, CompletionItemKind.Function);
+            if (doc != null) {
+                int first = items.size();
+                add(items, doc.index().theorySymbols(), prefix, CompletionItemKind.Function);
+                // completionItem/resolve finds the documentation through the document
+                for (CompletionItem i : items.subList(first, items.size())) i.setData(uri);
+            }
         }
         return items;
     }
