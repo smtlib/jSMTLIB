@@ -15,14 +15,16 @@ clean:
 		exit 1; \
 	fi
 	rm -rf bin/ doc/ temp/
-	rm -f jSMTLIB.jar jSMTLIB-sources.jar jSMTLIB.tar.gz
+	rm -f jSMTLIB.jar jSMTLIB-sources.jar jSMTLIB-javadoc.jar jSMTLIB.tar.gz
 	rm -f src/org/smtlib/resources/version.properties
 
 test:
 	$(MAKE) -C ../SMTTests test
 
 JAVADOC = $(if $(JAVA_HOME),$(JAVA_HOME)/bin/javadoc,javadoc)
+JAR = $(if $(JAVA_HOME),$(JAVA_HOME)/bin/jar,jar)
 
+## The API documentation, in doc/ and as jSMTLIB-javadoc.jar (attached to each release)
 javadoc:
 	mkdir -p doc
 	$(JAVADOC) -d doc \
@@ -32,6 +34,7 @@ javadoc:
 	    -doctitle "jSMTLIB API documentation" \
 	    -subpackages org.smtlib \
 	    src/APIExample.java
+	$(JAR) cf jSMTLIB-javadoc.jar -C doc .
 
 ## CodeQL's security and code-quality queries on jSMTLIB, run locally (see codeql-local); needs the
 ## CodeQL CLI on the PATH or CODEQL=<path to codeql>, and python3
