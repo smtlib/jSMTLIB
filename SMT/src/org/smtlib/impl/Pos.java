@@ -169,7 +169,7 @@ public class Pos implements IPos {
         public int lineBeginning(int pos) {
             int p = pos;
             char c;
-            if (p >= chars().length() && chars() instanceof CharSequenceInfinite) {
+            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(p)) {
                 // The end of input: its line begins after the last line terminator
                 p = chars().length();
                 while (p > 0 && (c=charAt(p-1)) != '\n' && c != '\r') --p;
@@ -180,6 +180,17 @@ public class Pos implements IPos {
             if (p >= 0 && (charAt(p) == '\n' || charAt(p) == '\r')) --p;
             while (p >= 0 && (c=charAt(p)) != '\n' && c != '\r') --p;
             return p+1;
+        }
+
+        /** Whether pos is at or after the end of an unbounded input, whose end may not have been read yet */
+        private boolean atOrAfterEnd(int pos) {
+            if (pos >= chars().length()) return true;
+            try {
+                charAt(pos);
+                return false;
+            } catch (CharSequenceInfinite.EndOfInputException e) {
+                return true;
+            }
         }
 
         private final static String eol = System.getProperty("line.separator");
@@ -224,6 +235,8 @@ public class Pos implements IPos {
 
         @Override
         public int lineNumber(int pos) {
+            // a position past the end (as an end-of-input error's span ends) is on the last line
+            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(pos)) pos = chars().length();
             int line = 1;
             int i = 0;
             if (pos >= countedTo) {
