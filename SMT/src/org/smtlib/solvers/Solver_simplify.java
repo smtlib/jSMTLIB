@@ -308,8 +308,11 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-fun-rec command is issued");
         }
-        List<IResponse> list = TypeChecker.checkFcnRec(symTable, isGlobal(), cmd.symbol(),
+        // checked only for its errors: the command is unsupported, so it defines nothing (#247)
+        symTable.push();
+        List<IResponse> list = TypeChecker.checkFcnRec(symTable, false, cmd.symbol(),
                 cmd.parameters(), cmd.resultSort(), cmd.expression());
+        symTable.pop();
         if (!list.isEmpty()) return list.get(0);
         return smtConfig.responseFactory.unsupported();
     }
@@ -320,8 +323,11 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-funs-rec command is issued");
         }
-        List<IResponse> list = TypeChecker.checkFcnsRec(symTable, isGlobal(),
+        // checked only for its errors: the command is unsupported, so it defines nothing (#247)
+        symTable.push();
+        List<IResponse> list = TypeChecker.checkFcnsRec(symTable, false,
                 cmd.declarations(), cmd.bodies());
+        symTable.pop();
         if (!list.isEmpty()) return list.get(0);
         return smtConfig.responseFactory.unsupported();
     }
