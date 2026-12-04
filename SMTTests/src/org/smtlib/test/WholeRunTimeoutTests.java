@@ -25,7 +25,8 @@ import org.smtlib.SMT;
  *
  * The query is hard nonlinear arithmetic: x^3 + y^3 = z^3 has no solution in positive integers, which neither solver
  * can show, so it always runs into whichever limit is set and the outcome does not depend on the machine's speed.
- * z3-4.3 gives up on that query with 'unknown' at once, so its tests use the pigeonhole query of scripts/timeout.scr.
+ * z3-4.3 gives up on that query with 'unknown' at once, so its tests use a pigeonhole query (as scripts/timeout.scr
+ * does, but larger: bitwuzla proves the script's 12 into 11 unsat in under a second on macOS arm64).
  * A test is skipped if its solver's executable is not in SMT_SOLVER_DIR.
  */
 public class WholeRunTimeoutTests {
@@ -41,21 +42,25 @@ public class WholeRunTimeoutTests {
             + "(assert (= (+ (* x x x) (* y y y)) (* z z z)))\n"
             + "(check-sat)\n";
 
-    /** 12 pigeons into 11 holes, as QF_UF clauses in one assert (see scripts/timeout.scr) */
+    /** Pigeons and holes in pigeonholeQuery: bitwuzla takes about 50 s for 14 into 13 on macOS arm64 (6 s for 13
+     *  into 12, 0.8 s for 12 into 11), so a 1-second limit always fires first */
+    private static final int PIGEONS = 14, HOLES = PIGEONS - 1;
+
+    /** PIGEONS pigeons into HOLES holes, as QF_UF clauses in one assert */
     static String pigeonholeQuery() {
         StringBuilder sb = new StringBuilder("(set-logic QF_UF)\n");
-        for (int i = 1; i <= 12; i++) {
-            for (int j = 1; j <= 11; j++) sb.append("(declare-fun p_").append(i).append('_').append(j).append(" () Bool)\n");
+        for (int i = 1; i <= PIGEONS; i++) {
+            for (int j = 1; j <= HOLES; j++) sb.append("(declare-fun p_").append(i).append('_').append(j).append(" () Bool)\n");
         }
         sb.append("(assert (and");
-        for (int i = 1; i <= 12; i++) {
+        for (int i = 1; i <= PIGEONS; i++) {
             sb.append(" (or");
-            for (int j = 1; j <= 11; j++) sb.append(" p_").append(i).append('_').append(j);
+            for (int j = 1; j <= HOLES; j++) sb.append(" p_").append(i).append('_').append(j);
             sb.append(')');
         }
-        for (int j = 1; j <= 11; j++) {
-            for (int i1 = 1; i1 <= 12; i1++) {
-                for (int i2 = i1 + 1; i2 <= 12; i2++) {
+        for (int j = 1; j <= HOLES; j++) {
+            for (int i1 = 1; i1 <= PIGEONS; i1++) {
+                for (int i2 = i1 + 1; i2 <= PIGEONS; i2++) {
                     sb.append(" (or (not p_").append(i1).append('_').append(j).append(") (not p_").append(i2).append('_').append(j).append("))");
                 }
             }
