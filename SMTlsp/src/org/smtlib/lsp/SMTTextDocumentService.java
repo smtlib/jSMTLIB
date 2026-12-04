@@ -262,8 +262,11 @@ public final class SMTTextDocumentService implements TextDocumentService {
         List<FoldingRange> list = new ArrayList<>();
         if (doc != null) {
             java.util.Deque<Integer> pushes = new java.util.ArrayDeque<>();
+            int previousEnd = 0;
             for (ICommand cmd : doc.commands()) {
                 if (cmd.pos() == null) continue;
+                addCommentFolds(doc.source(), previousEnd, cmd.pos().charStart(), list);
+                previousEnd = cmd.pos().charEnd();
                 Range r = PositionUtils.toRange(cmd.pos());
                 int start = r.getStart().getLine();
                 // a range ending at the start of a line (after a comment's line end) ends on the line before
@@ -278,13 +281,53 @@ public final class SMTTextDocumentService implements TextDocumentService {
                     }
                 }
                 if (end > start) {
-                    FoldingRange f = new FoldingRange(start, end);
-                    if (cmd instanceof ICommand.Icomment) f.setKind(FoldingRangeKind.Comment);
-                    list.add(f);
+                    list.add(new FoldingRange(start, end));
                 }
             }
+            if (doc.source() != null) addCommentFolds(doc.source(), previousEnd, doc.source().chars().length(), list);
         }
         return CompletableFuture.completedFuture(list);
+    }
+
+    /** Adds a comment fold for each run of two or more whole comment lines in [from,to) of the source,
+     *  which holds only white space and comments (comments are token trivia, not commands, since #92) */
+    private static void addCommentFolds(/*@Nullable*/ org.smtlib.ISource source, int from, int to,
+            List<FoldingRange> list) {
+        if (source == null) return;
+        CharSequence chars = source.chars();
+        int i = from;
+        // the rest of the previous command's line is not a whole comment line
+        if (i > 0 && chars.charAt(i - 1) != '\n' && chars.charAt(i - 1) != '\r') {
+            while (i < to && chars.charAt(i) != '\n' && chars.charAt(i) != '\r') i++;
+        }
+        int first = -1;
+        int last = -1;
+        while (i < to) {
+            if (chars.charAt(i) == '\n' || chars.charAt(i) == '\r') {
+                i++;
+                continue;
+            }
+            int eol = i;
+            while (eol < to && chars.charAt(eol) != '\n' && chars.charAt(eol) != '\r') eol++;
+            int line = PositionUtils.toPosition(source, i).getLine();
+            boolean comment = chars.subSequence(i, eol).toString().trim().startsWith(";");
+            if (comment && first >= 0 && line == last + 1) {
+                last = line;
+            } else {
+                addCommentFold(first, last, list);
+                first = comment ? line : -1;
+                last = line;
+            }
+            i = eol;
+        }
+        addCommentFold(first, last, list);
+    }
+
+    private static void addCommentFold(int first, int last, List<FoldingRange> list) {
+        if (first < 0 || last <= first) return;
+        FoldingRange f = new FoldingRange(first, last);
+        f.setKind(FoldingRangeKind.Comment);
+        list.add(f);
     }
 
     /** For each position: the token there, then each enclosing list, innermost first */
