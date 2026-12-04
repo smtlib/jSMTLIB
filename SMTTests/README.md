@@ -69,6 +69,10 @@ points at the directory holding the actual solver binaries/executables for
 this platform, resolved from `../../OpenJML21/Solvers/<platform>` by default
 unless already set in the environment (CI sets it explicitly). `SMT_TEST_SOLVERS`
 picks *which* solvers to run; `SMT_SOLVER_DIR` says *where to find* them.
+The Eclipse launch configuration `launchConfigurations/SMT tests.launch` sets
+`SMT_TEST_SOLVERS=test` and inherits `SMT_SOLVER_DIR` from Eclipse's environment
+(a launch configuration cannot pick the platform subdirectory), so set it there
+before running real solvers from Eclipse.
 
 ---
 
