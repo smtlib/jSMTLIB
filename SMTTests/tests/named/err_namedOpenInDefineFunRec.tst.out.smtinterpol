@@ -1,0 +1,11 @@
+success
+success
+(error "<stdin>:5:2: Syntax Error")
+(error "<stdin>:6:10: Unknown function symbol g.")
+(error "<stdin>:7:9: Unknown function symbol pn.")
+(error "<stdin>:8:2: Syntax Error")
+(error "<stdin>:9:10: Unknown function symbol m1.")
+(error "<stdin>:10:9: Unknown function symbol b1.")
+success
+success
+sat

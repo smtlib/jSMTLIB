@@ -763,6 +763,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a " + cmd.commandName() + " command is issued");
         }
         String encodedName = encode(cmd.symbol());
+        // the definition and its body's :named labels share one scope, which endCommandScope ends (#244, #246)
+        symTable.push();
         List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.parameters(),cmd.resultSort(),cmd.expression());
         if (list.isEmpty()) {
             ISort args[] = new ISort[cmd.parameters().size()];
@@ -773,13 +775,16 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
             entry.definition = cmd.expression();
-            if (symTable.add(entry, isGlobal(), false)) {
+            if (symTable.add(entry, false, false)) {
+                symTable.endCommandScope(true, isGlobal());
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
+                symTable.endCommandScope(false, isGlobal());
                 return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
+            symTable.endCommandScope(false, isGlobal());
             return list.get(0);
         }
     }

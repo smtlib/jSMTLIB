@@ -1,0 +1,9 @@
+success
+success
+success
+success
+success
+success
+(error "Parse Error: <shell>:8.9: Symbol 'p' not declared as a variable")
+(error "The solver process has exited")
+(error "The solver process has exited")

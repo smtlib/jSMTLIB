@@ -1,0 +1,11 @@
+success
+success
+(error "at line 5, column 16: syntax error: define-fun-rec is not a command")
+(error "at line 6, column 10: undefined term: g")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")

@@ -1,0 +1,11 @@
+success
+success
+(error "invalid sort of function body '(not y)', expected 'Int', found 'Bool'")
+success
+(error "Parse Error: <shell>:7.67: Symbol 'q' previously declared as a variable")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
