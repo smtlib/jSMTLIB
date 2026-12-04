@@ -28,10 +28,6 @@ public abstract class Sort extends Pos.Printable implements ISort {
     /** a.sameSortNoExpand(b), for sorts known to be implemented here */
     static boolean sameNoExpand(ISort a, ISort b) { return ((Sort)a).sameSortNoExpand(b); }
 
-    /** TEMPORARY (#187) */
-    @Override
-    protected boolean contentEquals(Object o) { return o instanceof ISort s && sameSort(s); }
-
     /** Returns true iff the receiver is a Sort expression designating the pre-defined Bool sort */
     @Override
     public boolean isBool() {
@@ -91,12 +87,6 @@ public abstract class Sort extends Pos.Printable implements ISort {
             Application e = new Application(this.identifier(),sorts);
             e.definition(this);
             return e;
-        }
-
-        /** TEMPORARY (#187) */
-        @Override
-        protected boolean contentEquals(Object o) {
-            return o instanceof IFamily f && Content.same(identifier(), f.identifier()) && intArity() == f.intArity();
         }
 
         @Override

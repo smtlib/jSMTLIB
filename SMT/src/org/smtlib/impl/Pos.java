@@ -61,18 +61,12 @@ public class Pos implements IPos {
         public void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) { sourceElements = elements; }
 
         // Defined here (rather than on INode) because Java forbids interface default methods from overriding
-        // Object methods. Node equality is identity (#187); content comparisons are in org.smtlib.Content
-        // and ISort.sameSort.
+        // Object methods. Node equality is identity (#187), final so that it holds for every node; content
+        // comparisons are in org.smtlib.Content and ISort.sameSort.
         @Override
-        public final boolean equals(Object o) {
-            if (this != o && EqProbe.ON && o != null && contentEquals(o)) EqProbe.record(this, o);
-            return this == o;
-        }
-
-        /** TEMPORARY (#187): the former content equality, for EqProbe */
-        protected boolean contentEquals(Object o) { return false; }
+        public final boolean equals(Object o) { return this == o; }
         @Override
-        public int hashCode() { return System.identityHashCode(this); }
+        public final int hashCode() { return System.identityHashCode(this); }
     }
 
     /** A Posable that also implements INode, with toString() delegating to Printer.

@@ -113,9 +113,10 @@ public final class Content {
         return a.value().equals(b.value());
     }
 
-    /** Whether two decimals have the same value and scale ({@code 1.0} and {@code 1.00} differ). */
+    /** Whether two decimals denote the same rational, whatever their scale ({@code 1.0} and {@code 1.00} are
+     *  the same). */
     public static boolean same(IDecimal a, IDecimal b) {
-        return a.value().equals(b.value());
+        return a.value().compareTo(b.value()) == 0;
     }
 
     /** Whether two string literals denote the same string. */

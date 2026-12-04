@@ -13,7 +13,11 @@ import org.smtlib.IExpr.IDeclaration;
 import org.smtlib.IExpr.ISymbol;
 import org.smtlib.IPos.IPosable;
 
-/** This interface represents the functionality for any class implementing an SMT-LIB term or formula */
+/** This interface represents the functionality for any class implementing an SMT-LIB term or formula.
+ *  <p>
+ *  Equality of nodes (expressions, sorts, commands, tokens) is identity (#187). Compare content with
+ *  {@link Content} (identifiers, symbols, keywords, literals; {@link Content#name} keys maps by name) and
+ *  {@link ISort#sameSort}; these ignore positions, tokens and trivia. */
 public interface IExpr extends INode, IPosable, IAttributeValue {
 
     default boolean isError() { return false; }
@@ -155,8 +159,8 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
         BigDecimal value();
     }
 
-    /** This interface represents SMT-LIB ids; equal ids have equal (using .equals) values
-     * of value().
+    /** This interface represents SMT-LIB symbols; symbols that are the same name (e.g. {@code |a|} and
+     *  {@code a}) have equal value() (see {@link Content#same(ISymbol, ISymbol)}).
      */
     static public interface ISymbol extends IAttributeValue, IIdentifier, IIndex {
         /** A String giving the canonical value of symbol. */
@@ -213,9 +217,6 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
         /** Helpful method that indicates the class of expression, used in human-readable messages. */
         //@ pure
         String kind();
-
-        @Override
-        boolean equals(Object o);
     }
 
     /** This interface represents SMT-LIB binary literals */

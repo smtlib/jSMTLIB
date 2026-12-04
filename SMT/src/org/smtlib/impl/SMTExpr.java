@@ -55,17 +55,6 @@ public abstract class SMTExpr implements IExpr {
         @Override
         public int intValue() { return number; }
 
-        /** Equal to any INumeral with the same numeric value */
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof INumeral)) return false;
-            return ((INumeral)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
-
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
     }
@@ -88,17 +77,6 @@ public abstract class SMTExpr implements IExpr {
             super(quoted ? smtConfig.utils.unescape(value) : value);
         }
 
-        /** Equal to any IStringLiteral with the same string value */
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IStringLiteral)) return false;
-            return ((IStringLiteral)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
-
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
 
@@ -111,17 +89,6 @@ public abstract class SMTExpr implements IExpr {
         public Decimal(BigDecimal v) {
             super(v);
         }
-
-        /** Equal to any IDecimal with the same BigDecimal value */
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IDecimal)) return false;
-            return ((IDecimal)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -143,17 +110,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public String kind() { return "keyword"; }
-
-        /** Equal to any IKeyword designating the same abstract keyword. */
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IKeyword)) return false;
-            return ((IKeyword)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -181,20 +137,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public ISort qualifier() { return qualifier; }
-
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IAsIdentifier)) return false;
-            IAsIdentifier p = (IAsIdentifier)o;
-            return Content.same(this.head(), p.head()) && this.qualifier().sameSort(p.qualifier());
-        }
-
-        @Override
-        public int hashCode() {
-            int hash = (head().hashCode() << 4) ^ qualifier().hashCode();
-            return hash;
-        }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -227,30 +169,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public List<IIndex> indices() { return indices; }
-
-        /** The code point of a (_ char H) identifier, or null if this is not one. Leading zeros in H don't
-         *  matter, so (_ char #x41) and (_ char #x041) are equal although their hex literals differ. */
-        static private /*@Nullable*/ BigInteger charCode(IParameterizedIdentifier p) {
-            if (!Content.is(p.head(), Utils.CHAR) || p.indices().size() != 1) return null;
-            IIndex idx = p.indices().get(0);
-            return idx instanceof IHexLiteral ? ((IHexLiteral)idx).intValue() : null;
-        }
-
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IParameterizedIdentifier)) return false;
-            return Content.same(this, (IParameterizedIdentifier)o);
-        }
-
-        @Override
-        public int hashCode() {
-            int hash = head().hashCode();
-            BigInteger code = charCode(this);
-            if (code != null) return (hash << 1) + code.hashCode();
-            for (IIndex idx : indices) hash = (hash << 1) + idx.hashCode();
-            return hash;
-        }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -290,16 +208,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public ISymbol headSymbol() { return this; }
-
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof ISymbol)) return false;
-            return ((ISymbol)o).value().equals(value());
-        }
-
-        @Override
-        public int hashCode() { return value().hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException {
@@ -361,17 +269,6 @@ public abstract class SMTExpr implements IExpr {
         public int length() { return length; }
 
         @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IBinaryLiteral)) return false;
-            IBinaryLiteral b = (IBinaryLiteral)o;
-            return b.length() == length && b.intValue().equals(intValue);
-        }
-
-        @Override
-        public int hashCode() { return 31*length + intValue.hashCode(); }
-
-        @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
     }
 
@@ -394,17 +291,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public int length() { return length; }
-
-        @Override
-        protected boolean contentEquals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IHexLiteral)) return false;
-            IHexLiteral h = (IHexLiteral)o;
-            return h.length() == length && h.intValue().equals(intValue);
-        }
-
-        @Override
-        public int hashCode() { return 31*length + intValue.hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
