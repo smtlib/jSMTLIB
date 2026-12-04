@@ -53,6 +53,13 @@ public class Pos implements IPos {
         @Override
         public void setPos(IPos pos) { this.pos = pos; }
 
+        /** The node's own tokens and child nodes, in source order (see IPosable.sourceElements) */
+        protected /*@Nullable*/ java.util.List<Object> sourceElements;
+        @Override
+        public /*@Nullable*/ java.util.List<Object> sourceElements() { return sourceElements; }
+        @Override
+        public void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) { sourceElements = elements; }
+
         // Defined here (rather than on INode) because Java forbids interface default methods from overriding
         // Object methods. Identity semantics is the correct default for AST nodes: 
         // internal maps always key on the same parsed object instance. Classes requiring structural equality

@@ -432,6 +432,11 @@ public class SMT {
         /** Encodes an aspect of current parser state so that we know what kind of prompt to use. */
         public boolean topLevel = true;
 
+        /** If true, the parser keeps each token's leading white space and comments (as a source range)
+         *  and gives each node of a parsed command its own tokens and child nodes, so the command can be
+         *  reprinted exactly (sexpr.SourcePrinter, #92) */
+        public boolean sourceTokens = true;
+
         /** Reports a properties file that exists but could not be read; reading goes on without it */
         private void reportPropertiesError(String path, Exception e) {
             String reason = String.valueOf(e.getMessage());

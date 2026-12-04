@@ -179,6 +179,7 @@ public class Parser extends Lexer implements IParser {
                 // After an error, the rest of the command is skipped, back to this depth: through the
                 // command's closing parenthesis, however deeply nested the error is (#238)
                 int commandDepth = depth;
+                sourceEntries = smtConfig.sourceTokens ? new java.util.ArrayList<>() : null;
                 try {
                     ILexToken rp = null;
                     boolean atEnd = isEOD();
@@ -352,6 +353,7 @@ public class Parser extends Lexer implements IParser {
             smtConfig.log.logError(lastError);
         } finally {
             smtConfig.topLevel = savedTopLevel;
+            sourceEntries = null;
         }
         return command;
     }
@@ -427,7 +429,7 @@ public class Parser extends Lexer implements IParser {
         while (true) {
             ILexToken token = getToken();
             if (token.isRP()) {
-                seq.setPos(pos(lp.pos(),token.pos()));
+                setPos(seq, pos(lp.pos(),token.pos()));
                 if (open.isEmpty()) return seq;
                 Sexpr.Seq done = seq;
                 seq = open.pop();
