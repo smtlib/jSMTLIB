@@ -67,6 +67,13 @@ public class CommentAsCommandBugTest {
     }
 
     @Test
+    public void commentsAfterACommandsTrailingTriviaAreForwarded() throws Exception {
+        Parser p = parserFor("(check-sat) ; same line\n; one\n(exit)");
+        Assert.assertTrue(p.parseCommand() instanceof ICommand.Icheck_sat);
+        Assert.assertEquals("; one\n", Lexer.commentsBefore(p.peekToken()));
+    }
+
+    @Test
     public void trailingCommentAtEndOfScriptPrintsWithANewline() throws Exception {
         Parser p = parserFor("(exit)\n; trailing, nothing follows");
         Assert.assertTrue(p.parseCommand() instanceof ICommand.Iexit);

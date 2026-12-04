@@ -18,6 +18,19 @@ public abstract class Command extends Pos.Printable implements ICommand {
     /** Constructor for subclasses */
     protected Command() {}
 
+    /** Where the command's trailing trivia ends in its source, or -1 if it has none (see trailingTrivia) */
+    private int trailingEnd = -1;
+
+    /** Sets where the command's trailing trivia ends in its source (-1 for none) */
+    public void setTrailingEnd(int end) { trailingEnd = end; }
+
+    @Override
+    public /*@Nullable*/ String trailingTrivia() {
+        IPos p = pos();
+        if (trailingEnd < 0 || p == null || p.source() == null) return null;
+        return p.source().chars().subSequence(p.charEnd(), trailingEnd).toString();
+    }
+
     /** The command name */
     abstract public String commandName();
 

@@ -52,23 +52,49 @@ public class SourcePrinter extends Printer {
     /** The last character this printer printed, or 0 if none */
     private char last;
 
-    /** Creates a printer writing to w that prints the given trivia; if leadingTrivia, the first token
-     *  printed has its leading trivia */
-    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean leadingTrivia, Trivia trivia) {
+    /** Whether print adds a command's trailing trivia */
+    private final boolean outerTrivia;
+
+    /** Creates a printer writing to w that prints the given trivia; if outerTrivia, the first token
+     *  printed has its leading trivia, and print adds a command's trailing trivia (so commands printed
+     *  one after another reproduce their input) */
+    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean outerTrivia, Trivia trivia) {
         super(smtConfig, w);
-        afterSource = leadingTrivia;
+        afterSource = outerTrivia;
+        this.outerTrivia = outerTrivia;
         this.trivia = trivia;
     }
 
-    /** Creates a printer writing to w that prints all trivia; if leadingTrivia, the first token
-     *  printed has its leading white space and comments */
-    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean leadingTrivia) {
-        this(smtConfig, w, leadingTrivia, Trivia.ALL);
+    /** Creates a printer writing to w that prints all trivia; if outerTrivia, the first token printed
+     *  has its leading white space and comments, and print adds a command's trailing ones */
+    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean outerTrivia) {
+        this(smtConfig, w, outerTrivia, Trivia.ALL);
     }
 
-    /** Creates a printer writing to w that omits the leading white space and comments of the first token */
+    /** Creates a printer writing to w that prints no white space or comments before or after the node */
     public SourcePrinter(SMT.Configuration smtConfig, Writer w) {
         this(smtConfig, w, false);
+    }
+
+    /** Prints the node; if outerTrivia, followed by its trailing trivia if it is a parsed command */
+    @Override
+    public <T extends INode> void print(T expr) throws IVisitor.VisitorException {
+        super.print(expr);
+        String text = outerTrivia && expr instanceof ICommand c ? c.trailingTrivia() : null;
+        if (text == null) return;
+        if (trivia == Trivia.ALL) {
+            emit(text);
+        } else if (trivia == Trivia.COMMENTS) {
+            int i = text.indexOf(';');
+            if (i >= 0) {
+                int end = i;
+                while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
+                if (needsSpace()) emit(" ");
+                emit(text.substring(i, end));
+                emit("\n");
+            }
+        }
+        afterSource = true;
     }
 
     @Override

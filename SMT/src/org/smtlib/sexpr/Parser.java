@@ -294,6 +294,15 @@ public class Parser extends Lexer implements IParser {
         } finally {
             smtConfig.topLevel = savedTopLevel;
             if (sourceEntries != null) errorCommand = errorCommand(sourceEntries);
+            // The rest of the line is the trailing trivia of the last thing parsed (#92)
+            Command last = command != null ? command : errorCommand;
+            if (last != null) {
+                try {
+                    last.setTrailingEnd(scanTrailing());
+                } catch (IOException e) {
+                    // left without trailing trivia; the read fails again for the next token
+                }
+            }
             sourceEntries = null;
         }
         return command;

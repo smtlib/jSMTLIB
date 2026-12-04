@@ -263,4 +263,73 @@ public class SourceTokensTests {
         Assert.assertEquals(text, w.toString());
         Assert.assertEquals("; one\n", SourcePrinter.write(config, comment));
     }
+
+    /** "text|trailing trivia" for each command of text, error commands included */
+    private static List<String> trailing(String text) throws Exception {
+        SMT.Configuration config = config(true);
+        List<String> list = new ArrayList<>();
+        for (ICommand c : SourceTokens.parse(config, text).commands()) {
+            list.add(SourcePrinter.write(config, c) + "|" + c.trailingTrivia());
+        }
+        return list;
+    }
+
+    @Test
+    public void commandsKeepTheRestOfTheirLineAsTrailingTrivia() throws Exception {
+        Assert.assertEquals(List.of("(check-sat)| ; same\n", "(push 1)|  ", "(pop 1)|\n", "(exit)|"),
+                trailing("(check-sat) ; same\n\n; lead\n(push 1)  (pop 1)\n(exit)"));
+        Assert.assertEquals(List.of("(check-sat)|\r\n", "(exit)|\r\n"), trailing("(check-sat)\r\n(exit)\r\n"));
+        Assert.assertEquals(List.of("(exit)| ; end"), trailing("(exit) ; end"));
+        Assert.assertEquals(List.of("(exit)|\n"), trailing("(exit)\n; tail\n"));
+        Assert.assertEquals(List.of("(assert x y)| ; c\n", "(exit)|"), trailing("(assert x y) ; c\n(exit)"));
+        // a vertical tab is not white space: it ends the trailing trivia
+        Assert.assertEquals(List.of("(check-sat)| ", "(exit)|"), trailing("(check-sat) \u000B\n(exit)"));
+    }
+
+    @Test
+    public void codeBuiltCommandHasNoTrailingTrivia() {
+        Assert.assertNull(new org.smtlib.command.C_check_sat().trailingTrivia());
+    }
+
+    @Test
+    public void outerTriviaIncludesTheTrailingTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        String text = "  ; lead\n(check-sat) ; c\n";
+        ICommand c = parseOne(config, text);
+        StringWriter w = new StringWriter();
+        new SourcePrinter(config, w, true).print(c);
+        Assert.assertEquals(text, w.toString());
+        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
+        Assert.assertEquals("; lead\n(check-sat) ; c\n", print(text, SourcePrinter.Trivia.COMMENTS));
+        Assert.assertEquals("(check-sat)", print(text, SourcePrinter.Trivia.NONE));
+    }
+
+    /** Input that fails to be read past its first line */
+    private static java.io.InputStream oneLine(String line) {
+        return new java.io.InputStream() {
+            private final byte[] bytes = line.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            private int next = 0;
+            @Override public int read() throws IOException {
+                if (next < bytes.length) return bytes[next++];
+                throw new IOException("read past line 1");
+            }
+            @Override public int read(byte[] b, int off, int len) throws IOException {
+                if (next >= bytes.length) throw new IOException("read past line 1");
+                int n = Math.min(len, bytes.length - next);
+                System.arraycopy(bytes, next, b, off, n);
+                next += n;
+                return n;
+            }
+        };
+    }
+
+    @Test
+    public void trailingTriviaDoesNotReadPastTheLine() throws Exception {
+        SMT.Configuration config = config(true);
+        config.log.clearListeners();
+        Parser p = new Parser(config, config.smtFactory.createSource(config, oneLine("(check-sat) ; c\n"), "stdin"));
+        ICommand c = p.parseCommand();
+        Assert.assertNotNull(c);
+        Assert.assertEquals(" ; c\n", c.trailingTrivia());
+    }
 }

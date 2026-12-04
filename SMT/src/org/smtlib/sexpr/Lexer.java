@@ -465,6 +465,10 @@ public class Lexer implements ILexer {
     public static /*@Nullable*/ String commentsBefore(ILexToken t) {
         String text = t.leadingTrivia();
         if (text == null) return null;
+        // After a command's trailing trivia (or at the start of input) the trivia starts a line
+        int start = t.triviaStart();
+        char before = start > 0 ? t.pos().source().chars().charAt(start - 1) : '\n';
+        if (before == '\n' || before == '\r') return text.trim().isEmpty() ? null : text;
         int nl = -1;
         for (int i = 0; i < text.length() && nl < 0; i++) {
             if (text.charAt(i) == '\n' || text.charAt(i) == '\r') nl = i;
@@ -488,6 +492,42 @@ public class Lexer implements ILexer {
             }
         }
         return null;
+    }
+
+    /** Reads the rest of the line after the token last consumed: spaces and tabs, then a comment, then a
+     *  line break; returns where that ends, the start of the next token's leading trivia; or -1 if the
+     *  next token has already been looked ahead at (with this text in its leading trivia) (#92). Reads
+     *  no further than the end of the line, so it does not wait for more interactive input. */
+    public int scanTrailing() throws IOException {
+        if (nextToken != null) return -1;
+        try {
+            int i = matcher.regionStart();
+            while (charIs(i, ' ') || charIs(i, '\t')) i++;
+            if (charIs(i, ';')) {
+                while (i < csr.length() && !charIs(i, '\n') && !charIs(i, '\r') && hasChar(i)) i++;
+            }
+            if (charIs(i, '\r')) {
+                i++;
+                if (charIs(i, '\n')) i++;
+            } else if (charIs(i, '\n')) {
+                i++;
+            }
+            matcher.region(i, csr.length());
+            return i;
+        } catch (RuntimeException e) {
+            throw readFailure(e);
+        }
+    }
+
+    /** Whether there is a character at the given index */
+    private boolean hasChar(int index) {
+        try {
+            if (index >= csr.length()) return false;
+            csr.charAt(index);
+            return true;
+        } catch (CharSequenceInfinite.EndOfInputException e) {
+            return false;
+        }
     }
 
     /** Whether the character at the given index is c; false at or beyond the end of input */
