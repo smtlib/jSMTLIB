@@ -16,6 +16,9 @@ import org.smtlib.impl.SMTExpr.Symbol;
 /** This class implements the abstract ISort interface */
 public abstract class Sort extends Pos.Printable implements ISort {
 
+    /** Constructor for subclasses */
+    protected Sort() {}
+
     /** Returns true iff the receiver is a Sort expression designating the pre-defined Bool sort */
     @Override
     public boolean isBool() {
@@ -227,18 +230,14 @@ public abstract class Sort extends Pos.Printable implements ISort {
                 }
                 while (ss instanceof Application) {
                     Application app = (Application)ss;
-                    // -> is declared :right-assoc (SMT-LIB Sec. 3.7.2): a flat application
-                    // with more than its declared 2-ary arity, e.g. (-> A B C), is sugar for
-                    // the right-nested (-> A (-> B C)). TypeChecker.visit(ISort.IApplication)
-                    // already accepts this where a -> sort expression is first type-checked,
-                    // but the properly-folded value it computes there isn't always what ends
-                    // up stored and later reused -- e.g. declare-fun stores cmd.resultSort(),
-                    // the original still-flat parsed AST node (with definition() never set),
-                    // directly, not TypeChecker's replacement -- so a flat, un-folded ->
-                    // application can still reach here, e.g. via an equals() comparison
-                    // against a properly-nested value. Fold on demand rather than assume any
-                    // -> application already has the canonical (<=2-parameter) shape.
-                    if (Utils.ARROW.equals(app.family().headSymbol()) && app.parameters().size() > 2) {
+                    // A flat application of a 2-ary :right-assoc family, e.g. (-> A B C), is
+                    // sugar for the right-nested (-> A (-> B C)). TypeChecker folds it when it
+                    // checks the sort, but the flat AST node is what some commands keep (e.g.
+                    // declare-fun's cmd.resultSort()), so it is folded here too; TypeChecker
+                    // attaches the family to the flat node for this.
+                    if (app.definition() instanceof IFamily && ((IFamily)app.definition()).hasAttribute(":right-assoc")
+                            && app.parameters().size() > 2) {
+                        IFamily fam = (IFamily)app.definition();
                         List<ISort> params = app.parameters();
                         ISort result = params.get(params.size() - 1);
                         for (int i = params.size() - 2; i >= 0; i--) {
@@ -246,7 +245,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
                             pair.add(params.get(i));
                             pair.add(result);
                             Application step = new Application(app.family(), pair);
-                            step.definition(new Family(app.family(), new Numeral(2), null));
+                            step.definition(fam);
                             result = step;
                         }
                         return result;
@@ -313,8 +312,9 @@ public abstract class Sort extends Pos.Printable implements ISort {
             for (ISort s: sortParameters) {
                 params.add(s.substitute(map));
             }
-            ISort s = map.get(id);
-            if (s != null) return s;
+            // A sort name that stands for a sort parameter (declare-sort-parameter) is substituted as it
+            ISort expanded = expand();
+            if (expanded instanceof IParameter) return expanded.substitute(map);
             Application e = new Application(id,params);
             e.definition(this.definition());
             return e;
@@ -410,7 +410,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
     }
 
     /** Represents a Sort parameter, such as in either the parameter list or the expression of a Sort abbreviation */
-    static public class Parameter extends Sort implements IParameter {
+    static public final class Parameter extends Sort implements IParameter {
         protected IExpr.ISymbol symbol;
 
         /** Creates a sort parameter for the given symbol name. */
@@ -433,14 +433,19 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
         @Override
         public boolean equals(Object o) {
-            // Parameters are equal only under object equality
+            // Parameters are equal only under object equality (a use of this parameter counts as it)
             // Two parameters with the same name in different scopes are not equal
-            return this == o;
+            return this == declared(o);
         }
 
         @Override
         public boolean equalsNoExpand(ISort sort) {
-            return this == sort;
+            return this == declared(sort);
+        }
+
+        /** The parameter that o uses, if o is a use of one (#231); else o */
+        static Object declared(Object o) {
+            return o instanceof ParameterUse u ? u.declared : o;
         }
 
         @Override
@@ -471,13 +476,73 @@ public abstract class Sort extends Pos.Printable implements ISort {
         }
     }
 
+    /** A use of a sort parameter (#231): it has the symbol written at the use, and so the use's position,
+     *  linked to the parameter's own symbol; in every other respect (equality, hashing, substitution) it is
+     *  the parameter it uses */
+    static public final class ParameterUse extends Sort implements IParameter {
+        final Parameter declared;
+        private final IExpr.ISymbol symbol;
+
+        /** A use, written as the given symbol, of the given parameter */
+        public ParameterUse(Parameter declared, IExpr.ISymbol symbol) {
+            this.declared = declared;
+            this.symbol = symbol;
+            setPos(symbol.pos());
+            symbol.setDeclaration(declared.symbol());
+        }
+
+        /** The parameter used */
+        public Parameter declared() { return declared; }
+
+        @Override
+        public IExpr.ISymbol symbol() { return symbol; }
+
+        @Override
+        public ISort substitute(Map<IParameter,ISort> map) {
+            ISort s = map.get(declared);
+            return s == null ? this : s;
+        }
+
+        @Override
+        public ISort expand() { return this; }
+
+        @Override
+        public boolean equals(Object o) {
+            return declared == Parameter.declared(o);
+        }
+
+        @Override
+        public boolean equalsNoExpand(ISort sort) {
+            return declared == Parameter.declared(sort);
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(declared);
+        }
+
+        @Override
+        public </*@Nullable*/T> /*@Nullable*/T accept(IVisitor</*@Nullable*/T> v) throws IVisitor.VisitorException {
+            return v.visit(this);
+        }
+
+        @Override
+        public IIdentifier identifier() { return declared.identifier(); }
+
+        @Override
+        public ISort eval(List<ISort> sorts) { return declared.eval(sorts); }
+
+        @Override
+        public int intArity() { return 0; }
+    }
+
     /** A placeholder sort definition used when a sort declaration is ill-formed, to suppress cascading errors. */
-    static public class ErrorDefinition extends Pos.Printable implements ISort.IErrorDefinition {
+    static public final class ErrorDefinition extends Pos.Printable implements ISort.IErrorDefinition {
         protected IIdentifier id;
         protected String error;
 
-        /** Creates an error placeholder for the given identifier, error message, and source position. */
-        public ErrorDefinition(IIdentifier id, String error, IPos pos) {
+        /** Creates an error placeholder for the given identifier, source position, and error message. */
+        public ErrorDefinition(IIdentifier id, IPos pos, String error) {
             this.id = id;
             this.error = error;
             setPos(pos);

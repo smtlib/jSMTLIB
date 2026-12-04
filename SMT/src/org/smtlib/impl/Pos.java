@@ -44,6 +44,8 @@ public class Pos implements IPos {
     /** An implementation of IPosable, holding an instance of Pos,
      *  that can be used as a base class if necessary */
     public static class Posable implements IPosable {
+        /** Creates an object with no position */
+        public Posable() {}
         protected /*@Nullable*/ IPos pos;
         @Override
         public IPos pos() { return pos; }
@@ -74,6 +76,8 @@ public class Pos implements IPos {
      *  rules," which is all a debugger/IDE display can reasonably do without knowing
      *  which real Configuration actually owns this node. */
     public static abstract class Printable extends Posable implements INode {
+        /** Constructor for subclasses */
+        protected Printable() {}
         @Override
         public String toString() {
             return org.smtlib.sexpr.Printer.write(new SMT.Configuration(), this);
@@ -83,6 +87,8 @@ public class Pos implements IPos {
     /** A Printable that also implements IExpr, additionally holding the sort computed for
      *  the expression by the type checker (null if not yet, or never, computed). */
     public static abstract class AbstractExpr extends Printable implements IExpr {
+        /** Constructor for subclasses */
+        protected AbstractExpr() {}
         protected /*@Nullable*/ ISort sort;
         @Override
         public /*@Nullable*/ ISort sort() { return sort; }
@@ -157,15 +163,34 @@ public class Pos implements IPos {
             return this.chars.charAt(pos);
         }
 
-        // FIXME - what about empty lines
+        /** A line terminator belongs to the line it ends (#192), so the beginning of an empty line is its
+         *  terminator's position */
         @Override
         public int lineBeginning(int pos) {
             int p = pos;
+            char c;
+            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(p)) {
+                // The end of input: its line begins after the last line terminator
+                p = chars().length();
+                while (p > 0 && (c=charAt(p-1)) != '\n' && c != '\r') --p;
+                return p;
+            }
             if (p >= chars().length()) p = chars().length()-1; // If the length is indeterminate, length() should be INT_MAX
             if (p > 0 && charAt(p) == '\n' && charAt(p-1) == '\r') --p;
-            char c;
+            if (p >= 0 && (charAt(p) == '\n' || charAt(p) == '\r')) --p;
             while (p >= 0 && (c=charAt(p)) != '\n' && c != '\r') --p;
             return p+1;
+        }
+
+        /** Whether pos is at or after the end of an unbounded input, whose end may not have been read yet */
+        private boolean atOrAfterEnd(int pos) {
+            if (pos >= chars().length()) return true;
+            try {
+                charAt(pos);
+                return false;
+            } catch (CharSequenceInfinite.EndOfInputException e) {
+                return true;
+            }
         }
 
         private final static String eol = System.getProperty("line.separator");
@@ -187,12 +212,19 @@ public class Pos implements IPos {
             char c;
             int len = chars().length();
             if (pos >= len) return len-1; // If the length is indeterminate, length() should be INT_MAX
-            // A bounded sequence (e.g. a solver response) may end before any \n, \r, or
-            // endChar sentinel is found; stop at the last valid index rather than reading past it.
-            while (pos < len-1 && (c=charAt(pos)) != '\n' && c != '\r' && c != CharSequenceInfinite.endChar) ++pos;
-            c = charAt(pos);
-            if (c == '\r' && pos+1 < len && charAt(pos+1) == '\n') ++pos;
-            else if (c == CharSequenceInfinite.endChar) --pos;
+            // The sequence may end before any \n or \r is found; stop at its last index. An unbounded
+            // one (CharSequenceInfinite) throws EndOfInputException at its end.
+            try {
+                while (pos < len-1 && (c=charAt(pos)) != '\n' && c != '\r') ++pos;
+                c = charAt(pos);
+            } catch (CharSequenceInfinite.EndOfInputException e) {
+                return pos-1; // pos is the end of input
+            }
+            try {
+                if (c == '\r' && pos+1 < chars().length() && charAt(pos+1) == '\n') ++pos;
+            } catch (CharSequenceInfinite.EndOfInputException e) {
+                // the \r ends the input
+            }
             return pos;
         }
 
@@ -203,6 +235,8 @@ public class Pos implements IPos {
 
         @Override
         public int lineNumber(int pos) {
+            // a position past the end (as an end-of-input error's span ends) is on the last line
+            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(pos)) pos = chars().length();
             int line = 1;
             int i = 0;
             if (pos >= countedTo) {

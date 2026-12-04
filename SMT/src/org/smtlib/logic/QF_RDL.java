@@ -31,33 +31,34 @@ public class QF_RDL extends DifferenceLogic {
     protected void checkAtom(IExpr.IFcnExpr e, IExpr lhs, IExpr rhs) throws IVisitor.VisitorException {
         if (lhs instanceof ISymbol) {
             if (rhs instanceof ISymbol) return;
-            throw restrictionError("rhs must be a symbol if the lhs is a symbol", e);
+            throw restrictionError(e, "rhs must be a symbol if the lhs is a symbol");
         }
         if (!(lhs instanceof IExpr.IFcnExpr) || !Utils.MINUS.equals(((IExpr.IFcnExpr)lhs).head())) {
-            throw restrictionError("lhs must be a symbol or a difference", e);
+            throw restrictionError(e, "lhs must be a symbol or a difference");
         }
         if (isDifferenceOfSymbols(lhs)) {
             if (isInteger(rhs) || isQuotient(rhs) || relaxedDecimal(e, rhs)) return;
-            throw restrictionError("The rhs must be a numeral, a negated numeral, or (/ c n) with n a nonzero numeral", e);
+            throw restrictionError(e, "The rhs must be a numeral, a negated numeral, or (/ c n) with n a nonzero numeral");
         }
         if (!isDifferenceOfRepeatedSums((IExpr.IFcnExpr)lhs)) {
-            throw restrictionError("differences must be difference of symbols", e);
+            throw restrictionError(e, "differences must be difference of symbols");
         }
         if (!isInteger(rhs) && !relaxedDecimal(e, rhs)) {
-            throw restrictionError("The rhs must be a numeral or a negated numeral", e);
+            throw restrictionError(e, "The rhs must be a numeral or a negated numeral");
         }
     }
 
     /** True, after a warning, if --relax is set and c is a decimal d or (- d), which QF_RDL.smt2 does not allow */
     private boolean relaxedDecimal(IExpr.IFcnExpr atom, IExpr c) {
         if (!smtConfig.relax) return false;
-        if (c instanceof IExpr.IFcnExpr) {
-            IExpr.IFcnExpr f = (IExpr.IFcnExpr) c;
+        IExpr d = c;
+        if (d instanceof IExpr.IFcnExpr) {
+            IExpr.IFcnExpr f = (IExpr.IFcnExpr) d;
             if (!Utils.MINUS.equals(f.head()) || f.args().size() != 1) return false;
-            c = f.args().get(0);
+            d = f.args().get(0);
         }
-        if (!(c instanceof IExpr.IDecimal)) return false;
-        smtConfig.log.logDiag("WARNING: A QF_RDL constant should be a numeral or a negated numeral, not a decimal: "
+        if (!(d instanceof IExpr.IDecimal)) return false;
+        smtConfig.log.logWarning(c.pos(), "A QF_RDL constant should be a numeral or a negated numeral, not a decimal: "
                 + smtConfig.defaultPrinter.toString(atom));
         return true;
     }

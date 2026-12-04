@@ -5,6 +5,7 @@
  */
 package org.smtlib.solvers;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -56,6 +57,20 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
     @Override
     protected boolean selfReportsImmediateExit() { return true; }
 
+    /** Bitwuzla processes no more input after any error it reports (see 2) above), so its process is
+     *  stopped as soon as such an error is read, rather than racing its own exit. Its errors are its
+     *  "[error] ..." lines (see 3) above and {@link #parseResponse}); an error that jSMTLIB reports about
+     *  other output (e.g. text that is not a response) leaves it running. */
+    @Override
+    protected boolean errorStopsSolver(IResponse error) {
+        if (!(error instanceof IResponse.IError e)) return false;
+        String msg = e.errorMsg();
+        return msg.startsWith(NON_SMTLIB) && msg.substring(NON_SMTLIB.length()).trim().startsWith("[error]");
+    }
+
+    /** The start of the message of an error made from Bitwuzla's non-SMT-LIB output */
+    private static final String NON_SMTLIB = "Unexpected (non-SMT-LIB) response from bitwuzla: ";
+
     /** The command-line arguments for launching the solver. */
     protected String cmds[];
 
@@ -63,11 +78,6 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
     public Solver_bitwuzla(SMT.Configuration smtConfig, /*@NonNull*/ String executable) {
         this.smtConfig = smtConfig;
         List<String> args = new java.util.ArrayList<String>(Arrays.asList(executable,"--lang","smt2"));
-        if (smtConfig.seed != 0) {
-            args.add("--seed");
-            args.add(Integer.toString(smtConfig.seed));
-            options.put(Utils.RANDOM_SEED, smtConfig.exprFactory.numeral(smtConfig.seed)); // for get_option
-        }
         if (smtConfig.timeout > 0) {
             // --time-limit-per is a per-check-sat timeout in milliseconds (matching
             // smtConfig.timeout's per-query semantics, as opposed to --time-limit,
@@ -93,20 +103,22 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
         solverProcess = new SolverProcess(cmds,"\n",smtConfig.logfile,StandardCharsets.UTF_8);
     }
 
+    /** --seed is also kept for get_option, which bitwuzla does not support */
     @Override
-    public IResponse start() {
-        try {
-            solverProcess.start(false);
-            // Bitwuzla's own :print-success default is false (unlike e.g. cvc5, which
-            // has a CLI flag for this) -- without explicitly turning it on at the wire
-            // level, ordinary accepted commands (set-logic, declare-const, assert, ...)
-            // produce no response at all, and sendAndListen just hangs waiting for one.
-            solverProcess.sendAndListen("(set-option :print-success true)\n");
-            if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Started " + smtConfig.solvername);
-            return smtConfig.responseFactory.success();
-        } catch (Exception e) {
-            return smtConfig.responseFactory.error("Failed to start process " + cmds[0] + " : " + e.getMessage());
-        }
+    protected /*@Nullable*/ IResponse sendSeed() throws IOException {
+        IResponse r = super.sendSeed();
+        if (r == null && smtConfig.seed != 0) options.put(Utils.RANDOM_SEED, smtConfig.exprFactory.numeral(smtConfig.seed));
+        return r;
+    }
+
+    @Override
+    protected IResponse afterStart() throws IOException {
+        // Bitwuzla's own :print-success default is false (unlike e.g. cvc5, which
+        // has a CLI flag for this) -- without explicitly turning it on at the wire
+        // level, ordinary accepted commands (set-logic, declare-const, assert, ...)
+        // produce no response at all, and sendAndListen just hangs waiting for one.
+        solverProcess.sendAndListen("(set-option :print-success true)\n");
+        return null;
     }
 
     @Override
@@ -115,7 +127,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
         try {
             result = super.parseResponse(response);
         } catch (RuntimeException e) {
-            return smtConfig.responseFactory.error("Unexpected (non-SMT-LIB) response from bitwuzla: " + rewriteStdinLine(response));
+            return smtConfig.responseFactory.error(NON_SMTLIB + rewriteStdinLine(response));
         }
         // Parser.parseResponse's fallback for response text that doesn't match any
         // recognized shape (success/sat/error/.../get-info attribute list) just returns
@@ -129,7 +141,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
         // (#118), with a generic message and bitwuzla's own line number, so that is replaced too.
         if (result != null && result.isError() && (!(result instanceof IResponse.IError)
                 || ((IResponse.IError)result).errorMsg().startsWith(org.smtlib.sexpr.Parser.UNEXPECTED_RESPONSE))) {
-            return smtConfig.responseFactory.error("Unexpected (non-SMT-LIB) response from bitwuzla: " + rewriteStdinLine(response));
+            return smtConfig.responseFactory.error(NON_SMTLIB + rewriteStdinLine(response));
         }
         return result;
     }
@@ -206,8 +218,8 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
     public IResponse get_option(IKeyword key) {
         if (key.equals(printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         String opt = key.value();
-        IAttributeValue value = options.get(opt);
-        if (value == null) value = smtConfig.utils.defaults.get(opt);
+        // as set, else the default of an option the configured version has (not one it removed or lacks)
+        IAttributeValue value = Solver_test.optionValue(options, smtConfig.utils, opt);
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }
@@ -375,9 +387,9 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
      *  is reported here (--relax allows it). After one it accepts, it still answers the get- commands
      *  about its last check, so that check is dropped here, as for reset. */
     @Override
-    public IResponse set_logic(String logicName, /*@Nullable*/ IPos pos) {
+    public IResponse set_logic(/*@Nullable*/ IPos pos, String logicName) {
         if (logicSet && !smtConfig.relax) return smtConfig.responseFactory.error("Logic is already set");
-        IResponse r = super.set_logic(logicName, pos);
+        IResponse r = super.set_logic(pos, logicName);
         if (r instanceof Pending p) {
             readPipelined(true);
             if (p.response() == null || p.response().isError()) return r;

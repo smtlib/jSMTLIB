@@ -67,14 +67,27 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     private ISymbol isClosed = null;
 
-    /** Lazily-built, reused across every IDecimal/IStringLiteral this instance visits --
-     *  see {@link #visit(IDecimal)}/{@link #visit(IStringLiteral)}. A fresh TypeChecker
-     *  instance is created per type-check call, so this only helps within a single
-     *  expression tree (e.g. multiple numeric literals in one arithmetic expression), not
-     *  across separate calls -- still a real, common case, and cheaper than reconstructing
-     *  the same symbol from scratch for every literal node visited. */
-    private ISymbol decimalSortSymbol;
-    private ISymbol stringSortSymbol;
+    /** For each enclosing :named term, innermost first: the variable bindings in scope where it starts, and the
+     *  first reference within it to one of them. A named term must be closed (SMT-LIB 4.1.6), so such a
+     *  reference is an error, except that with --relax a let-bound variable whose value is closed draws only a
+     *  warning (whether the let is expanded first is an SMT-LIB ambiguity) */
+    private static final class NamedFrame {
+        final Set<Variable> outer = Collections.newSetFromMap(new IdentityHashMap<Variable,Boolean>());
+        /*@Nullable*/ ISymbol open = null;
+        /*@Nullable*/ ISymbol letBound = null;
+    }
+
+    private final Deque<NamedFrame> namedFrames = new ArrayDeque<NamedFrame>();
+
+    /** Whether a :named term defines its label; false to re-check a term whose labels are already
+     *  defined (e.g. a definition's body inside an adapter's own axiom) */
+    public boolean defineLabels = true;
+
+    /** The names under which a theory declares the sort of numeral, decimal and string literals
+     *  (e.g. Ints' (NUMERAL Int)); each literal is sorted by looking its class's name up. */
+    private static final ISymbol NUMERAL_SYM = new SMTExpr.Symbol("NUMERAL".intern());
+    private static final ISymbol DECIMAL_SYM = new SMTExpr.Symbol("DECIMAL".intern());
+    private static final ISymbol STRING_SYM = new SMTExpr.Symbol("STRING".intern());
 
     /** Constructs a formula typechecker from the current symbol table; sorts computed while
      * checking are recorded directly on each IExpr node via IExpr.setSort(). */
@@ -84,8 +97,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     }
 
     /** Utility method for recording an error */
-    protected void error(String msg, IPos pos) {
-        result.add(smtConfig.responseFactory.error(msg,pos));
+    protected void error(IPos pos, String msg) {
+        result.add(smtConfig.responseFactory.error(pos,msg));
     }
 
     /** Reports a symbol that is not legal (see SMT.Configuration.isOKSymbol), which only the API (or
@@ -93,7 +106,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     protected boolean badSymbol(ISymbol s) {
         String msg = symbolError(smtConfig, s);
         if (msg == null) return false;
-        error(msg, s.pos());
+        error(s.pos(), msg);
         return true;
     }
 
@@ -109,14 +122,14 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
      *  the API can produce, or null if it is legal */
     static /*@Nullable*/ IResponse keywordError(SMT.Configuration smtConfig, IKeyword k) {
         if (smtConfig.isOKKeyword(k.value())) return null;
-        return smtConfig.responseFactory.error("Not a legal SMT-LIB keyword: " + smtConfig.utils.quote(k.value()), k.pos());
+        return smtConfig.responseFactory.error(k.pos(), "Not a legal SMT-LIB keyword: " + smtConfig.utils.quote(k.value()));
     }
 
     /** Adds the error for a symbol that is not legal to errors; returns true if it is not legal */
     private static boolean badSymbol(SMT.Configuration smtConfig, ISymbol s, List<IResponse> errors) {
         String msg = symbolError(smtConfig, s);
         if (msg == null) return false;
-        errors.add(smtConfig.responseFactory.error(msg, s.pos()));
+        errors.add(smtConfig.responseFactory.error(s.pos(), msg));
         return true;
     }
 
@@ -125,15 +138,15 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
      *  if reported */
     protected boolean shadowsLogic(ISymbol s, boolean sort) {
         if (smtConfig.relax || !symTable.isLogicSymbol(s, sort)) return false;
-        error((sort ? "A sort parameter may not have the name of a sort symbol of the logic: "
-                    : "A bound variable may not have the name of a function symbol of the logic: ") + pr(s), s.pos());
+        error(s.pos(), (sort ? "A sort parameter may not have the name of a sort symbol of the logic: "
+                    : "A bound variable may not have the name of a function symbol of the logic: ") + pr(s));
         return true;
     }
 
     /** Reports a binder with no variables; returns true if the list is empty */
     protected boolean noVariables(List<?> list, String binder, IPos pos) {
         if (!list.isEmpty()) return false;
-        error("At least one variable must be bound by " + binder, pos);
+        error(pos, "At least one variable must be bound by " + binder);
         return true;
     }
 
@@ -154,19 +167,31 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         try {
             if (params != null) for (ISort.IParameter p : params) {
                 if (f.shadowsLogic(p.symbol(), true)) errors = true;
-                boolean b = symTable.addSortParameter(p.symbol(), false);
+                boolean b = symTable.addSortParameter(p, false);
                 if (!b) {
-                    f.error("Duplicate sort parameters: " + p.symbol(),p.pos());
+                    f.error(p.pos(),"Duplicate sort parameters: " + p.symbol());
                     errors = true;
                 }
             }
             if (!errors && expr != null) expr.accept(f);
+            // A sort definition may contain only its own sort parameters, no global one (SMT-LIB 2.7, 4.2.3)
+            if (!errors && expr != null && f.result.isEmpty()) {
+                List<ISort.IParameter> own = params != null ? params : List.of();
+                for (ISort.IParameter p : SymbolTable.parametersIn(expr, new LinkedList<ISort.IParameter>())) {
+                    if (!own.contains(p)) {
+                        f.error(expr.pos(), "A sort definition may not contain the global sort parameter "
+                                + symTable.smtConfig.defaultPrinter.toString(p.symbol()));
+                        break;
+                    }
+                }
+            }
             // After the type check, which links the abbreviations in expr to their definitions
             if (f.result.isEmpty()) symTable.logicInUse.checkSortDeclaration(id,params,expr);
         } catch (IVisitor.VisitorException e) {
-            f.error("Error while checking sort abbreviation: " + e.getMessage(),id.pos());
+            // expr is null for declare-sort (and declare-sort-parameter), which is not an abbreviation
+            f.error(id.pos(), expr == null ? e.getMessage() : "Error while checking sort abbreviation: " + e.getMessage());
         } catch (Exception e) {
-            f.error("INTERNAL ERROR: Exception while checking a sort abbreviation: " + e,expr.pos());
+            f.error(id.pos(),"INTERNAL ERROR: Exception while checking a sort abbreviation: " + e);
         } finally {
             symTable.pop();
         }
@@ -176,6 +201,27 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     public static List<IResponse> checkFcn(SymbolTable symTable, IIdentifier id, List<ISort> sorts, ISort result, IPos pos) {
         List<IResponse> errors = new LinkedList<IResponse>();
         resolveFcnSort(symTable, id, sorts, result, pos, errors);
+        return errors;
+    }
+
+    /** Checks a declare-fun par signature: as checkFcn, with the command's own sort parameters
+     *  in scope, so a sort that names one means that parameter (#209); params may be null. */
+    public static List<IResponse> checkFcn(SymbolTable symTable, IIdentifier id, /*@Nullable*/ List<ISort.IParameter> params,
+            List<ISort> sorts, ISort result, IPos pos) {
+        if (params == null) return checkFcn(symTable, id, sorts, result, pos);
+        List<IResponse> errors = new LinkedList<IResponse>();
+        symTable.push();
+        try {
+            for (ISort.IParameter p : params) {
+                if (!symTable.addSortParameter(p, false)) {
+                    errors.add(symTable.smtConfig.responseFactory.error(p.pos(), "Duplicate sort parameters: " + p.symbol()));
+                    return errors;
+                }
+            }
+            resolveFcnSort(symTable, id, sorts, result, pos, errors);
+        } finally {
+            symTable.pop();
+        }
         return errors;
     }
 
@@ -194,18 +240,21 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             try {
                 symTable.logicInUse.checkFcnDeclaration(id,sorts,newresult,null);
             } catch (IVisitor.VisitorException e) {
-                f.error(e.getMessage(), e.pos());
+                f.error(e.pos(), e.getMessage());
             }
         } catch (IVisitor.VisitorException e) {
-            f.error("INTERNAL ERROR: Exception while checking a function declaration: " + e.getMessage(), pos);
+            f.error(pos, "INTERNAL ERROR: Exception while checking a function declaration: " + e.getMessage());
         } catch (Exception e) {
-            f.error("INTERNAL ERROR: Exception while checking a function declaration: " + e, null);
+            f.error(null, "INTERNAL ERROR: Exception while checking a function declaration: " + e);
         }
         errors.addAll(f.result);
         if (!f.result.isEmpty()) return null;
         return symTable.smtConfig.sortFactory.createFcnSort(newsorts, newresult);
     }
 
+    /** Type-checks a definition's body against its parameters and result sort. The body's :named labels
+     *  (SMT-LIB 2.7, 4.1.6) are added to the symbol table's top scope if there are no errors, so a caller
+     *  that must commit or discard the whole command pushes a scope around this call. */
     public static List<IResponse> checkFcn(SymbolTable symTable, IIdentifier id, List<IDeclaration> params, ISort result, IExpr expr) {
         TypeChecker f = new TypeChecker(symTable);
         symTable.push();
@@ -213,9 +262,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             for (IDeclaration p : params) {
                 f.shadowsLogic(p.parameter(), false);
                 if (p.sort().accept(f) != null) {
-                    ISort.IFcnSort fs = symTable.smtConfig.sortFactory.createFcnSort(new ISort[0],p.sort());
-                    SymbolTable.Entry entry = new SymbolTable.Entry(p.parameter(),fs,null,null);
-                    symTable.add(entry, false, true);
+                    // a bound variable, as in a quantifier, so a :named term using it is not closed (#244)
+                    f.currentScope.put(p.parameter(), new Variable(p.parameter(), p.sort(), null, false));
                 }
             }
             if (f.result.isEmpty()) {
@@ -224,9 +272,9 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     res = expr.accept(f);
                 }
                 if (res != null && !res.equals(result)) {
-                    f.error("Declared sort of the result does not match the sort of the expression: "
+                    f.error(result.pos(),"Declared sort of the result does not match the sort of the expression: "
                             + symTable.smtConfig.defaultPrinter.toString(result) + " vs. " 
-                            + symTable.smtConfig.defaultPrinter.toString(res),result.pos());
+                            + symTable.smtConfig.defaultPrinter.toString(res));
                 }
             }
             try {
@@ -235,14 +283,14 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 symTable.logicInUse.checkFcnDeclaration(id,sorts,result,expr);
                 symTable.logicInUse.validExpression(expr);
             } catch (IVisitor.VisitorException e) {
-                f.error(e.getMessage(), e.pos());
+                f.error(e.pos(), e.getMessage());
             }
         } catch (IVisitor.VisitorException e) {
-            f.error("INTERNAL ERROR: Exception while checking a function definition: " + e.getMessage(),expr.pos());
+            f.error(expr.pos(),"INTERNAL ERROR: Exception while checking a function definition: " + e.getMessage());
         } catch (Exception e) {
-            f.error("INTERNAL ERROR: Exception while checking a function definition: " + e,expr.pos());
+            f.error(expr.pos(),"INTERNAL ERROR: Exception while checking a function definition: " + e);
         } finally {
-            symTable.pop();
+            symTable.endCommandScope(f.result.isEmpty(), false);
         }
         return f.result;
 
@@ -262,7 +310,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 resultSort.accept(f);
             }
         } catch (IVisitor.VisitorException e) {
-            f.error("INTERNAL ERROR: Exception while checking sorts: " + e.getMessage(), e.pos());
+            f.error(e.pos(), "INTERNAL ERROR: Exception while checking sorts: " + e.getMessage());
         }
         return f.result;
     }
@@ -283,13 +331,22 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
      * checks each body expression.  On success all entries' definitions are set. */
     public static List<IResponse> checkFcnsRec(SymbolTable symTable,
             boolean global, List<IFunctionDeclaration> decls, List<IExpr> bodies) {
+        // the functions and the bodies' :named labels share one scope, which endCommandScope ends (#244, #246)
+        symTable.push();
+        List<IResponse> errors = checkFcnsRecInScope(symTable, decls, bodies);
+        symTable.endCommandScope(errors.isEmpty(), global);
+        return errors;
+    }
+
+    private static List<IResponse> checkFcnsRecInScope(SymbolTable symTable,
+            List<IFunctionDeclaration> decls, List<IExpr> bodies) {
         List<SymbolTable.Entry> entries = new LinkedList<>();
         for (IFunctionDeclaration decl : decls) {
             if (symTable.lookup(decl.parameters().size(), decl.symbol()) != null) {
                 List<IResponse> errors = new LinkedList<>();
                 errors.add(symTable.smtConfig.responseFactory.error(
-                        "Symbol " + symTable.smtConfig.defaultPrinter.toString(decl.symbol()) + " is already defined",
-                        decl.symbol().pos()));
+                        decl.symbol().pos(),
+                        "Symbol " + symTable.smtConfig.defaultPrinter.toString(decl.symbol()) + " is already defined"));
                 return errors;
             }
             List<IResponse> sortErrors = checkSorts(symTable, decl.parameters(), decl.sort());
@@ -298,7 +355,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             for (int i = 0; i < decl.parameters().size(); i++) argSorts[i] = decl.parameters().get(i).sort();
             ISort.IFcnSort fcnSort = symTable.smtConfig.sortFactory.createFcnSort(argSorts, decl.sort());
             SymbolTable.Entry entry = new SymbolTable.Entry(decl.symbol(), fcnSort, null, null);
-            symTable.add(entry, global);
+            symTable.add(entry, false);
             entries.add(entry);
         }
         for (int i = 0; i < decls.size(); i++) {
@@ -326,17 +383,17 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         try {
             ISort topsort = expr.accept(f);
             if (requireBool && topsort != null && !topsort.isBool()) {
-                f.error("Expected an expression with Bool sort, not " + topsort, expr.pos());
+                f.error(expr.pos(), "Expected an expression with Bool sort, not " + topsort);
             }
             try {
                 if (symTable.logicInUse != null) symTable.logicInUse.validExpression(expr);
             } catch (IVisitor.VisitorException e) {
-                f.error(e.getMessage(), e.pos());
+                f.error(e.pos(), e.getMessage());
             }
         } catch (IVisitor.VisitorException e) {
-            f.error("Visitor Exception: " + e.getMessage(), e.pos());
+            f.error(e.pos(), "Visitor Exception: " + e.getMessage());
         } catch (Exception e) {
-            f.error("INTERNAL ERROR: Exception while checking an expression: " + e,expr.pos());
+            f.error(expr.pos(),"INTERNAL ERROR: Exception while checking an expression: " + e);
         }
         return f.result;
     }
@@ -345,25 +402,30 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
      * {@link #check(SymbolTable,IExpr)}, this checks the expression within a pushed scope that is
      * merged into the enclosing scope on success (or popped on error). */
     public static List<IResponse> checkAssertion(SymbolTable symTable, IExpr expr) {
+        return checkAssertion(symTable, expr, false);
+    }
+
+    /** As {@link #checkAssertion(SymbolTable, IExpr)}; the expression's :named labels are definitions, so they
+     *  are global if global (:global-declarations) is true */
+    public static List<IResponse> checkAssertion(SymbolTable symTable, IExpr expr, boolean global) {
         TypeChecker f = new TypeChecker(symTable);
         symTable.push();
         try {
             ISort topsort = expr.accept(f);
             if (topsort != null && !topsort.isBool()) {
-                f.error("Expected an expression with Bool sort, not " + topsort, expr.pos());
+                f.error(expr.pos(), "Expected an expression with Bool sort, not " + topsort);
             }
             try {
                 symTable.logicInUse.validExpression(expr);
             } catch (IVisitor.VisitorException e) {
-                f.error(e.getMessage(), e.pos());
+                f.error(e.pos(), e.getMessage());
             }
-            if (f.result.isEmpty()) symTable.merge();
         } catch (IVisitor.VisitorException e) {
-            f.error("Visitor Exception: " + e.getMessage(), e.pos());
+            f.error(e.pos(), "Visitor Exception: " + e.getMessage());
         } catch (Exception e) {
-            f.error("INTERNAL ERROR: Exception while checking an assertion: " + e,expr.pos());
+            f.error(expr.pos(),"INTERNAL ERROR: Exception while checking an assertion: " + e);
         } finally {
-            if (!f.result.isEmpty()) symTable.pop();
+            symTable.endCommandScope(f.result.isEmpty(), global);
         }
         return f.result;
     }
@@ -387,10 +449,10 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             @Override public Void visit(ILambda e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
             @Override public Void visit(ILet e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
             @Override public Void visit(INumeral e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
-            @Override public Void visit(IParameterizedIdentifier e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
+            @Override public Void visit(IParameterizedIdentifier e) throws IVisitor.VisitorException { e.setSort(null); e.setDeclaration(null); return super.visit(e); }
             @Override public Void visit(IAsIdentifier e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
             @Override public Void visit(IStringLiteral e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
-            @Override public Void visit(ISymbol e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
+            @Override public Void visit(ISymbol e) throws IVisitor.VisitorException { e.setSort(null); e.setDeclaration(null); return super.visit(e); }
             @Override public Void visit(IError e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
             @Override public Void visit(IMatch e) throws IVisitor.VisitorException { e.setSort(null); return super.visit(e); }
         });
@@ -399,9 +461,9 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(INumeral e) {
-        if (e.value().signum() < 0) error("A numeral may not be negative: " + e.value(), e.pos());
-        IFcnSort sort = symTable.lookup(0,smtConfig.exprFactory.symbol("NUMERAL"));
-        if (sort == null) error("No sort specified for numeral",e.pos());
+        if (e.value().signum() < 0) error(e.pos(), "A numeral may not be negative: " + e.value());
+        IFcnSort sort = symTable.lookup(0,NUMERAL_SYM);
+        if (sort == null) error(e.pos(),"No sort specified for numeral");
         return save(e,sort == null ? null : sort.resultSort());
     }
 
@@ -430,8 +492,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         } else {
             head = (IIdentifier)qhead;
         }
-        boolean bvperhaps = symTable.bitVectorTheorySet && head.headSymbol().value().startsWith("bv");
-        boolean fpperhaps = symTable.floatingPointTheorySet && (Utils.FP.equals(head) || head.headSymbol().value().startsWith("fp."));
         String name = head.toString();
         // =, distinct, ite, store, select, and @ are all declared as par_fun_symbol_decl
         // entries (Core.smt2, ArraysEx.smt2, HO-Core.smt2) and used to be hardcoded here
@@ -441,547 +501,11 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         // fall through to the general lookup below like any other declared function, with
         // SymbolTable.lookup()'s `reason` output giving as specific a message as these
         // hardcoded branches used to (see its doc comment).
-        boolean useext = true;
-        if (bvperhaps) {
-            if (head.equals(Utils.BVNOT) || head.equals(Utils.BVNEG)) {
-                if (argSorts.size() != 1) {
-                    error(" The " + name + " function should have one argument",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isBitVec(s)) {
-                    error("The argument must have a BitVec sort, not " + smtConfig.defaultPrinter.toString(s),e.args().get(0).pos());
-                    return null;
-                }
-                return save(e,s);
-
-            } else if (head.equals(Utils.BVAND) || head.equals(Utils.BVOR)
-                    || head.equals(Utils.BVADD) || head.equals(Utils.BVMUL)) {
-                // bvand, bvor, bvadd, bvmul are :left-assoc per FixedSizeBitVectors.smt2's
-                // :funs-description prose (informal text, not parsed :funs data -- see
-                // Utils.loadFuns -- so unlike +/-/*'s generic SymbolTable.lookup() left-assoc
-                // handling, these schematic BV ops need the check spelled out here): SMT-LIB
-                // Sec. 3.7.2 says (f t1 t2 t3 ...) with n > 2 is sugar for (f (f t1 t2) t3) ...,
-                // which for these ops just means every argument must share the same BitVec sort.
-                if (argSorts.size() < 2) {
-                    error(" The " + name + " function should have at least two arguments",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isBitVec(s)) {
-                    error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                java.util.Iterator<ISort> sorts = argSorts.iterator();
-                java.util.Iterator<IExpr> args = e.args().iterator();
-                sorts.next();
-                args.next();
-                while (sorts.hasNext()) {
-                    ISort ss = sorts.next();
-                    IExpr arg = args.next();
-                    if (!isBitVec(ss)) {
-                        error("The argument must have a BitVec sort, not " + pr(ss),arg.pos());
-                        return null;
-                    }
-                    if (!s.equals(ss)) {
-                        error("The sorts must match: " + pr(s) + " vs. " + pr(ss),e.pos());
-                        return null;
-                    }
-                }
-                return save(e,s);
-            } else if (head.equals(Utils.BVUDIV) || head.equals(Utils.BVUREM)
-                    || head.equals(Utils.BVSHL) || head.equals(Utils.BVLSHR) ||
-                    (useext && (head.equals(Utils.BVNAND) || head.equals(Utils.BVNOR) || head.equals(Utils.BVXOR) || head.equals(Utils.BVXNOR)
-                            || head.equals(Utils.BVSUB) || head.equals(Utils.BVSDIV) || head.equals(Utils.BVSREM) || head.equals(Utils.BVSMOD)
-                            || head.equals(Utils.BVASHR) || head.equals(Utils.BVCOMP)
-                    ))
-                    ) {
-                if (argSorts.size() != 2) {
-                    error(" The " + name + " function should have two arguments",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isBitVec(s)) {
-                    error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                ISort ss = argSorts.get(1);
-                if (!isBitVec(ss)) {
-                    error("The argument must have a BitVec sort, not " + pr(ss),e.args().get(1).pos());
-                    return null;
-                }
-                if (!s.equals(ss)) {
-                    error("The sorts must match: " + pr(s) + " vs. " + pr(ss),e.pos());
-                    return null;
-                }
-                if (head.equals(Utils.BVCOMP)) {
-                    s = makeBitVec(1);
-                    return save(e,s);
-                }
-                return save(e,s);
-            } else if (head.equals(Utils.BVULT) || (useext && (head.equals(Utils.BVULE) || head.equals(Utils.BVUGT) || head.equals(Utils.BVUGE)
-                    || head.equals(Utils.BVSLT) || head.equals(Utils.BVSLE) || head.equals(Utils.BVSGT) || head.equals(Utils.BVSGE)
-                    || head.equals(Utils.BVUADDO) || head.equals(Utils.BVSADDO) || head.equals(Utils.BVUMULO) || head.equals(Utils.BVSMULO)
-                    )
-                    )) {
-                if (argSorts.size() != 2) {
-                    error(" The " + name + " function should have two arguments",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isBitVec(s)) {
-                    error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                ISort ss = argSorts.get(1);
-                if (!isBitVec(ss)) {
-                    error("The argument must have a BitVec sort, not " + pr(ss),e.args().get(1).pos());
-                    return null;
-                }
-                if (!s.equals(ss)) {
-                    error("The sorts must match: " + pr(s) + " vs. " + pr(ss),e.pos());
-                    return null;
-                }
-                ISort b = smtConfig.sortFactory.Bool(); // FIXME - get something from the symbol table?
-                b.accept(this);
-                return save(e,b);
-            } else if (useext && head.equals(Utils.BVNEGO)) {
-                if (argSorts.size() != 1) {
-                    error(" The " + name + " function should have one argument",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isBitVec(s)) {
-                    error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                ISort b = smtConfig.sortFactory.Bool();
-                b.accept(this);
-                return save(e,b);
-            }
-
-        }
-        if (fpperhaps) {
-            if (head.equals(Utils.FP)) {
-                // (fp sign exponent significand): sign is (_ BitVec 1), exponent is
-                // (_ BitVec eb), significand is (_ BitVec sb-1) (the hidden bit is not
-                // represented) -- (eb,sb) is computed from the argument widths, the same
-                // direction concat computes its result width from its arguments, rather
-                // than requiring the target sort to already be known.
-                if (argSorts.size() != 3) {
-                    error(" The fp function should have three arguments",head.pos());
-                    return null;
-                }
-                ISort sign = argSorts.get(0), exp = argSorts.get(1), sig = argSorts.get(2);
-                if (!isBitVec(sign) || bitvecSize(sign) != 1) {
-                    error("The first argument of fp must have sort (_ BitVec 1), not " + pr(sign),e.args().get(0).pos());
-                    return null;
-                }
-                if (!isBitVec(exp)) {
-                    error("The second argument of fp must have a BitVec sort, not " + pr(exp),e.args().get(1).pos());
-                    return null;
-                }
-                if (!isBitVec(sig)) {
-                    error("The third argument of fp must have a BitVec sort, not " + pr(sig),e.args().get(2).pos());
-                    return null;
-                }
-                // eb>1/sb>1 validity is checked and reported by makeFloatingPoint -> lookupSort,
-                // the same way makeBitVec relies on lookupSort to catch length==0
-                ISort s = makeFloatingPoint(bitvecSize(exp), bitvecSize(sig)+1);
-                return save(e,s);
-            } else if (head.equals(Utils.FP_SQRT) || head.equals(Utils.FP_ROUND_TO_INTEGRAL)) {
-                if (argSorts.size() != 2) {
-                    error(" The " + name + " function should have two arguments",head.pos());
-                    return null;
-                }
-                if (!isRoundingMode(argSorts.get(0))) {
-                    error("The first argument of " + name + " must have RoundingMode sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                    return null;
-                }
-                ISort s = argSorts.get(1);
-                if (!isFloatingPoint(s)) {
-                    error("The second argument of " + name + " must have a FloatingPoint sort, not " + pr(s),e.args().get(1).pos());
-                    return null;
-                }
-                return save(e,s);
-            } else if (head.equals(Utils.FP_ADD) || head.equals(Utils.FP_SUB)
-                    || head.equals(Utils.FP_MUL) || head.equals(Utils.FP_DIV)) {
-                if (argSorts.size() != 3) {
-                    error(" The " + name + " function should have three arguments",head.pos());
-                    return null;
-                }
-                if (!isRoundingMode(argSorts.get(0))) {
-                    error("The first argument of " + name + " must have RoundingMode sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                    return null;
-                }
-                ISort s = argSorts.get(1);
-                if (!isFloatingPoint(s)) {
-                    error("The second argument of " + name + " must have a FloatingPoint sort, not " + pr(s),e.args().get(1).pos());
-                    return null;
-                }
-                ISort ss = argSorts.get(2);
-                if (!isFloatingPoint(ss) || !s.equals(ss)) {
-                    error("The sorts must match: " + pr(s) + " vs. " + pr(ss),e.pos());
-                    return null;
-                }
-                return save(e,s);
-            } else if (head.equals(Utils.FP_FMA)) {
-                if (argSorts.size() != 4) {
-                    error(" The fp.fma function should have four arguments",head.pos());
-                    return null;
-                }
-                if (!isRoundingMode(argSorts.get(0))) {
-                    error("The first argument of fp.fma must have RoundingMode sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                    return null;
-                }
-                ISort s = argSorts.get(1);
-                if (!isFloatingPoint(s)) {
-                    error("The second argument of fp.fma must have a FloatingPoint sort, not " + pr(s),e.args().get(1).pos());
-                    return null;
-                }
-                for (int i = 2; i <= 3; i++) {
-                    ISort ss = argSorts.get(i);
-                    if (!isFloatingPoint(ss) || !s.equals(ss)) {
-                        error("The sorts must match: " + pr(s) + " vs. " + pr(ss),e.pos());
-                        return null;
-                    }
-                }
-                return save(e,s);
-            } else if (head.equals(Utils.FP_ABS) || head.equals(Utils.FP_NEG)) {
-                if (argSorts.size() != 1) {
-                    error(" The " + name + " function should have one argument",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isFloatingPoint(s)) {
-                    error("The argument of " + name + " must have a FloatingPoint sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                return save(e,s);
-            } else if (head.equals(Utils.FP_REM) || head.equals(Utils.FP_MIN) || head.equals(Utils.FP_MAX)) {
-                // fp.rem/fp.min/fp.max are fixed 2-arg -- FloatingPoint.smt2's :funs-description
-                // does not list :left-assoc/:chainable for these (unlike fp.leq & co. below), so
-                // this exact-2 check is deliberate, not the bvand-style oversight fixed elsewhere
-                // in this file for bvand/bvor/bvadd/bvmul.
-                if (argSorts.size() != 2) {
-                    error(" The " + name + " function should have two arguments",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isFloatingPoint(s)) {
-                    error("The first argument of " + name + " must have a FloatingPoint sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                ISort ss = argSorts.get(1);
-                if (!isFloatingPoint(ss) || !s.equals(ss)) {
-                    error("The sorts must match: " + pr(s) + " vs. " + pr(ss),e.pos());
-                    return null;
-                }
-                return save(e,s);
-            } else if (head.equals(Utils.FP_LEQ) || head.equals(Utils.FP_LT)
-                    || head.equals(Utils.FP_GEQ) || head.equals(Utils.FP_GT) || head.equals(Utils.FP_EQ)) {
-                // fp.leq/fp.lt/fp.geq/fp.gt/fp.eq are :chainable per FloatingPoint.smt2's
-                // :funs-description prose -- SMT-LIB Sec. 3.7.2: (f t1 t2 ... tn) with n > 2
-                // means (and (f t1 t2) (f t2 t3) ... (f t(n-1) tn)), which for this theory just
-                // means every argument must share the same FloatingPoint sort. This is genuinely
-                // n-ary from the start (a loop over argSorts.size() >= 2), mirroring how
-                // bvand/bvor/bvadd/bvmul were FIXED to be n-ary elsewhere in this file -- they
-                // were originally hardcoded to exactly 2 args despite being :left-assoc, which
-                // is exactly the mistake to not repeat here.
-                if (argSorts.size() < 2) {
-                    error(" The " + name + " function should have at least two arguments",head.pos());
-                    return null;
-                }
-                ISort s = argSorts.get(0);
-                if (!isFloatingPoint(s)) {
-                    error("The argument must have a FloatingPoint sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                for (int i = 1; i < argSorts.size(); i++) {
-                    ISort ss = argSorts.get(i);
-                    if (!isFloatingPoint(ss)) {
-                        error("The argument must have a FloatingPoint sort, not " + pr(ss),e.args().get(i).pos());
-                        return null;
-                    }
-                    if (!s.equals(ss)) {
-                        error("The sorts must match: " + pr(s) + " vs. " + pr(ss),e.pos());
-                        return null;
-                    }
-                }
-                ISort b = smtConfig.sortFactory.Bool();
-                b.accept(this);
-                return save(e,b);
-            } else if (head.equals(Utils.FP_IS_NORMAL) || head.equals(Utils.FP_IS_SUBNORMAL)
-                    || head.equals(Utils.FP_IS_ZERO) || head.equals(Utils.FP_IS_INFINITE)
-                    || head.equals(Utils.FP_IS_NAN) || head.equals(Utils.FP_IS_NEGATIVE)
-                    || head.equals(Utils.FP_IS_POSITIVE)) {
-                if (argSorts.size() != 1) {
-                    error(" The " + name + " function should have one argument",head.pos());
-                    return null;
-                }
-                if (!isFloatingPoint(argSorts.get(0))) {
-                    error("The argument of " + name + " must have a FloatingPoint sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                    return null;
-                }
-                ISort b = smtConfig.sortFactory.Bool();
-                b.accept(this);
-                return save(e,b);
-            } else if (head.equals(Utils.FP_TO_REAL)) {
-                if (argSorts.size() != 1) {
-                    error(" The fp.to_real function should have one argument",head.pos());
-                    return null;
-                }
-                if (!isFloatingPoint(argSorts.get(0))) {
-                    error("The argument of fp.to_real must have a FloatingPoint sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                    return null;
-                }
-                return save(e,makeReal());
-            }
-        }
-        if (symTable.bitVectorTheorySet && head.equals(Utils.CONCAT)) {
-            if (argSorts.size() != 2) {
-                error(" The " + name + " function should have two arguments",head.pos());
-                return null;
-            }
-            ISort s = argSorts.get(0);
-            if (!isBitVec(s)) {
-                error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                return null;
-            }
-            ISort ss = argSorts.get(1);
-            if (!isBitVec(ss)) {
-                error("The argument must have a BitVec sort, not " + pr(ss),e.args().get(1).pos());
-                return null;
-            }
-            s = makeBitVec(bitvecSize(s)+bitvecSize(ss));
-            return save(e,s);
-        }
-        if (symTable.bitVectorTheorySet && symTable.realsIntsTheorySet &&
-                (head.equals(Utils.UBV_TO_INT) || head.equals(Utils.SBV_TO_INT))) {
-            if (argSorts.size() != 1) {
-                error(" The " + name + " function should have one argument",head.pos());
-                return null;
-            }
-            ISort s = argSorts.get(0);
-            if (!isBitVec(s)) {
-                error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                return null;
-            }
-            ISort i = makeInt();
-            if (i == null) {
-                error("No Int sort available for " + name,head.pos());
-                return null;
-            }
-            return save(e,i);
-        }
-        ISymbol pheadSymbol = null;
-        if (head instanceof IParameterizedIdentifier) pheadSymbol = ((IParameterizedIdentifier)head).head();
-        if (symTable.bitVectorTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                Utils.EXTRACT.equals(pheadSymbol)) {
-            if (argSorts.size() != 1) {
-                error(" The " + name + " function should have one argument",head.pos());
-                return null;
-            }
-            ISort s = argSorts.get(0);
-            if (!isBitVec(s)) {
-                error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                return null;
-            }
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 2, "Expected exactly two numerals in an extract identifier")) return null;
-            int end = ((INumeral) pid.indices().get(0)).intValue();
-            int start = ((INumeral) pid.indices().get(1)).intValue();
-            if (end < start) {
-                error("The end index is less than the starting index",pid.indices().get(1).pos());
-                return null;
-            }
-            int len = bitvecSize(s);
-            if (end >= len) {
-                error("The end index must be less than the length of the argument sort: " + end + " vs. " + len, pid.indices().get(1).pos());
-                return null;
-            }
-            s = makeBitVec(end-start+1);
-            return save(e,s);
-
-        }
-        if (symTable.bitVectorTheorySet && symTable.realsIntsTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                Utils.INT_TO_BV.equals(pheadSymbol)) {
-            if (argSorts.size() != 1) {
-                error(" The " + name + " function should have one argument",head.pos());
-                return null;
-            }
-            ISort s = argSorts.get(0);
-            if (!isIntSort(s)) {
-                error("The argument must have Int sort, not " + pr(s),e.args().get(0).pos());
-                return null;
-            }
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 1, "Expected exactly one numeral in an int_to_bv identifier")) return null;
-            int val = ((INumeral) pid.indices().get(0)).intValue();
-            if (val <= 0) {
-                error("The numeral must be greater than 0 in int_to_bv",pid.indices().get(0).pos());
-                return null;
-            }
-            s = makeBitVec(val);
-            return save(e,s);
-
-        }
-        if (useext && symTable.bitVectorTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                Utils.REPEAT.equals(pheadSymbol)) {
-            if (argSorts.size() != 1) {
-                error(" The " + name + " function should have one argument",head.pos());
-                return null;
-            }
-            ISort s = argSorts.get(0);
-            if (!isBitVec(s)) {
-                error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                return null;
-            }
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 1, "Expected exactly one numeral in a repeat identifier")) return null;
-            int val = ((INumeral) pid.indices().get(0)).intValue();
-            if (val == 0) {
-                error("The numeral may not be 0 in a repeat",pid.indices().get(0).pos());
-                return null;
-            }
-            s = makeBitVec(val*bitvecSize(s));
-            return save(e,s);
-
-        }
-
-        if (useext && symTable.bitVectorTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                (Utils.ZERO_EXTEND.equals(pheadSymbol) || Utils.SIGN_EXTEND.equals(pheadSymbol)
-                )) {
-            if (argSorts.size() != 1) {
-                error(" The " + name + " function should have one argument",head.pos());
-                return null;
-            }
-            ISort s = argSorts.get(0);
-            if (!isBitVec(s)) {
-                error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                return null;
-            }
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 1, "Expected exactly one numeral in a " + pheadSymbol + " identifier")) return null;
-            int val = ((INumeral) pid.indices().get(0)).intValue();
-            s = makeBitVec(val+bitvecSize(s));
-            return save(e,s);
-
-        }
-        if (useext && symTable.bitVectorTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                (Utils.ROTATE_LEFT.equals(pheadSymbol) || Utils.ROTATE_RIGHT.equals(pheadSymbol)
-                )) {
-            if (argSorts.size() != 1) {
-                error(" The " + name + " function should have one argument",head.pos());
-                return null;
-            }
-            ISort s = argSorts.get(0);
-            if (!isBitVec(s)) {
-                error("The argument must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                return null;
-            }
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 1, "Expected exactly one numeral in a " + pheadSymbol + " identifier")) return null;
-            return save(e,s);
-
-        }
-        if (symTable.floatingPointTheorySet && symTable.bitVectorTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                (Utils.FP_TO_UBV.equals(pheadSymbol) || Utils.FP_TO_SBV.equals(pheadSymbol))) {
-            if (argSorts.size() != 2) {
-                error(" The " + name + " function should have two arguments",head.pos());
-                return null;
-            }
-            if (!isRoundingMode(argSorts.get(0))) {
-                error("The first argument of " + name + " must have RoundingMode sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                return null;
-            }
-            if (!isFloatingPoint(argSorts.get(1))) {
-                error("The second argument of " + name + " must have a FloatingPoint sort, not " + pr(argSorts.get(1)),e.args().get(1).pos());
-                return null;
-            }
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 1, "Expected exactly one numeral in a " + pheadSymbol + " identifier")) return null;
-            int m = ((INumeral) pid.indices().get(0)).intValue();
-            if (m <= 0) {
-                error("The numeral must be greater than 0",pid.indices().get(0).pos());
-                return null;
-            }
-            ISort s = makeBitVec(m);
-            return save(e,s);
-        }
-        if (symTable.floatingPointTheorySet && symTable.bitVectorTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                Utils.TO_FP_UNSIGNED.equals(pheadSymbol)) {
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 2, "Expected exactly two numerals (eb sb) in a to_fp_unsigned identifier")) return null;
-            ISort target = makeFloatingPoint(((INumeral) pid.indices().get(0)).intValue(), ((INumeral) pid.indices().get(1)).intValue());
-            if (argSorts.size() != 2) {
-                error(" The to_fp_unsigned function should have two arguments",head.pos());
-                return null;
-            }
-            if (!isRoundingMode(argSorts.get(0))) {
-                error("The first argument of to_fp_unsigned must have RoundingMode sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                return null;
-            }
-            if (!isBitVec(argSorts.get(1))) {
-                error("The second argument of to_fp_unsigned must have a BitVec sort, not " + pr(argSorts.get(1)),e.args().get(1).pos());
-                return null;
-            }
-            return save(e,target);
-        }
-        if (symTable.floatingPointTheorySet &&
-                head instanceof IParameterizedIdentifier &&
-                Utils.TO_FP.equals(pheadSymbol)) {
-            // (_ to_fp eb sb) has four overloads sharing one indexed head name, disambiguated
-            // by argument count then (for count 2) the second argument's sort: (a) 1 BitVec arg
-            // of width eb+sb -- reinterpret bits; (b) RoundingMode + FloatingPoint -- convert
-            // between precisions (source (mb,nb) need not match target); (c) RoundingMode +
-            // Real -- convert from Real; (d) RoundingMode + BitVec -- convert from a signed
-            // 2's-complement integer. Argument count alone separates (a) from (b)-(d); the
-            // second argument's sort alone separates (b)/(c)/(d) -- no case needs more than
-            // "count, then one sort."
-            IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
-            if (!checkNumeralIndices(pid, 2, "Expected exactly two numerals (eb sb) in a to_fp identifier")) return null;
-            int eb = ((INumeral) pid.indices().get(0)).intValue();
-            int sb = ((INumeral) pid.indices().get(1)).intValue();
-            ISort target = makeFloatingPoint(eb, sb); // also re-validates eb>1, sb>1 via lookupSort
-            if (argSorts.size() == 1) {
-                ISort s = argSorts.get(0);
-                if (!symTable.bitVectorTheorySet || !isBitVec(s)) {
-                    error("The argument of to_fp/1 must have a BitVec sort, not " + pr(s),e.args().get(0).pos());
-                    return null;
-                }
-                if (bitvecSize(s) != eb + sb) {
-                    error("The argument's BitVec width must be " + (eb+sb) + ", not " + bitvecSize(s),e.args().get(0).pos());
-                    return null;
-                }
-                return save(e,target);
-            } else if (argSorts.size() == 2) {
-                if (!isRoundingMode(argSorts.get(0))) {
-                    error("The first argument of to_fp/2 must have RoundingMode sort, not " + pr(argSorts.get(0)),e.args().get(0).pos());
-                    return null;
-                }
-                ISort second = argSorts.get(1);
-                if (isFloatingPoint(second)) {
-                    return save(e,target);
-                } else if (isRealSort(second)) {
-                    return save(e,target);
-                } else if (symTable.bitVectorTheorySet && isBitVec(second)) {
-                    return save(e,target);
-                } else {
-                    error("The second argument of to_fp/2 must have FloatingPoint, Real, or BitVec sort, not " + pr(second),e.args().get(1).pos());
-                    return null;
-                }
-            } else {
-                error(" The to_fp function should have one or two arguments",head.pos());
-                return null;
-            }
+        List<TheorySignatures.Sig> sigs = TheorySignatures.lookup(head, false, symTable);
+        if (sigs != null) {
+            ISort sort = checkTheoryApplication(e, head, name, sigs, argSorts, resultSort);
+            if (sort != null && head.pos() != null) head.setDeclaration(signatureDeclaration(head));
+            return sort;
         }
 
         // (m t ...) for a map m abbreviates (@ m t ...) (SMT-LIB 2.7 Sec. 3.9)
@@ -994,16 +518,13 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             head = Utils.AT;
         }
         StringBuilder reason = new StringBuilder();
-        ISort matchedResultSort = symTable.lookup(head,argSorts,resultSort,reason);
-        if (matchedResultSort == null && symTable.realsIntsTheorySet && widensToReal(head, argSorts)) {
-            List<ISort> newargs = new LinkedList<ISort>();
-            ISort realSort = makeReal();
-            for (ISort sort: argSorts) newargs.add(isIntSort(sort) ? realSort : sort);
-            // A throwaway StringBuilder, so that `reason` still explains the failure against
-            // the argument sorts as written if this retry fails too
-            ISort retryResultSort = symTable.lookup(head,newargs,resultSort,new StringBuilder());
-            if (retryResultSort != null) matchedResultSort = retryResultSort;
+        SymbolTable.Match match = symTable.lookupMatch(head,argSorts,resultSort,reason);
+        if (match == null && symTable.realsIntsTheorySet) {
+            match = lookupReadingIntAsReal(head, argSorts, resultSort);
         }
+        ISort matchedResultSort = match == null ? null : match.resultSort();
+        // the head as written (not the @ a map application is read as) is linked to its declaration
+        if (match != null && mapSort == null) head.setDeclaration(match.entry().name);
         if (matchedResultSort == null) {
             String msg;
             if (reason.length() > 0) {
@@ -1018,15 +539,31 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 }
             }
             if (mapSort != null) msg = "(" + name + " ...) is read as (@ " + name + " ...): " + msg;
-            error(msg,e.pos());
+            error(e.pos(),msg);
             return null;
         } else if (e.args().isEmpty()) {
             // (c) for a constant c: an application must have at least one argument
-            error("The function symbol " + name + " takes no arguments, so it is written without parentheses", e.pos());
+            error(e.pos(), "The function symbol " + name + " takes no arguments, so it is written without parentheses");
             return null;
         } else {
             return save(e,matchedResultSort);
         }
+    }
+
+    /** Links a constructor in a match pattern to the constructor's declaration (#230) */
+    private void linkConstructor(ISymbol c, int arity) {
+        SymbolTable.Entry entry = symTable.lookupEntry(arity, c);
+        if (entry != null) c.setDeclaration(entry.name);
+    }
+
+    /** One declaration per name for the symbols whose signatures TheorySignatures gives, and for the
+     *  indexed sorts: the theories state them only in prose, so the declaration has no source position;
+     *  shared, so that all uses of a name link to the same node (#230) */
+    private static final java.util.Map<String, IIdentifier> SIGNATURE_DECLARATIONS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static IIdentifier signatureDeclaration(IIdentifier head) {
+        return SIGNATURE_DECLARATIONS.computeIfAbsent(head.headSymbol().value(), n -> new SMTExpr.Symbol(n));
     }
 
     /** The number of selectors of constructor c of the datatype sort delta, or -1 if c is not one */
@@ -1045,16 +582,21 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     private /*@Nullable*/ ISort mapSort(IIdentifier head) {
         if (!(head instanceof ISymbol)) return null;
         ISort s;
+        IIdentifier declaration;
         Variable v = currentScope.get((ISymbol)head);
         if (v != null) {
             s = v.sort;
+            declaration = v.symbol;
         } else {
-            IFcnSort fs = symTable.lookup(0, head);
-            s = fs == null ? null : fs.resultSort();
+            SymbolTable.Entry entry = symTable.lookupEntry(0, head);
+            s = entry == null ? null : entry.sort.resultSort();
+            declaration = entry == null ? null : entry.name;
         }
         if (s == null) return null;
         ISort x = s.expand();
-        return (x instanceof ISort.IApplication && Utils.ARROW.equals(((ISort.IApplication)x).family().headSymbol())) ? s : null;
+        if (!(x instanceof ISort.IApplication && Utils.ARROW.equals(((ISort.IApplication)x).family().headSymbol()))) return null;
+        head.setDeclaration(declaration);
+        return s;
     }
 
     private boolean isBitVec(ISort s) {
@@ -1074,30 +616,37 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return Utils.BITVEC_SYM.equals(pid.head());
     }
 
-    /** Whether an application of head to arguments of these sorts may read its Int arguments
-     *  as Real, per the :extensions of AUFLIRA and AUFNIRA: for op of rank (op Real Real s),
-     *  t1 of sort Int and t of sort Real, (op t1 t) and (op t t1) mean (op (to_real t1) t) and
-     *  (op t (to_real t1)); (/ t1 t2) with t1, t2 Int means (/ (to_real t1) (to_real t2)).
-     *  More than two arguments qualify only as the n-ary form of a binary :left-assoc,
-     *  :right-assoc, :chainable or :pairwise operator (Sec. 3.6.2), i.e. when head has no
-     *  declaration of that arity; the lookup with Int read as Real then decides the rest. */
-    private boolean widensToReal(IIdentifier head, List<ISort> argSorts) {
-        int n = argSorts.size();
-        if (n < 2) return false;
-        boolean hasReal = false;
-        for (ISort sort: argSorts) {
-            if (isRealSort(sort)) hasReal = true;
-            else if (!isIntSort(sort)) return false;
-        }
-        if (!hasReal && !Utils.SLASH.equals(head)) return false;
-        if (n == 2) return true;
+    /** With Ints and Reals (Reals_Ints), an application that matches no signature as written is
+     *  retried with Int arguments read as Real (to_real). AUFLIRA's and AUFNIRA's :extensions state
+     *  this for (op Real Real s) with one Int and one Real argument, and for (/ Int Int); jSMTLIB
+     *  applies it to every arity, to polymorphic =, distinct and ite, and to every logic with
+     *  Reals_Ints (#211). The first retry reads every Int as Real; the second, for a function with
+     *  both Int and Real parameters, only the Ints whose parameter is Real. Returns the result
+     *  sort, or null if neither retry matches; the caller's reason then explains the failure
+     *  against the sorts as written. */
+    private /*@Nullable*/ SymbolTable.Match lookupReadingIntAsReal(IIdentifier head, List<ISort> argSorts, /*@Nullable*/ ISort resultSort) throws IVisitor.VisitorException {
+        boolean hasInt = false;
+        for (ISort sort: argSorts) if (isIntSort(sort)) hasInt = true;
+        if (!hasInt) return null;
+        ISort realSort = makeReal();
+        List<ISort> allReal = new LinkedList<ISort>();
+        for (ISort sort: argSorts) allReal.add(isIntSort(sort) ? realSort : sort);
+        SymbolTable.Match result = symTable.lookupMatch(head,allReal,resultSort,new StringBuilder());
+        if (result != null) return result;
         List<SymbolTable.Entry> entries = symTable.lookup(head);
-        if (entries != null) {
-            for (SymbolTable.Entry entry: entries) {
-                if (entry.sort.argSorts().length == n) return false;
+        if (entries == null) return null;
+        for (SymbolTable.Entry entry: entries) {
+            ISort[] declared = entry.sort.argSorts();
+            if (entry.parameters != null || declared.length != argSorts.size()) continue;
+            List<ISort> args = new LinkedList<ISort>();
+            for (int k = 0; k < declared.length; k++) {
+                ISort sort = argSorts.get(k);
+                args.add(isIntSort(sort) && isRealSort(declared[k]) ? realSort : sort);
             }
+            result = symTable.lookupMatch(head,args,resultSort,new StringBuilder());
+            if (result != null) return result;
         }
-        return true;
+        return null;
     }
 
     // Real/Int sort checks are only needed here, for the Int-to-Real coercion rule
@@ -1122,6 +671,15 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         IParameterizedIdentifier pid = (IParameterizedIdentifier)se.family();
         if (pid.indices().size() != 1 || !(pid.indices().get(0) instanceof INumeral)) return -1;
         return ((INumeral) pid.indices().get(0)).intValue();
+    }
+
+    /** makeBitVec(length), or an error at pos (and null) if length is too large for an int */
+    private /*@Nullable*/ ISort makeBitVec(long length, IPos pos) throws IVisitor.VisitorException {
+        if (length > Integer.MAX_VALUE) {
+            error(pos, "The bit-vector width " + length + " is too large (at most " + Integer.MAX_VALUE + ")");
+            return null;
+        }
+        return makeBitVec((int)length);
     }
 
     private ISort makeBitVec(int length) throws IVisitor.VisitorException {
@@ -1175,18 +733,17 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     /** Returns the Int sort as installed by the active theories (Ints/Reals_Ints), or
      * null if none is installed -- mirrors how numeral literals are sorted (visit(INumeral)). */
     private /*@Nullable*/ ISort makeInt() {
-        IFcnSort sort = symTable.lookup(0,smtConfig.exprFactory.symbol("NUMERAL"));
+        IFcnSort sort = symTable.lookup(0,NUMERAL_SYM);
         return sort == null ? null : sort.resultSort();
     }
 
     @Override
     /*@checkers.igj.quals.ReadOnly*/
     public /*@Nullable*/ ISort visit(ISymbol e) {
-        IFcnSort sort = null;
         String ambiguous;
         String value = e.value();
         if (Utils.WILDCARD.equals(value)) {
-            error("The _ wildcard may only appear in match patterns", e.pos());
+            error(e.pos(), "The _ wildcard may only appear in match patterns");
             return null;
         }
         if (badSymbol(e)) return null;
@@ -1196,22 +753,38 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             Variable v = currentScope.get(e);
             if (v != null) {
                 if (isClosed == null && !v.closed) isClosed = e;
+                for (NamedFrame f: namedFrames) {
+                    if (!f.outer.contains(v)) continue;
+                    if (v.expression != null && v.closed) {
+                        if (f.letBound == null) f.letBound = e;
+                    } else if (f.open == null) {
+                        f.open = e;
+                    }
+                }
+                e.setDeclaration(v.symbol);
                 return save(e,v.sort);
             }
-            if ((sort=symTable.lookup(0,e))==null) {
+            SymbolTable.Entry entry = symTable.lookupEntry(0,e);
+            if (entry == null) {
                 // A declared function is not a term (SMT-LIB 2.7 Remark 10); lookup's reason says so
                 StringBuilder reason = new StringBuilder();
                 symTable.lookup(e, new LinkedList<ISort>(), null, reason);
-                error(reason.length() > 0 ? reason.toString() : "Unknown constant symbol " + value, e.pos());
+                List<SymbolTable.Entry> entries = symTable.lookup(e);
+                if (reason.length() > 0 && entries != null && entries.size() == 1
+                        && entries.get(0).sort.argSorts().length > 0) {
+                    reason.append(" and cannot be used as a term without arguments").append(functionAsTermHint(e, entries.get(0).sort));
+                }
+                error(e.pos(), reason.length() > 0 ? reason.toString() : "Unknown constant symbol " + value);
                 return null;
-            } else if (SymbolTable.containsParameter(sort.resultSort())) {
-                error("The sort of " + value + " is not determined; qualify it with as", e.pos());
+            } else if (symTable.undeterminedConstant(e)) {
+                error(e.pos(), "The sort of " + value + " is not determined; qualify it with as");
                 return null;
             } else if ((ambiguous = symTable.ambiguousConstant(e)) != null) {
-                error(ambiguous, e.pos());
+                error(e.pos(), ambiguous);
                 return null;
             } else {
-                return save(e,sort.resultSort());
+                e.setDeclaration(entry.name);
+                return save(e,entry.sort.resultSort());
             }
         }
     }
@@ -1219,16 +792,15 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ISort visit(IDecimal e) {
-        if (e.value().signum() < 0) error("A decimal may not be negative: " + e.value().toPlainString(), e.pos());
-        if (decimalSortSymbol == null) decimalSortSymbol = smtConfig.exprFactory.symbol("DECIMAL");
-        IFcnSort sort = symTable.lookup(0,decimalSortSymbol);
-        if (sort == null) result.add(smtConfig.responseFactory.error("No sort specified for decimal literal",e.pos()));
+        if (e.value().signum() < 0) error(e.pos(), "A decimal may not be negative: " + e.value().toPlainString());
+        IFcnSort sort = symTable.lookup(0,DECIMAL_SYM);
+        if (sort == null) result.add(smtConfig.responseFactory.error(e.pos(),"No sort specified for decimal literal"));
         return save(e,sort == null ? null : sort.resultSort());
     }
 
     @Override
     public /*@Nullable*/ISort visit(IBinaryLiteral e) throws IVisitor.VisitorException {
-        if (!symTable.bitVectorTheorySet) result.add(smtConfig.responseFactory.error("No sort specified for a binary literal",e.pos()));
+        if (!symTable.bitVectorTheorySet) result.add(smtConfig.responseFactory.error(e.pos(),"No sort specified for a binary literal"));
         ISort s = makeBitVec(e.length());
         s.accept(this);
         return save(e,s);
@@ -1236,7 +808,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(IHexLiteral e) throws IVisitor.VisitorException {
-        if (!symTable.bitVectorTheorySet) result.add(smtConfig.responseFactory.error("No sort specified for a hex literal",e.pos()));
+        if (!symTable.bitVectorTheorySet) result.add(smtConfig.responseFactory.error(e.pos(),"No sort specified for a hex literal"));
         List<IExpr.IIndex> nums = new LinkedList<IExpr.IIndex>();
         nums.add(smtConfig.exprFactory.numeral(e.length()*4));
         IIdentifier id = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.BITVEC),nums);
@@ -1249,32 +821,191 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     public /*@Nullable*/ ISort visit(IStringLiteral e) {
         if (!smtConfig.isOKString(e.value())) {
             int c = e.value().chars().filter(ch -> !smtConfig.isOKString(String.valueOf((char)ch))).findFirst().getAsInt();
-            error("A string literal may not contain the character with code " + c, e.pos());
+            error(e.pos(), "A string literal may not contain the character with code " + c);
         }
-        if (stringSortSymbol == null) stringSortSymbol = smtConfig.exprFactory.symbol("STRING");
-        IFcnSort sort = symTable.lookup(0,stringSortSymbol);
-        if (sort == null) result.add(smtConfig.responseFactory.error("No sort specified for string-literal",e.pos()));
+        IFcnSort sort = symTable.lookup(0,STRING_SYM);
+        if (sort == null) result.add(smtConfig.responseFactory.error(e.pos(),"No sort specified for string-literal"));
         return save(e,sort == null ? null : sort.resultSort());
     }
 
     @Override
     public /*@Nullable*/ ISort visit(IKeyword e) {
         // Should never be called
-        result.add(smtConfig.responseFactory.error("INTERNAL ERROR: Did not expect to be type-checking a keyword",e.pos()));
+        result.add(smtConfig.responseFactory.error(e.pos(),"INTERNAL ERROR: Did not expect to be type-checking a keyword"));
         return null;
     }
 
     @Override
     public /*@Nullable*/ ISort visit(IError e) {
+        // parsed text never gets here (a parse error stops the command); an API-built term can (#146)
+        error(e.pos(), "The expression contains an error node: " + e.value());
         return null;
+    }
+
+    /** For a declared function f used as a term (#191): with HO-Core, how to write a function-valued term
+     *  instead (a constant of the map sort, or a lambda); without it, that such terms need HO-Core */
+    private String functionAsTermHint(ISymbol f, IFcnSort sig) {
+        if (symTable.lookupSort(Utils.ARROW) == null) return " (function-valued terms need a logic with HO-Core)";
+        ISort[] args = sig.argSorts();
+        StringBuilder sort = new StringBuilder("(->");
+        StringBuilder vars = new StringBuilder();
+        StringBuilder app = new StringBuilder("(").append(pr(f));
+        for (int i = 0; i < args.length; i++) {
+            String x = args.length == 1 ? "x" : "x" + (i + 1);
+            sort.append(' ').append(pr(args[i]));
+            vars.append(i == 0 ? "" : " ").append('(').append(x).append(' ').append(pr(args[i])).append(')');
+            app.append(' ').append(x);
+        }
+        sort.append(' ').append(pr(sig.resultSort())).append(')');
+        return "; for a function-valued term, declare " + pr(f) + " as a constant of sort " + sort
+                + ", or use (lambda (" + vars + ") " + app + "))";
+    }
+
+    /** Checks an application of a function against its signatures
+     *  (TheorySignatures), in this order: version, argument count, the sort of each argument,
+     *  matching sorts, indices, the `as` qualifier's sort (asSort, if not null); returns the result
+     *  sort, or null after reporting an error */
+    private /*@Nullable*/ ISort checkTheoryApplication(IFcnExpr e, IIdentifier head, String name,
+            List<TheorySignatures.Sig> sigs, List<ISort> argSorts, /*@Nullable*/ ISort asSort)
+            throws IVisitor.VisitorException {
+        if (!theoryVersion(sigs.get(0), name, head)) return null;
+        TheorySignatures.Sig sig = null;
+        for (TheorySignatures.Sig s : sigs) if (s.fits(argSorts.size())) sig = s;
+        if (sig == null) {
+            error(head.pos(), "The " + name + " function should have " + TheorySignatures.arities(sigs));
+            return null;
+        }
+        for (int i = 0; i < argSorts.size(); i++) {
+            if (!hasKind(argSorts.get(i), sig.kind(i))) {
+                kindError(name, e, i, sig.kind(i).description, argSorts.get(i));
+                return null;
+            }
+        }
+        // The sort shared by the same-sort arguments, and the result of a SAME signature
+        ISort first = null;
+        for (int i = 0; i < argSorts.size(); i++) {
+            TheorySignatures.Kind k = sig.kind(i);
+            if (k != TheorySignatures.Kind.BV && k != TheorySignatures.Kind.FP) continue;
+            if (first == null) {
+                first = argSorts.get(i);
+            } else if (sig.same() && !first.equals(argSorts.get(i))) {
+                sortMismatch(first, argSorts.get(i), e);
+                return null;
+            }
+        }
+        int[] widths = new int[argSorts.size()];
+        for (int i = 0; i < widths.length; i++) widths[i] = bitvecSize(argSorts.get(i));
+        int[] indices = theoryIndices(sig, head, name, e, argSorts, widths);
+        if (indices == null) return null;
+        ISort result = theoryResult(sig, first, widths, indices, e.pos());
+        if (result == null) return null;
+        if (asSort != null && !asSort.equals(result)) {
+            error(e.pos(), name + " has result sort " + pr(result) + ", expected " + pr(asSort) + " (from the `as` qualifier)");
+            return null;
+        }
+        return save(e, result);
+    }
+
+    /** Checks an indexed bit-vector or floating-point constant against its signature */
+    private /*@Nullable*/ ISort checkTheoryConstant(IParameterizedIdentifier e, TheorySignatures.Sig sig)
+            throws IVisitor.VisitorException {
+        if (!theoryVersion(sig, e.toString(), e)) return null;
+        int[] indices = theoryIndices(sig, e, e.toString(), null, List.of(), new int[0]);
+        if (indices == null) return null;
+        ISort result = theoryResult(sig, null, new int[0], indices, e.pos());
+        return result == null ? null : save(e, result);
+    }
+
+    /** Whether the configured SMT-LIB version has sig, reporting an error if not */
+    private boolean theoryVersion(TheorySignatures.Sig sig, String name, IIdentifier head) {
+        if (smtConfig.atLeastVersion(sig.since())) return true;
+        error(head.pos(), "The " + name + " function requires SMT-LIB " + sig.since() + " or later");
+        return false;
+    }
+
+    private boolean hasKind(ISort s, TheorySignatures.Kind k) {
+        return switch (k) {
+            case BV -> isBitVec(s);
+            case BV1 -> isBitVec(s) && bitvecSize(s) == 1;
+            case FP -> isFloatingPoint(s);
+            case RM -> isRoundingMode(s);
+            case INT -> isIntSort(s);
+            case FP_REAL_BV -> isFloatingPoint(s) || isRealSort(s) || isBitVec(s);
+        };
+    }
+
+    /** The indices of head, checked against sig; null after reporting an error. e is the
+     *  application, or null for a constant. */
+    private /*@Nullable*/ int[] theoryIndices(TheorySignatures.Sig sig, IIdentifier head, String name,
+            /*@Nullable*/ IFcnExpr e, List<ISort> argSorts, int[] widths) {
+        if (sig.indices() == 0) return new int[0];
+        IParameterizedIdentifier pid = (IParameterizedIdentifier)head;
+        if (!checkIndices(pid, sig.indices())) return null;
+        int[] indices = new int[sig.indices()];
+        for (int i = 0; i < indices.length; i++) indices[i] = ((INumeral) pid.indices().get(i)).intValue();
+        if (sig.check() == null) return indices;
+        TheorySignatures.Problem p = sig.check().check(pid.head().value(), indices, widths);
+        if (p == null) return indices;
+        if (p.index() >= 0) error(pid.indices().get(p.index()).pos(), p.message());
+        else if (p.arg() >= 0 && e != null) kindError(name, e, p.arg(), p.message(), argSorts.get(p.arg()));
+        else error(pid.pos(), p.message());
+        return null;
+    }
+
+    /** The result sort of sig; null after reporting an error */
+    private /*@Nullable*/ ISort theoryResult(TheorySignatures.Sig sig, /*@Nullable*/ ISort first, int[] widths,
+            int[] indices, IPos pos) throws IVisitor.VisitorException {
+        return switch (sig.result()) {
+            case SAME -> first;
+            case BOOL -> {
+                ISort b = smtConfig.sortFactory.Bool();
+                b.accept(this);
+                yield b;
+            }
+            case INT -> makeInt();
+            case REAL -> makeReal();
+            case BITVEC -> makeBitVec(sig.widths().of(widths, indices)[0], pos);
+            case FLOATINGPOINT -> {
+                long[] ebsb = sig.widths().of(widths, indices);
+                yield makeFloatingPoint((int)ebsb[0], (int)ebsb[1]); // also checks eb > 1, sb > 1
+            }
+        };
+    }
+
+    /** Reports that argument i of e, an application of name, does not have the sort described by kind */
+    private void kindError(String name, IFcnExpr e, int i, String kind, ISort s) {
+        String which = e.args().size() == 1 ? "The argument" : "The " + ordinal(i + 1) + " argument";
+        error(e.args().get(i).pos(), which + " of " + name + " must have " + kind + ", not " + pr(s));
+    }
+
+    /** Reports that an argument's sort t differs from the sort s of an earlier argument it must match */
+    private void sortMismatch(ISort s, ISort t, IFcnExpr e) {
+        error(e.pos(), "The sorts must match: " + pr(s) + " vs. " + pr(t));
+    }
+
+    private static String ordinal(int k) {
+        String[] words = {"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"};
+        if (k <= words.length) return words[k - 1];
+        int t = k % 100;
+        return k + (t >= 11 && t <= 13 ? "th" : k % 10 == 1 ? "st" : k % 10 == 2 ? "nd" : k % 10 == 3 ? "rd" : "th");
+    }
+
+    /** checkNumeralIndices, with the message for an indexed theory function or constant */
+    private boolean checkIndices(IExpr.IParameterizedIdentifier pid, int count) {
+        return checkNumeralIndices(pid, count, "The " + pid.head() + " identifier should have "
+                + (count == 1 ? "one numeral index" : "two numeral indices"));
     }
 
     /** Checks that pid has exactly {@code count} indices and all are INumeral.
      *  Records {@code errorMsg} at pid.pos() and returns false if not. */
     private boolean checkNumeralIndices(IExpr.IParameterizedIdentifier pid, int count, String errorMsg) {
-        if (pid.indices().size() != count) { error(errorMsg, pid.pos()); return false; }
+        if (pid.indices().size() != count) { error(pid.pos(), errorMsg); return false; }
         for (IIndex idx : pid.indices()) {
-            if (!(idx instanceof INumeral)) { error(errorMsg, pid.pos()); return false; }
+            if (!(idx instanceof INumeral)) { error(pid.pos(), errorMsg); return false; }
+        }
+        for (IIndex idx : pid.indices()) {
+            String tooLarge = Utils.indexTooLarge((INumeral)idx);
+            if (tooLarge != null) { error(idx.pos(), tooLarge); return false; }
         }
         return true;
     }
@@ -1283,7 +1014,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         if (!smtConfig.atLeastVersion(SMT.Configuration.SMTLIB.V25)) {
             for (IIndex idx : pid.indices()) {
                 if (idx instanceof ISymbol) {
-                    error("Symbol indices in indexed identifiers require SMT-LIB V2.5 or later", idx.pos());
+                    error(idx.pos(), "Symbol indices in indexed identifiers require SMT-LIB V2.5 or later");
                     return;
                 }
             }
@@ -1293,16 +1024,16 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     /** Checks a Strings-theory constant (_ char H): H is a hexadecimal of 1-5 digits, at most #x2FFFF. */
     private /*@Nullable*/ ISort checkChar(IParameterizedIdentifier e, ISort stringSort) {
         if (e.indices().size() != 1 || !(e.indices().get(0) instanceof IHexLiteral)) {
-            error("Expected exactly one hexadecimal index in a char identifier", e.pos());
+            error(e.pos(), "Expected exactly one hexadecimal index in a char identifier");
             return null;
         }
         IHexLiteral h = (IHexLiteral) e.indices().get(0);
         if (h.length() > 5) {
-            error("The index of a char identifier has at most 5 hex digits", h.pos());
+            error(h.pos(), "The index of a char identifier has at most 5 hex digits");
             return null;
         }
         if (h.intValue().compareTo(BigInteger.valueOf(0x2FFFF)) > 0) {
-            error("The code point of a char identifier must be at most #x2FFFF", h.pos());
+            error(h.pos(), "The code point of a char identifier must be at most #x2FFFF");
             return null;
         }
         return save(e, stringSort);
@@ -1312,39 +1043,15 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     public /*@Nullable*/ ISort visit(IParameterizedIdentifier e) throws IVisitor.VisitorException {
         requireVersionForSymbolIndex(e);
         IFcnSort sort = null;
-        boolean useext = true;
-        String pname = e.head().value();
-        if (useext && symTable.bitVectorTheorySet &&
-                (pname.matches("bv(0|[1-9][0-9]*)") // TODO - allow leading zeros?
-                )) {
-            if (!checkNumeralIndices(e, 1, "Expected exactly one numeral in a bv identifier")) return null;
-            int size = ((INumeral) e.indices().get(0)).intValue();
-            BigInteger value = new BigInteger(pname.substring(2));
-            if (value.bitLength() > size) {
-                error("The value of the bitvector constant is too large for the given size (" + value.bitLength() + " vs. " + size + " bits)",e.pos());
-                return null;
-            }
-            ISort s = makeBitVec(size);
-            return save(e,s);
-        }
-        if (useext && symTable.floatingPointTheorySet &&
-                (Utils.FP_POS_INF.equals(e.head()) || Utils.FP_NEG_INF.equals(e.head())
-                || Utils.FP_POS_ZERO.equals(e.head()) || Utils.FP_NEG_ZERO.equals(e.head())
-                || Utils.FP_NAN.equals(e.head()))) {
-            if (!checkNumeralIndices(e, 2, "Expected exactly two numerals (eb sb) in a " + pname + " identifier")) return null;
-            int eb = ((INumeral) e.indices().get(0)).intValue();
-            int sb = ((INumeral) e.indices().get(1)).intValue();
-            ISort s = makeFloatingPoint(eb, sb);
-            return save(e,s);
-        }
+        List<TheorySignatures.Sig> sigs = TheorySignatures.lookup(e, true, symTable);
+        if (sigs != null) return checkTheoryConstant(e, sigs.get(0));
 
         if (Utils.CHAR.equals(e.head())) {
-            if (stringSortSymbol == null) stringSortSymbol = smtConfig.exprFactory.symbol("STRING");
-            IFcnSort ssort = symTable.lookup(0,stringSortSymbol);
+                IFcnSort ssort = symTable.lookup(0,STRING_SYM);
             if (ssort != null) return checkChar(e, ssort.resultSort());
         }
         if ((sort=symTable.lookup(0,e))==null) {
-            result.add(smtConfig.responseFactory.error("No sort known for identifier: " + smtConfig.defaultPrinter.toString(e),e.pos()));
+            result.add(smtConfig.responseFactory.error(e.pos(),"No sort known for identifier: " + smtConfig.defaultPrinter.toString(e)));
             return null;
         } else {
             return save(e,sort.resultSort());
@@ -1363,7 +1070,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             StringBuilder reason = new StringBuilder();
             ISort r = symTable.lookup(head, Collections.<ISort>emptyList(), s, reason);
             if (r == null) {
-                error(reason.length() > 0 ? reason.toString() : "Unknown constant symbol " + pr(head), e.pos());
+                error(e.pos(), reason.length() > 0 ? reason.toString() : "Unknown constant symbol " + pr(head));
                 return null;
             }
             return save(e,r);
@@ -1371,7 +1078,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         ISort hs = head.accept(this);
         if (hs == null) return null;
         if (!hs.equals(s)) {
-            error(pr(head) + " has sort " + pr(hs) + ", expected " + pr(s) + " (from the `as` qualifier)", e.pos());
+            error(e.pos(), pr(head) + " has sort " + pr(hs) + ", expected " + pr(s) + " (from the `as` qualifier)");
             return null;
         }
         return save(e,s);
@@ -1384,11 +1091,11 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
      *  returns false, recording an error, if it is not. */
     protected boolean checkPatternTerm(IExpr t) {
         if (t instanceof IForall || t instanceof IExists || t instanceof ILet || t instanceof IExpr.IMatch || t instanceof IExpr.ILambda) {
-            result.add(smtConfig.responseFactory.error("A pattern term may not contain a binder",t.pos()));
+            result.add(smtConfig.responseFactory.error(t.pos(),"A pattern term may not contain a binder"));
             return false;
         }
         if (t instanceof IAttributedExpr) {
-            result.add(smtConfig.responseFactory.error("A pattern term may not contain an annotation",t.pos()));
+            result.add(smtConfig.responseFactory.error(t.pos(),"A pattern term may not contain an annotation"));
             return false;
         }
         if (t instanceof IFcnExpr) {
@@ -1400,14 +1107,15 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     @Override
     public /*@Nullable*/ ISort visit(IAttributedExpr e) throws IVisitor.VisitorException {
         boolean isQuantifierBody = e == quantifierBody;
-        ISymbol savedIsClosed = isClosed;
-        isClosed = null;
         boolean errors = false;
         ISort resultSort = null;
+        NamedFrame frame = new NamedFrame();
+        frame.outer.addAll(currentScope.values());
+        namedFrames.addFirst(frame);
         try {
             resultSort = save(e,e.expr().accept(this));
             if (e.attributes().isEmpty()) {
-                error("An annotated term must have at least one attribute", e.pos());
+                error(e.pos(), "An annotated term must have at least one attribute");
                 errors = true;
             }
             for (IAttribute<?> a: e.attributes()) {
@@ -1421,40 +1129,50 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 } else if (name.equals(":named")) { // FIXME - use a canonical representation
                     IAttributeValue v = a.attrValue();
                     if (!(v instanceof ISymbol)) {
-                        result.add(smtConfig.responseFactory.error("Expected a symbol after :named",v==null?a.keyword().pos():v.pos()));
+                        result.add(smtConfig.responseFactory.error(v==null?a.keyword().pos():v.pos(),"Expected a symbol after :named"));
                         errors = true;
                         continue;
                     }
                     ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(new ISort[0],resultSort);
                     SymbolTable.Entry entry = new SymbolTable.Entry((ISymbol)v,fcnSort,null,null);
-                    if (!symTable.add(entry, false, false)) { 
-                        result.add(smtConfig.responseFactory.error("Symbol " + v.toString() + " is already defined",v.pos()));
+                    entry.label = true;
+                    ISymbol open = frame.open != null ? frame.open : smtConfig.relax ? null : frame.letBound;
+                    // only a well-sorted, closed term's label is added: it may outlive a failed command (#246)
+                    boolean duplicate = !defineLabels ? false
+                            : open == null && resultSort != null ? !symTable.add(entry, false, false)
+                            : symTable.lookup((ISymbol)v) != null;
+                    if (duplicate) {
+                        result.add(smtConfig.responseFactory.error(v.pos(),"Symbol " + v.toString() + " is already defined"));
                         errors = true;
                     }
-                    if (isClosed != null) {
-                        result.add(smtConfig.responseFactory.error("The expression being named is not closed - this symbol is a variable: " + smtConfig.defaultPrinter.toString(isClosed),isClosed.pos()));
+                    if (open != null) {
+                        result.add(smtConfig.responseFactory.error(open.pos(),"The expression being named is not closed - this symbol is a variable: " + smtConfig.defaultPrinter.toString(open)));
                         errors = true;
+                    } else if (frame.letBound != null) {
+                        smtConfig.log.logWarning(frame.letBound.pos(),
+                                "The expression being named is not closed - this symbol is a let-bound variable: "
+                                + smtConfig.defaultPrinter.toString(frame.letBound));
                     }
                 } else if (name.equals(":pattern")) {
                     IAttributeValue v = a.attrValue();
                     if (!isQuantifierBody) {
-                        result.add(smtConfig.responseFactory.error("A :pattern may only annotate the body of a forall or exists",a.keyword().pos()));
+                        result.add(smtConfig.responseFactory.error(a.keyword().pos(),"A :pattern may only annotate the body of a forall or exists"));
                         errors = true;
                     } else if (v instanceof IExpr.IPatternTerms) {
                         for (IExpr ex: ((IExpr.IPatternTerms)v).terms()) {
                             if (checkPatternTerm(ex)) ex.accept(this); else errors = true;
                         }
                     } else if (v instanceof ISeq) {
-                        result.add(smtConfig.responseFactory.error("A :pattern value must be a list of terms (IExpr.IFactory.patternTerms), not an s-expression",v.pos()));
+                        result.add(smtConfig.responseFactory.error(v.pos(),"A :pattern value must be a list of terms (IExpr.IFactory.patternTerms), not an s-expression"));
                         errors = true;
                     } else {
-                        result.add(smtConfig.responseFactory.error("Expected a sequence after :pattern",v==null?a.keyword().pos():v.pos()));
+                        result.add(smtConfig.responseFactory.error(v==null?a.keyword().pos():v.pos(),"Expected a sequence after :pattern"));
                         errors = true;
                     }
                 }
             }
         } finally {
-            isClosed = isClosed == null ? savedIsClosed : isClosed;
+            namedFrames.removeFirst();
         }
         if (errors) return null;
         return resultSort;
@@ -1474,7 +1192,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         for (IExpr.IDeclaration decl : e.parameters()) {
             if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) errors = true;
             else if (!seen.add(decl.parameter())) {
-                error("Parameter list has a duplicate name: " + pr(decl.parameter()), decl.parameter().pos());
+                error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                 errors = true;
             }
             ISort res = decl.sort().accept(this);
@@ -1504,7 +1222,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         for (IExpr.IDeclaration decl : e.parameters()) {
             if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) errors = true;
             else if (!seen.add(decl.parameter())) {
-                error("Parameter list has a duplicate name: " + pr(decl.parameter()), decl.parameter().pos());
+                error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                 errors = true;
             }
             ISort res = decl.sort().accept(this);
@@ -1563,7 +1281,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         // way visit(IExpr.IMatch) below already gates match and its wildcard pattern on
         // SMTLIB.V26/V27, rather than silently accepting it under an older configured version.
         if (!smtConfig.atLeastVersion(SMTLIB.V27)) {
-            error("The lambda expression requires SMT-LIB " + SMTLIB.V27 + " or later", e.pos());
+            error(e.pos(), "The lambda expression requires SMT-LIB " + SMTLIB.V27 + " or later");
             return null;
         }
         if (noVariables(e.parameters(), "lambda", e.pos())) return null;
@@ -1576,7 +1294,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         for (IExpr.IDeclaration decl : e.parameters()) {
             if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) errors = true;
             else if (!seen.add(decl.parameter())) {
-                error("Parameter list has a duplicate name: " + pr(decl.parameter()), decl.parameter().pos());
+                error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                 errors = true;
             }
             ISort res = decl.sort().accept(this);
@@ -1614,19 +1332,13 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             for (IExpr.IBinding decl : e.bindings()) {
                 if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) anyErrors = true;
                 else if (!seen.add(decl.parameter())) {
-                    error("Parameter list has a duplicate name: " + pr(decl.parameter()), decl.parameter().pos());
+                    error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                     anyErrors = true;
                 }
                 IExpr expr = decl.expr();
-                // Whether referencing this let-bound variable is itself closed depends on
-                // whether ITS OWN defining expression is closed -- not just on the mere
-                // existence of that expression (a stale check this used to make: a
-                // non-null expression was treated as automatically closed regardless of
-                // its content, missing e.g. (forall ((q Bool)) (let ((r q)) ...)), where
-                // r's value q is itself an outer free variable). Save/restore isClosed
-                // around checking expr the same way visit(IAttributedExpr) does, so this
-                // nested check doesn't consume or duplicate an outer :named check's own
-                // tracking.
+                // The variable's value is closed if it refers to no quantifier- or match-bound variable,
+                // directly or through another let: e.g. in (forall ((q Bool)) (let ((r q)) ...)) r's is not.
+                // With --relax, a :named term may refer to a let-bound variable whose value is closed.
                 ISymbol savedIsClosed = isClosed;
                 isClosed = null;
                 ISort s = expr.accept(this);
@@ -1649,7 +1361,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     @Override
     public /*@Nullable*/ ISort visit(IExpr.IMatch e) throws IVisitor.VisitorException {
         if (!smtConfig.atLeastVersion(SMT.Configuration.SMTLIB.V26)) {
-            error("The match expression requires SMT-LIB " + SMTLIB.V26 + " or later", e.pos());
+            error(e.pos(), "The match expression requires SMT-LIB " + SMTLIB.V26 + " or later");
             return null;
         }
         ISort scrutineeSort = e.expr().accept(this);
@@ -1659,13 +1371,13 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         List<ISymbol> allCtors = (scrutineeSort instanceof ISort.IApplication)
                 ? symTable.datatypeConstructors(((ISort.IApplication)scrutineeSort).family()) : null;
         if (allCtors == null) {
-            error("The scrutinee of a match expression must be of a datatype sort, but has sort "
-                    + pr(scrutineeSort), e.expr().pos());
+            error(e.expr().pos(), "The scrutinee of a match expression must be of a datatype sort, but has sort "
+                    + pr(scrutineeSort));
             return null;
         }
 
         if (e.cases().isEmpty()) {
-            error("A match expression must have at least one case", e.pos());
+            error(e.pos(), "A match expression must have at least one case");
             return null;
         }
 
@@ -1684,7 +1396,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 if (!pat.parenthesized()) {
                     if (Utils.WILDCARD.equals(pat.constructor().value())) {
                         if (!smtConfig.atLeastVersion(SMTLIB.V27)) {
-                            error("The _ wildcard in match patterns requires SMT-LIB V2.7 or later", pat.constructor().pos());
+                            error(pat.constructor().pos(), "The _ wildcard in match patterns requires SMT-LIB V2.7 or later");
                             anyErrors = true;
                         }
                         hasVariableOrWildcard = true;
@@ -1699,6 +1411,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                             hasVariableOrWildcard = true;
                         } else {
                             coveredCtors.add(pat.constructor().value());
+                            linkConstructor(pat.constructor(), 0);
                         }
                     }
                 } else {
@@ -1711,41 +1424,42 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                         // --relax accepts (c) for a nullary constructor c, with the parser's warning
                         coveredCtors.add(pat.constructor().value());
                     } else if (ctorArity == 0) {
-                        error("The constructor " + pat.constructor().value() + " takes no arguments, so its pattern is written without parentheses",
-                                pat.pos());
+                        error(pat.pos(),
+                                "The constructor " + pat.constructor().value() + " takes no arguments, so its pattern is written without parentheses");
                         anyErrors = true;
                     } else if (ctorArity > 0 && ctorArity != arity) {
-                        error("The constructor " + pat.constructor().value() + " takes " + ctorArity
-                                + " argument" + (ctorArity == 1 ? "" : "s") + ", not " + arity, pat.pos());
+                        error(pat.pos(), "The constructor " + pat.constructor().value() + " takes " + ctorArity
+                                + " argument" + (ctorArity == 1 ? "" : "s") + ", not " + arity);
                         anyErrors = true;
                     } else if (ctorSort == null) {
-                        error("Unknown constructor: " + pat.constructor().value(), pat.constructor().pos());
+                        error(pat.constructor().pos(), "Unknown constructor: " + pat.constructor().value());
                         anyErrors = true;
                     } else if (instance == null) {
-                        error("Constructor " + pat.constructor().value() + " has result sort "
-                                + pr(ctorSort.resultSort()) + " but scrutinee has sort " + pr(scrutineeSort),
-                                pat.constructor().pos());
+                        error(pat.constructor().pos(),
+                                "Constructor " + pat.constructor().value() + " has result sort "
+                                + pr(ctorSort.resultSort()) + " but scrutinee has sort " + pr(scrutineeSort));
                         anyErrors = true;
                     } else if (ctorArity < 0) {
-                        error(pat.constructor().value() + " is not a constructor of the datatype " + pr(scrutineeSort),
-                                pat.constructor().pos());
+                        error(pat.constructor().pos(),
+                                pat.constructor().value() + " is not a constructor of the datatype " + pr(scrutineeSort));
                         anyErrors = true;
                     } else {
                         coveredCtors.add(pat.constructor().value());
+                        linkConstructor(pat.constructor(), arity);
                         ISort[] argSorts = instance.argSorts();
                         List<IExpr.ISymbol> params = pat.params();
                         Set<String> patternVarsSeen = new HashSet<>();
                         for (int i = 0; i < params.size(); i++) {
                             if (Utils.WILDCARD.equals(params.get(i).value())) {
                                 if (!smtConfig.atLeastVersion(SMTLIB.V27)) {
-                                    error("The _ wildcard in match patterns requires SMT-LIB V2.7 or later", params.get(i).pos());
+                                    error(params.get(i).pos(), "The _ wildcard in match patterns requires SMT-LIB V2.7 or later");
                                     anyErrors = true;
                                 }
                             } else if (badSymbol(params.get(i)) || shadowsLogic(params.get(i), false)) {
                                 anyErrors = true;
                             } else {
                                 if (!patternVarsSeen.add(params.get(i).value())) {
-                                    error("Duplicate variable in match pattern: " + params.get(i).value(), params.get(i).pos());
+                                    error(params.get(i).pos(), "Duplicate variable in match pattern: " + params.get(i).value());
                                     anyErrors = true;
                                 } else {
                                     currentScope.put(params.get(i), new Variable(params.get(i), argSorts[i], null, false));
@@ -1762,8 +1476,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     } else if (resultSort == null) {
                         resultSort = bodySort;
                     } else if (!resultSort.equals(bodySort)) {
-                        error("Match cases have incompatible sorts: " + pr(resultSort) + " vs. " + pr(bodySort),
-                                mc.body().pos());
+                        error(mc.body().pos(),
+                                "Match cases have incompatible sorts: " + pr(resultSort) + " vs. " + pr(bodySort));
                         anyErrors = true;
                     }
                 }
@@ -1778,7 +1492,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 if (!coveredCtors.contains(ctor.value())) missing.add(ctor.value());
             }
             if (!missing.isEmpty()) {
-                error("Non-exhaustive match: missing constructors: " + String.join(", ", missing), e.pos());
+                error(e.pos(), "Non-exhaustive match: missing constructors: " + String.join(", ", missing));
                 anyErrors = true;
             }
         }
@@ -1797,7 +1511,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         IDefinition def = symTable.lookupSort(f);
         if (def instanceof ISort.IErrorDefinition) {
             ISort.IErrorDefinition ed = (ISort.IErrorDefinition)def;
-            error(ed.errorMessage(), ed.errorPos());
+            error(ed.errorPos(), ed.errorMessage());
             return null;
         }
         s.definition(null);
@@ -1809,22 +1523,21 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             else newargs.add(result);
         }
         if (def == null) {
-            error("No such sort symbol declared: " + pr(f),f.pos());
+            error(f.pos(),"No such sort symbol declared: " + pr(f));
             return null;
         }
+        // a sort name written in the source is linked to its declaration (#230); a sort built in code
+        // shares its nodes, which are left alone. An indexed sort, (_ BitVec 8), is instantiated on first
+        // use (that use becomes the definition's identifier) and its theory states it only in prose, so it
+        // links, as the signature-table operators do, to a shared declaration with no position.
+        if (f.pos() != null) {
+            f.setDeclaration(f instanceof IExpr.IParameterizedIdentifier ? signatureDeclaration(f) : def.identifier());
+        }
         if (args.size() != def.intArity()) {
-            // -> is declared :right-assoc in HO-Core.smt2 -- (-> t1 t2 t3) means
-            // (-> t1 (-> t2 t3)) (SMT-LIB Sec. 3.7.2). This is a narrow, ->-specific
-            // special case, not a general :right-assoc/:left-assoc mechanism: there is
-            // currently no sort-level attribute data model at all to generalize from --
-            // Utils.loadTheory()'s :sorts loop only ever reads a declaration's name and
-            // arity, never any trailing attribute, and ISort.IDefinition/Sort.Family have
-            // no attributes field the way SymbolTable.Entry does for functions. -> is also
-            // the only sort declared with any attribute in any shipped theory file (checked
-            // every :sorts declaration), so there is no present need to generalize this the
-            // way @ needed a real fix (six theory functions needed par-polymorphism there,
-            // not just one).
-            if (Utils.ARROW.equals(f.headSymbol()) && def.intArity() == 2 && args.size() > 2 && !errors) {
+            // A 2-ary sort declared :right-assoc (as -> is in HO-Core) takes the n-ary sugar
+            // (s t1 t2 t3) = (s t1 (s t2 t3)) (#203)
+            if (def instanceof ISort.IFamily && ((ISort.IFamily)def).hasAttribute(":right-assoc")
+                    && def.intArity() == 2 && args.size() > 2 && !errors) {
                 // newargs (not args) since these are the already-type-checked sorts, folded
                 // right-to-left with the same Family.eval() the base 2-arg case already uses
                 ISort result = newargs.get(newargs.size() - 1);
@@ -1834,15 +1547,17 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     pair.add(result);
                     result = def.eval(pair);
                 }
+                // so that Sort.Application.expand can fold this flat form where it is kept as written
+                s.definition(def);
                 return result;
             }
-            error("The sort symbol " + pr(f) + " expects " + def.intArity()
-                    + (def.intArity() == 1 ? " argument" : " arguments") + ", not " + args.size(), s.pos());
+            error(s.pos(), "The sort symbol " + pr(f) + " expects " + def.intArity()
+                    + (def.intArity() == 1 ? " argument" : " arguments") + ", not " + args.size());
             return null;
         }
         if (errors) return null;
         if (s.parenthesized() && args.isEmpty()) {
-            error("The sort symbol " + pr(f) + " takes no parameters, so it is written without parentheses", s.pos());
+            error(s.pos(), "The sort symbol " + pr(f) + " takes no parameters, so it is written without parentheses");
             return null;
         }
         s.definition(def);
@@ -1851,7 +1566,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ISort.IFamily s) throws IVisitor.VisitorException {
-        error("INTERNAL ERROR - unexpected type-checking of a ISort.IFamily " + s, null);
+        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IFamily " + s);
         return null;
     }
 
@@ -1862,13 +1577,14 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ISort.IAbbreviation s) throws IVisitor.VisitorException {
-        error("INTERNAL ERROR - unexpected type-checking of a ISort.IAbbreviation " + s, null);// FIXME - check sort
+        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IAbbreviation " + s);// FIXME - check sort
         return null;
     }
 
     @Override
     public /*@Nullable*/ ISort visit(ISort.IFcnSort s) throws IVisitor.VisitorException {
-        error("INTERNAL ERROR - unexpected type-checking of a ISort.IFcnSort " + s, s.pos());// FIXME - check sort
+        // a symbol-table signature, never parsed as a sort; an API-built declaration can use one (#146)
+        error(s.pos(), "A function signature is not a sort: " + s);
         return null;
     }
 
@@ -1876,7 +1592,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             String cmdName, List<IResponse> errors) {
         if (!smtConfig.atLeastVersion(minVersion)) {
             errors.add(smtConfig.responseFactory.error(
-                "The " + cmdName + " command requires SMT-LIB " + minVersion + " or later", null));
+                null, "The " + cmdName + " command requires SMT-LIB " + minVersion + " or later"));
         }
     }
 
@@ -1910,8 +1626,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             ICommand.Idefine_funs_rec c = (ICommand.Idefine_funs_rec)cmd;
             if (c.declarations().size() != c.bodies().size())
                 errors.add(smtConfig.responseFactory.error(
-                    "The number of function declarations (" + c.declarations().size() +
-                    ") must equal the number of bodies (" + c.bodies().size() + ")", null));
+                    null, "The number of function declarations (" + c.declarations().size() +
+                    ") must equal the number of bodies (" + c.bodies().size() + ")"));
             for (IExpr.IFunctionDeclaration d : c.declarations()) {
                 if (!errors.isEmpty()) break;
                 validateUniqueDeclarations(smtConfig, d.parameters(), errors);
@@ -1934,11 +1650,11 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             ICommand.Ideclare_datatypes c = (ICommand.Ideclare_datatypes)cmd;
             if (c.sortDeclarations().isEmpty()) {
                 errors.add(smtConfig.responseFactory.error(
-                    "Expected at least one sort declaration in declare-datatypes", null));
+                    null, "Expected at least one sort declaration in declare-datatypes"));
             } else if (c.sortDeclarations().size() != c.datatypes().size()) {
                 errors.add(smtConfig.responseFactory.error(
-                    "Number of sort declarations (" + c.sortDeclarations().size() +
-                    ") does not match number of datatype declarations (" + c.datatypes().size() + ")", null));
+                    null, "Number of sort declarations (" + c.sortDeclarations().size() +
+                    ") does not match number of datatype declarations (" + c.datatypes().size() + ")"));
             } else {
                 for (IExpr.ISortDeclaration sd : c.sortDeclarations()) {
                     validateUserId(smtConfig, sd.symbol(), errors);
@@ -1963,8 +1679,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 for (IExpr e : ((ICommand.Icheck_sat_assuming) cmd).terms()) {
                     if (!isLiteralAssumption(e)) {
                         errors.add(smtConfig.responseFactory.error(
-                            "Arguments to check-sat-assuming must be a symbol or (not symbol) in SMT-LIB V2.6 and earlier",
-                            e.pos()));
+                            e.pos(),
+                            "Arguments to check-sat-assuming must be a symbol or (not symbol) in SMT-LIB V2.6 and earlier"));
                         break;
                     }
                 }
@@ -1991,7 +1707,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             String logicName = ((ICommand.Iset_logic) cmd).logic().value();
             if ("ALL".equals(logicName) && !smtConfig.relax && !smtConfig.atLeastVersion(SMT.Configuration.SMTLIB.V25)) {
                 errors.add(smtConfig.responseFactory.error(
-                    "The ALL logic requires SMT-LIB V2.5 or later", null));
+                    null, "The ALL logic requires SMT-LIB V2.5 or later"));
             }
         }
         return errors;
@@ -2009,9 +1725,9 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     private static void validateUserId(SMT.Configuration smtConfig, ISymbol id, List<IResponse> errors) {
         String v = id.value();
         if (v.isEmpty())
-            errors.add(smtConfig.responseFactory.error("User-defined symbols may not be empty strings", id.pos()));
+            errors.add(smtConfig.responseFactory.error(id.pos(), "User-defined symbols may not be empty strings"));
         else if (v.charAt(0) == '@' || v.charAt(0) == '.')
-            errors.add(smtConfig.responseFactory.error("User-defined symbols may not begin with . or @", id.pos()));
+            errors.add(smtConfig.responseFactory.error(id.pos(), "User-defined symbols may not begin with . or @"));
         else badSymbol(smtConfig, id, errors);
     }
 
@@ -2022,8 +1738,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             if (badSymbol(smtConfig, d.parameter(), errors)) return;
             if (!seen.add(d.parameter())) {
                 errors.add(smtConfig.responseFactory.error(
-                    "A name is duplicated in the parameter list: " +
-                    smtConfig.defaultPrinter.toString(d.parameter()), d.parameter().pos()));
+                    d.parameter().pos(), "A name is duplicated in the parameter list: " +
+                    smtConfig.defaultPrinter.toString(d.parameter())));
                 return;
             }
         }
@@ -2036,8 +1752,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             if (badSymbol(smtConfig, p.symbol(), errors)) return;
             if (!seen.add(p.symbol().value())) {
                 errors.add(smtConfig.responseFactory.error(
-                    "A name is duplicated in the parameter list: " +
-                    smtConfig.defaultPrinter.toString(p.symbol()), p.pos()));
+                    p.pos(), "A name is duplicated in the parameter list: " +
+                    smtConfig.defaultPrinter.toString(p.symbol())));
                 return;
             }
         }
@@ -2061,9 +1777,9 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             int actualParams = (params == null) ? 0 : params.size();
             if (k != actualParams) {
                 errors.add(smtConfig.responseFactory.error(
+                    sd.symbol().pos(),
                     "Arity " + k + " of sort " + name +
-                    " does not match the number of sort parameters (" + actualParams + ")",
-                    sd.symbol().pos()));
+                    " does not match the number of sort parameters (" + actualParams + ")"));
                 return;
             }
 
@@ -2074,8 +1790,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     if (badSymbol(smtConfig, p, errors)) return;
                     if (!seen.add(p.value())) {
                         errors.add(smtConfig.responseFactory.error(
-                            "Duplicate sort parameter in datatype declaration: " + p.value(),
-                            p.pos()));
+                            p.pos(),
+                            "Duplicate sort parameter in datatype declaration: " + p.value()));
                         return;
                     }
                 }
@@ -2084,8 +1800,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             // At least one constructor
             if (dt.constructors().isEmpty()) {
                 errors.add(smtConfig.responseFactory.error(
-                    "Datatype " + name + " must have at least one constructor",
-                    sd.symbol().pos()));
+                    sd.symbol().pos(),
+                    "Datatype " + name + " must have at least one constructor"));
                 return;
             }
 
@@ -2096,8 +1812,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     if (badSymbol(smtConfig, sel.symbol(), errors)) return;
                     if (containsDeltaNestedBelowTop(sel.sort(), deltaNames)) {
                         errors.add(smtConfig.responseFactory.error(
-                            "A recursive datatype must not appear nested inside another sort in a selector sort",
-                            sel.sort().pos()));
+                            sel.sort().pos(),
+                            "A recursive datatype must not appear nested inside another sort in a selector sort"));
                         return;
                     }
                 }
@@ -2133,7 +1849,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             String name = sd.symbol().value();
             if (!wellFounded.contains(name)) {
                 errors.add(smtConfig.responseFactory.error(
-                    "Datatype " + name + " is not well-founded (no finite base case)", sd.symbol().pos()));
+                    sd.symbol().pos(), "Datatype " + name + " is not well-founded (no finite base case)"));
             }
         }
     }
@@ -2193,14 +1909,14 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 String ctorName = ctor.symbol().value();
                 if (!newNames.add(ctorName) || symTable.lookup(ctor.symbol()) != null) {
                     errors.add(smtConfig.responseFactory.error(
-                        "Constructor " + ctorName + " is already defined", ctor.symbol().pos()));
+                        ctor.symbol().pos(), "Constructor " + ctorName + " is already defined"));
                     return errors;
                 }
                 for (IExpr.ISelector sel : ctor.selectors()) {
                     String selName = sel.symbol().value();
                     if (!newNames.add(selName) || symTable.lookup(sel.symbol()) != null) {
                         errors.add(smtConfig.responseFactory.error(
-                            "Selector " + selName + " is already defined", sel.symbol().pos()));
+                            sel.symbol().pos(), "Selector " + selName + " is already defined"));
                         return errors;
                     }
                 }

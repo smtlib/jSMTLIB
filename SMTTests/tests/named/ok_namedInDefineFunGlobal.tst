@@ -1,0 +1,10 @@
+; With :global-declarations, a define-fun label survives pop, as the definition does (#244).
+(set-option :global-declarations true)
+(set-logic ALL)
+(declare-fun y () Bool)
+(push 1)
+(define-fun c () Bool (! (not y) :named p))
+(pop 1)
+(assert c)
+(assert (not p))
+(check-sat)

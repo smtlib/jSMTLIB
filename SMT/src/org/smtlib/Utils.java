@@ -89,6 +89,27 @@ public class Utils {
     /** The string designating an option item */
     public static final String GLOBAL_DECLARATIONS = ":global-declarations";
 
+    /** The standard options introduced after SMT-LIB 2.0, with their version; the option tables
+     *  (boolOptions, defaults) list them all, and {@link #isOption} says whether one exists in the
+     *  configured version, which is known only once a script sets it (#201) */
+    public static final Map<String,SMTLIB> optionSince = Map.of(PRODUCE_ASSERTIONS, SMTLIB.V25,
+            GLOBAL_DECLARATIONS, SMTLIB.V25);
+
+    /** False for a standard option that the configured SMT-LIB version does not have (yet, or any more,
+     *  unless --relax keeps it); such an option is then an unknown one (not type-checked, no default,
+     *  not acted on) */
+    public boolean isOption(String option) {
+        SMTLIB since = optionSince.get(option);
+        if (since != null && !smtConfig.atLeastVersion(since)) return false;
+        return !isRemovedOption(option);
+    }
+
+    /** Whether the option is one the configured SMT-LIB version removed, and --relax does not keep it */
+    public boolean isRemovedOption(String option) {
+        SMTLIB until = optionUntil.get(option);
+        return until != null && smtConfig.atLeastVersion(until) && !smtConfig.relax;
+    }
+
     /** The string designating an option item */
     public static final String RANDOM_SEED = ":random-seed";
 
@@ -100,6 +121,9 @@ public class Utils {
 
     /** The string designating an option item */
     public static final String EXPAND_DEFINITIONS = ":expand-definitions";
+
+    /** The standard options a later SMT-LIB version removed, with the version that removed them */
+    public static final Map<String,SMTLIB> optionUntil = Map.of(EXPAND_DEFINITIONS, SMTLIB.V25);
 
     /** The string designating an option item */
     public static final String REGULAR_OUTPUT_CHANNEL = ":regular-output-channel";
@@ -122,8 +146,9 @@ public class Utils {
     /** The string designating an option item */
     public static final String PRODUCE_MODELS = ":produce-models";
 
-    /** The standard options that may be set only in start mode, i.e. before set-logic (SMT-LIB 2.7, 4.1.7) */
-    public static final Set<String> startModeOptions = Set.of(GLOBAL_DECLARATIONS, INTERACTIVE_MODE,
+    /** The standard options that may be set only in start mode, i.e. before set-logic (SMT-LIB 2.7, 4.1.7;
+     *  :expand-definitions, SMT-LIB 2.0 only) */
+    public static final Set<String> startModeOptions = Set.of(EXPAND_DEFINITIONS, GLOBAL_DECLARATIONS, INTERACTIVE_MODE,
             PRODUCE_ASSERTIONS, PRODUCE_ASSIGNMENTS, PRODUCE_MODELS, PRODUCE_PROOFS, PRODUCE_UNSAT_ASSUMPTIONS,
             PRODUCE_UNSAT_CORES, RANDOM_SEED);
 
@@ -302,6 +327,10 @@ public class Utils {
     static public final ISymbol BVSADDO = new SMTExpr.Symbol("bvsaddo".intern());
     static public final ISymbol BVUMULO = new SMTExpr.Symbol("bvumulo".intern());
     static public final ISymbol BVSMULO = new SMTExpr.Symbol("bvsmulo".intern());
+    /** QF_BV overflow predicates added in 2023. */
+    static public final ISymbol BVUSUBO = new SMTExpr.Symbol("bvusubo".intern());
+    static public final ISymbol BVSSUBO = new SMTExpr.Symbol("bvssubo".intern());
+    static public final ISymbol BVSDIVO = new SMTExpr.Symbol("bvsdivo".intern());
 
     /** Canonical ISymbol form of BITVEC, for structural comparison against a parsed
      * identifier's head symbol (see TypeChecker.isBitVec() and SymbolTable's bit-vector
@@ -582,10 +611,10 @@ public class Utils {
         {
             // Initializing all the standard smtConfig keywords
             boolOptions.add(PRINT_SUCCESS);
-            boolOptions.add(EXPAND_DEFINITIONS); // Is deprecated in V2.5, but we keep it anyway
+            boolOptions.add(EXPAND_DEFINITIONS); // SMT-LIB 2.0 only (optionUntil)
             boolOptions.add(INTERACTIVE_MODE);
-            if (smtConfig.atLeastVersion(SMTLIB.V25)) boolOptions.add(PRODUCE_ASSERTIONS);
-            if (smtConfig.atLeastVersion(SMTLIB.V25)) boolOptions.add(GLOBAL_DECLARATIONS);
+            boolOptions.add(PRODUCE_ASSERTIONS);
+            boolOptions.add(GLOBAL_DECLARATIONS);
             boolOptions.add(PRODUCE_PROOFS);
             boolOptions.add(PRODUCE_UNSAT_CORES);
             boolOptions.add(PRODUCE_UNSAT_ASSUMPTIONS);
@@ -599,8 +628,8 @@ public class Utils {
             defaults.put(PRINT_SUCCESS, TRUE);
             defaults.put(EXPAND_DEFINITIONS, FALSE); 
             defaults.put(INTERACTIVE_MODE, FALSE);
-            if (smtConfig.atLeastVersion(SMTLIB.V25)) defaults.put(PRODUCE_ASSERTIONS, FALSE);
-            if (smtConfig.atLeastVersion(SMTLIB.V25)) defaults.put(GLOBAL_DECLARATIONS, FALSE);
+            defaults.put(PRODUCE_ASSERTIONS, FALSE);
+            defaults.put(GLOBAL_DECLARATIONS, FALSE);
             defaults.put(PRODUCE_PROOFS, FALSE);
             defaults.put(PRODUCE_UNSAT_CORES, FALSE);
             defaults.put(PRODUCE_UNSAT_ASSUMPTIONS, FALSE);
@@ -638,7 +667,7 @@ public class Utils {
                 for (String d : path.split(File.pathSeparator)) {
                     if (!new File(d).isDirectory()) {
                         throw new SMTLIBException(smtConfig.responseFactory.error(
-                                "Invalid logic path: \"" + d + "\" is not a directory", pos));
+                                pos, "Invalid logic path: \"" + d + "\" is not a directory"));
                     }
                 }
                 for (String d : path.split(File.pathSeparator)) {
@@ -656,20 +685,19 @@ public class Utils {
             if (smtConfig.smtlib != null) {
                 SMTLIB cv = smtConfig.smtlib;
                 SMTLIB latest = SMTLIB.values()[SMTLIB.values().length - 1];
-                if (cv != null && cv != latest) candidates.add(cv.id + "/" + filename);
+                if (cv != latest) candidates.add(cv.id + "/" + filename);
             }
             candidates.add(filename);
             for (String candidate : candidates) {
                 URL url = ClassLoader.getSystemResource(candidate);
                 if (url != null) return url.openStream();
             }
-            throw new SMTLIBException(smtConfig.responseFactory.error(
+            throw new SMTLIBException(smtConfig.responseFactory.error(pos,
                     path == null ? "No logic file found for " + name
-                            : "No logic file found for " + name + " on path \"" + path + "\"",
-                    pos));
+                            : "No logic file found for " + name + " on path \"" + path + "\""));
         } catch (IOException e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
-                    "Failed to open logic file for " + name + ": " + e, pos));
+                    pos, "Failed to open logic file for " + name + ": " + e));
         }
     }
 
@@ -701,12 +729,12 @@ public class Utils {
             return logic;
         } catch (IParser.ParserException e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
-                    "Failed to parse the logic file for " + name + ": " + e, e.pos()));
+                    e.pos(), "Failed to parse the logic file for " + name + ": " + e));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
-                    "Failed to read the logic file for " + name + ": " + e, null));
+                    null, "Failed to read the logic file for " + name + ": " + e));
         } finally {
         }
     }
@@ -772,14 +800,14 @@ public class Utils {
             return th;
         } catch (IParser.ParserException e) {
             throw new SMTLIBException(smtConfig.log.logError(smtConfig.responseFactory.error(
-                    "Failed to parse the theory file " + name + " in " + path
-                            + ": " + e, e.pos())));
+                    e.pos(), "Failed to parse the theory file " + name + " in " + path
+                            + ": " + e)));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {
             throw new SMTLIBException(smtConfig.log.logError(smtConfig.responseFactory.error(
-                    "Failed to read the theory file " + name + " in " + path
-                            + ": " + e, null)));
+                    null, "Failed to read the theory file " + name + " in " + path
+                            + ": " + e)));
         } finally {
         }
     }
@@ -834,6 +862,7 @@ public class Utils {
             // each theory clear the flags the previous ones set.
             symTable.bitVectorTheorySet |= theoryName.equals("Fixed_Size_BitVectors") || theoryName.equals("FixedSizeBitVectors");
             symTable.realsIntsTheorySet |= theoryName.equals("Reals_Ints");
+            symTable.intsTheorySet |= theoryName.equals("Ints");
             symTable.floatingPointTheorySet |= theoryName.equals("FloatingPoint");
         }
         return response;
@@ -883,6 +912,7 @@ public class Utils {
                     // plain assignment would leave only the last theory's flag set.
                     symTable.bitVectorTheorySet |= tname.equals("Fixed_Size_BitVectors") || tname.equals("FixedSizeBitVectors");
                     symTable.realsIntsTheorySet |= tname.equals("Reals_Ints");
+                    symTable.intsTheorySet |= tname.equals("Ints");
                     symTable.floatingPointTheorySet |= tname.equals("FloatingPoint");
                 }
             } else {
@@ -914,6 +944,21 @@ public class Utils {
                     return smtConfig.responseFactory.error("Ill-formed attribute in the declaration of sort " + name + ": " + key);
                 }
                 List<IExpr.IAttribute<?>> attrs = parseAttributeTail(iter2, key);
+                for (IExpr.IAttribute<?> a : attrs) {
+                    String kw = a.keyword().value();
+                    if (kw.equals(":right-assoc")) {
+                        if (a.attrValue() != null) {
+                            return smtConfig.responseFactory.error("The :right-assoc attribute takes no value (declaration of sort " + name + "), in theory " + theoryName);
+                        }
+                        if (arity.intValue() != 2) {
+                            return smtConfig.responseFactory.error("The :right-assoc attribute of sort " + name + " needs arity 2, in theory " + theoryName);
+                        }
+                    } else if (SymbolTable.ASSOC_ATTRIBUTES.contains(kw)) {
+                        smtConfig.log.logWarning(a.keyword().pos(),
+                                "The " + kw + " attribute has no meaning on a sort declaration and is ignored (sort "
+                                + name + ", in theory " + theoryName + ")");
+                    }
+                }
                 symTable.addLogicSymbol(name, true);
                 // Float16/Float32/Float64/Float128 are synonyms for (_ FloatingPoint eb sb)
                 // instances, which SymbolTable.lookupSort provides; registered here they would
@@ -1004,8 +1049,11 @@ public class Utils {
             ISort result = sorts.remove(sorts.size() - 1);
             List<IExpr.IAttribute<?>> attrs = parseAttributeTail(iter2, key);
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(sorts.toArray(new ISort[sorts.size()]), result);
+            SymbolTable.Entry entry = new SymbolTable.Entry(sym, fcnSort, attrs, null);
+            String bad = symTable.checkAttributes(entry);
+            if (bad != null) return smtConfig.responseFactory.error(bad + ", in theory " + theoryName);
             symTable.addLogicSymbol(sym, false);
-            boolean b = symTable.add(new SymbolTable.Entry(sym, fcnSort, attrs, null), true, true);
+            boolean b = symTable.add(entry, true, true);
             if (!b) return smtConfig.responseFactory.error("Failed to add to symbol table: " + smtConfig.defaultPrinter.toString(sym) + " " + smtConfig.defaultPrinter.toString(fcnSort));
             if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Added symbol " + name);
         }
@@ -1063,8 +1111,11 @@ public class Utils {
             ISort result = sorts.remove(sorts.size() - 1);
             List<IExpr.IAttribute<?>> attrs = parseAttributeTail(iter2, key);
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(sorts.toArray(new ISort[sorts.size()]), result);
+            SymbolTable.Entry entry = new SymbolTable.Entry(sym, fcnSort, attrs, params);
+            String bad = symTable.checkAttributes(entry);
+            if (bad != null) return smtConfig.responseFactory.error(bad + ", in theory " + theoryName);
             symTable.addLogicSymbol(sym, false);
-            boolean b = symTable.add(new SymbolTable.Entry(sym, fcnSort, attrs, params), true, true);
+            boolean b = symTable.add(entry, true, true);
             if (!b) return smtConfig.responseFactory.error("Failed to add to symbol table: " + smtConfig.defaultPrinter.toString(sym));
             if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Added symbol " + sym.value());
         } finally {
@@ -1128,5 +1179,11 @@ public class Utils {
         RuntimeException e = new RuntimeException("Utils.jacocoNeverExecuted is unexpectedly called");
         System.out.println(e.getMessage());
         e.printStackTrace(System.out);
+    }
+
+    /** An error message if the numeral, used as an index, is too large for an int (#188); else null */
+    public static /*@Nullable*/ String indexTooLarge(IExpr.INumeral n) {
+        return n.value().bitLength() > 31
+                ? "The index " + n.value() + " is too large (at most " + Integer.MAX_VALUE + ")" : null;
     }
 }

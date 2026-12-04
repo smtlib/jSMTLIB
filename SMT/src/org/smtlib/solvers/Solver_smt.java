@@ -5,6 +5,7 @@
  */
 package org.smtlib.solvers;
 
+import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 
@@ -38,44 +39,22 @@ public class Solver_smt extends AbstractSolver implements ISolver {
 
     /** Creates an instance of the adapter */
     public Solver_smt(SMT.Configuration smtConfig, /*@NonNull*/ String executable) {
-        this.smtConfig = smtConfig;
-        cmds = cmd(executable);
-        // prompt() returns "\n": Solver_z3_recent's own class doc independently confirms
-        // this is the right end marker for a solver that (like every adapter this class
-        // still supports) doesn't print an interactive prompt.
-        solverProcess = new SolverProcess(cmds,prompt(),smtConfig.logfile,StandardCharsets.UTF_8);
+        this(smtConfig, new String[] { executable });
     }
 
+    /** Launches the given command; a subclass computes its command before calling this (#198) */
     public Solver_smt(SMT.Configuration smtConfig, /*@NonNull*/ String[] args) {
         this.smtConfig = smtConfig;
         cmds = args;
-        solverProcess = new SolverProcess(cmds,prompt(),smtConfig.logfile,StandardCharsets.UTF_8);
-    }
-
-    public String[] cmd(String exec) {
-        return new String[] { exec };
-    }
-
-    public String prompt() {
-        return "\n";
+        // "\n": the solvers this adapter serves print no interactive prompt (as Solver_z3_recent's doc says)
+        solverProcess = new SolverProcess(cmds,"\n",smtConfig.logfile,StandardCharsets.UTF_8);
     }
 
     @Override
-    public IResponse start() {
-        try {
-            solverProcess.start(false);
-            if (smtConfig.solverVerbosity > 0) solverProcess.sendNoListen("(set-option :verbosity ",Integer.toString(smtConfig.solverVerbosity),")");
-            //if (!smtConfig.batch) solverProcess.sendNoListen("(set-option :interactive-mode true)"); // FIXME - not sure we can do this - we'll lose the feedback
-            // Can't turn off printing success, or we get no feedback
-            //if (smtConfig.nosuccess) solverProcess.sendAndListen("(set-option :print-success false)");
-            solverProcess.sendAndListen("(set-option :print-success true)", "\n");
-            IResponse seed = sendSeed();
-            if (seed != null) return seed;
-            if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Started " + smtConfig.solvername);
-            return smtConfig.responseFactory.success();
-        } catch (Exception e) {
-            return smtConfig.responseFactory.error("Failed to start process " + cmds[0] + " : " + e.getMessage());
-        }
+    protected IResponse afterStart() throws IOException {
+        // Can't turn off printing success, or we get no feedback
+        solverProcess.sendAndListen("(set-option :print-success true)", "\n");
+        return null;
     }
 
     /** Translates an S-expression into SMT syntax; this solver uses the standard

@@ -1,0 +1,4 @@
+success
+(error "<stdin>:4:2: Syntax Error")
+(error "<stdin>:5:9: Unknown function symbol p.")
+sat

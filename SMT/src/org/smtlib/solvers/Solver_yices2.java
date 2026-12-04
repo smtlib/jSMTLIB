@@ -10,6 +10,7 @@ package org.smtlib.solvers;
 //   get-values get-assignment get-proof get-unsat-core
 //   some error detection and handling
 
+import java.io.IOException;
 import org.smtlib.*;
 import org.smtlib.IExpr.IKeyword;
 
@@ -39,11 +40,12 @@ public class Solver_yices2 extends Solver_smt implements ISolver {
     }
 
     /** Creates an instance of the yices2 solver */
-    public Solver_yices2(SMT.Configuration smtConfig, /*@NonNull*/ String command) {
-        super(smtConfig, command);
+    public Solver_yices2(SMT.Configuration smtConfig, /*@NonNull*/ String executable) {
+        super(smtConfig, command(smtConfig, executable));
     }
 
-    public String[] cmd(String exec) {
+    /** The command line for the executable */
+    static String[] command(SMT.Configuration smtConfig, String exec) {
         java.util.List<String> args = new java.util.ArrayList<String>(
                 java.util.Arrays.asList(exec, "--incremental", "--interactive"));
         // yices2 has exactly one timeout flag, --timeout=<seconds>, applying per check-sat
@@ -71,22 +73,14 @@ public class Solver_yices2 extends Solver_smt implements ISolver {
     }
 
     @Override
-    public IResponse start() {
-        try {
-            solverProcess.start(false);
-            // FIXME - enable the following lines when the Z3 solver supports them
-//            if (smtConfig.solverVerbosity > 0) solverProcess.sendNoListen("(set-option :verbosity ",Integer.toString(smtConfig.solverVerbosity),")");
-//            if (!smtConfig.batch) solverProcess.sendNoListen("(set-option :interactive-mode true)"); // FIXME - not sure we can do this - we'll lose the feedback
-            // Can't turn off printing success, or we get no feedback
-//            solverProcess.sendAndListen("(set-option :print-success true)\n"); // Z3 4.4.0 needs this because it mistakenly has the default for :print-success as false
-            //if (smtConfig.nosuccess) solverProcess.sendAndListen("(set-option :print-success false)");
-            IResponse seed = sendSeed();
-            if (seed != null) return seed;
-            if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Started yices2 ");
-            return smtConfig.responseFactory.success();
-        } catch (Exception e) {
-            return smtConfig.responseFactory.error("Failed to start process " + cmds[0] + " : " + e.getMessage());
-        }
+    protected IResponse afterStart() throws IOException {
+        // Can't turn off printing success, or we get no feedback
+        return null;
+    }
+
+    @Override
+    protected String startedName() {
+        return "yices2 ";
     }
 
     // parseResponse() used to be overridden here (pushed down from Solver_smt) for two
@@ -99,7 +93,7 @@ public class Solver_yices2 extends Solver_smt implements ISolver {
     // in a bogus error response. AbstractSolver's default (a real S-expression parse) is
     // correct for current yices2.
     //
-    // get_option() used to be overridden here too, unwrapping a Response.Seq that current
+    // get_option() used to be overridden here too, unwrapping a Response.AttributeList that current
     // yices2 apparently no longer produces: tried 13 different option keys (booleans,
     // strings, numerals, unsupported cases) against a real yices2 binary and never
     // triggered the wrapped shape the override was unwrapping. Removed rather than kept as
@@ -113,7 +107,7 @@ public class Solver_yices2 extends Solver_smt implements ISolver {
     // every real sat/unsat result with "unknown". Removed; AbstractSolver's default
     // check_sat() (just "(check-sat)", trusted as-is) is correct. The timeout it used to
     // apply via a runtime "(set-timeout N)" command is now applied at startup instead,
-    // via the --timeout=N CLI flag (see cmd()), matching how Solver_z3_recent applies
+    // via the --timeout=N CLI flag (see command()), matching how Solver_z3_recent applies
     // its timeout as a CLI flag rather than a runtime command.
 
     /** yices2 answers get-info :status with the last set-info :status value, but with

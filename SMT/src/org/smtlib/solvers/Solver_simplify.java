@@ -102,7 +102,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** Constructor with standard signature for invocation through reflection */
     public Solver_simplify(SMT.Configuration smtConfig, String executable) {
         this.smtConfig = smtConfig;
-        options.putAll(smt().utils.defaults);
+        Solver_test.putDefaults(options, smtConfig.utils);
         this.symTable = new SymbolTable(smtConfig);
         cmds[0] = executable;
         solverProcess = new SolverProcess(cmds,">\t",smtConfig.logfile,StandardCharsets.UTF_8);
@@ -112,19 +112,30 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
      *  the executable form adds */
     public Solver_simplify(SMT.Configuration smtConfig, String[] command) {
         this.smtConfig = smtConfig;
-        options.putAll(smt().utils.defaults);
+        Solver_test.putDefaults(options, smtConfig.utils);
         this.symTable = new SymbolTable(smtConfig);
         cmds = command;
         solverProcess = new SolverProcess(cmds,">\t",smtConfig.logfile,StandardCharsets.UTF_8);
     }
 
+    /** Simplify has no random seed (start reports --seed ignored) */
+    @Override
+    protected boolean hasSeedOption() {
+        return false;
+    }
+
+    /** Overrides AbstractSolver.start(): Simplify is started listening (start(true)), and a failure is
+     *  reported by the process itself rather than as a start error */
     @Override
     public IResponse start() {
+        recordStartupSettings();
         assertionSetStack.add(0,new LinkedList<IExpr>());
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#start " + solverName());
         solverProcess.start(true);
         reportSeedIgnored();
         try {
+            IResponse settings = applyStartupSettings();
+            if (settings != null) return settings;
             if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Started simplify");
             solverProcess.sendAndListen("(BG_PUSH (FORALL (B X Y) (IMPLIES (EQ B |@true|) (EQ (" + ite_term + " B X Y) X))))\n");
             solverProcess.sendAndListen("(BG_PUSH (FORALL (B X Y) (IMPLIES (NEQ B |@true|) (EQ (" + ite_term + " B X Y) Y))))\n");
@@ -167,7 +178,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before an assert command is issued");
         }
-        List<IResponse> errs = TypeChecker.checkAssertion(this.symTable,expr);
+        List<IResponse> errs = TypeChecker.checkAssertion(this.symTable,expr,isGlobal());
         if (errs != null && !errs.isEmpty()) {
             return errs.get(0);
         }
@@ -177,22 +188,28 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         assertionSetStack.get(0).add(expr);
         checkSatStatus = null;
         try {
-            String translatedSexpr = translate(expr);
+            Translator t = new Translator(smtConfig, "ALL".equals(logicSet), symTable);
+            String translatedSexpr = expr.accept(t);
             if (translatedSexpr == null) {
-                return smtConfig.responseFactory.error("Failure in translating expression: " + smtConfig.defaultPrinter.toString(expr), expr.pos());
+                return smtConfig.responseFactory.error(expr.pos(), "Failure in translating expression: " + smtConfig.defaultPrinter.toString(expr));
             }
             conjunction = conjunction + " \n" + translatedSexpr;
+            // The definitions of the assertion's :named labels, global as the labels are (#225)
+            for (String d: t.definitions) {
+                if (isGlobal()) globalAxioms = globalAxioms + " \n" + d;
+                else conjunction = conjunction + " \n" + d;
+            }
             //String s = solverProcess.sendAndListen("(BG_PUSH ",translatedSexpr," )\r\n");
             //System.out.println("HEARD: " + s);
         } catch (VisitorException e) {
-            return smtConfig.responseFactory.error(e.getMessage(),e.pos);
+            return smtConfig.responseFactory.error(e.pos,e.getMessage());
         }
         return smtConfig.responseFactory.success();
     }
 
     /** True if :global-declarations has been set. */
     private boolean isGlobal() {
-        return Utils.TRUE.equals(options.get(Utils.GLOBAL_DECLARATIONS));
+        return smtConfig.utils.isOption(Utils.GLOBAL_DECLARATIONS) && Utils.TRUE.equals(options.get(Utils.GLOBAL_DECLARATIONS));
     }
 
     /** See {@link Solver_test#encode}. */
@@ -200,24 +217,27 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         return id.toString();
     }
 
-    /** Transplanted from {@link Solver_test#reset()}: this class has no real process
-     *  operation to ask for a reset (Simplify's protocol has no such concept), so this
-     *  remains an entirely local, client-side reset exactly as it was as an inherited
-     *  Solver_test method -- it does not, and did not before this restructuring, reset any
-     *  BG_PUSH state already accumulated in the real Simplify process itself. */
+    /** A local reset: Simplify's protocol has no reset. The BG_PUSH (EQ 0 0) levels of open
+     *  scopes stay in the process, which is harmless since they are trivially true. */
     @Override
     public IResponse reset() {
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#reset " + solverName());
         assertionSetStack.clear();
         assertionSetStack.add(0,new LinkedList<IExpr>());
         symTable.clear(false);
+        conjunction = "";
+        pushesStack.clear();
+        pushesStack.add("");
         globalAxioms = "";
         logicSet = null;
-        options.putAll(smt().utils.defaults);
-        ((org.smtlib.impl.Response.Factory)smtConfig.responseFactory).printSuccess = true;
-        smtConfig.verbose = 0;
-        smtConfig.log.setChannels(smtConfig.stdout, smtConfig.stderr);
+        Solver_test.putDefaults(options, smtConfig.utils);
         checkSatStatus = null;
+        try {
+            IResponse settings = applyStartupSettings();
+            if (settings != null) return settings;
+        } catch (IOException e) {
+            return smtConfig.responseFactory.error("Failed to reapply the startup settings: " + e.getMessage());
+        }
         return smtConfig.responseFactory.success();
     }
 
@@ -234,6 +254,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             // ignore - clearing sorts is best-effort hygiene, not correctness-critical
         }
         assertionSetStack.get(0).clear();
+        conjunction = "";
         if (!isGlobal()) {
             symTable.clear(true);
         }
@@ -285,10 +306,13 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     @Override
     public IResponse define_fun_rec(Idefine_fun_rec cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a define-fun-rec command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-fun-rec command is issued");
         }
-        List<IResponse> list = TypeChecker.checkFcnRec(symTable, isGlobal(), cmd.symbol(),
+        // checked only for its errors: the command is unsupported, so it defines nothing (#247)
+        symTable.push();
+        List<IResponse> list = TypeChecker.checkFcnRec(symTable, false, cmd.symbol(),
                 cmd.parameters(), cmd.resultSort(), cmd.expression());
+        symTable.pop();
         if (!list.isEmpty()) return list.get(0);
         return smtConfig.responseFactory.unsupported();
     }
@@ -297,10 +321,13 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     @Override
     public IResponse define_funs_rec(Idefine_funs_rec cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a define-funs-rec command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-funs-rec command is issued");
         }
-        List<IResponse> list = TypeChecker.checkFcnsRec(symTable, isGlobal(),
+        // checked only for its errors: the command is unsupported, so it defines nothing (#247)
+        symTable.push();
+        List<IResponse> list = TypeChecker.checkFcnsRec(symTable, false,
                 cmd.declarations(), cmd.bodies());
+        symTable.pop();
         if (!list.isEmpty()) return list.get(0);
         return smtConfig.responseFactory.unsupported();
     }
@@ -318,7 +345,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     @Override
     public IResponse declare_datatype(Ideclare_datatype cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-datatype command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-datatype command is issued");
         }
         List<IResponse> nameErrors = TypeChecker.validateDatatypeNames(symTable, smtConfig,
                 Collections.singletonList(cmd.sortDeclaration()),
@@ -331,7 +358,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     @Override
     public IResponse declare_datatypes(Ideclare_datatypes cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-datatypes command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-datatypes command is issued");
         }
         List<IResponse> nameErrors = TypeChecker.validateDatatypeNames(symTable, smtConfig,
                 cmd.sortDeclarations(), cmd.datatypes());
@@ -394,22 +421,21 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse declare_fun(Ideclare_fun cmd) {
         IResponse res = declareFunLocal(cmd);
         if (res.isError()) return res;
-        if (cmd.resultSort().isBool()) addBoolRange(cmd.symbol(), cmd.argSorts().size());
+        addRange(cmd.symbol(), cmd.argSorts().size(), cmd.resultSort());
         return res;
     }
 
-    /** A Bool-valued function is a term function in Simplify, its values |@true| and |@false|; this
-     *  adds that constraint, which pop removes with the declaration unless declarations are global */
-    private void addBoolRange(ISymbol f, int arity) {
+    /** A Bool-valued function is a term function in Simplify, its values |@true| and |@false|, and a
+     *  function of a declared sort has values of that sort (see {@link Translator#sortRange}); this adds
+     *  that constraint, which pop removes with the declaration unless declarations are global */
+    private void addRange(ISymbol f, int arity, ISort resultSort) {
         String name = new Translator(smtConfig).name(f);
-        String axiom;
-        if (arity == 0) {
-            axiom = Translator.boolRange(name);
-        } else {
-            StringBuilder vars = new StringBuilder();
-            for (int i = 0; i < arity; i++) vars.append(" X").append(i);
-            axiom = "(FORALL (" + vars.substring(1) + ") " + Translator.boolRange("(" + name + vars + ")") + ")";
-        }
+        StringBuilder vars = new StringBuilder();
+        for (int i = 0; i < arity; i++) vars.append(" X").append(i);
+        String app = arity == 0 ? name : "(" + name + vars + ")";
+        String range = resultSort.isBool() ? Translator.boolRange(app) : Translator.sortRange(app, resultSort, symTable);
+        if (range == null) return;
+        String axiom = arity == 0 ? range : "(FORALL (" + vars.substring(1) + ") " + range + ")";
         if (isGlobal()) globalAxioms = globalAxioms + " \n" + axiom;
         else conjunction = conjunction + " \n" + axiom;
     }
@@ -418,7 +444,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse define_fun(Idefine_fun cmd) {
         IResponse res = defineFunLocal(cmd);
         if (res.isError()) return res;
-        if (cmd.resultSort().isBool()) addBoolRange(cmd.symbol(), cmd.parameters().size());
+        addRange(cmd.symbol(), cmd.parameters().size(), cmd.resultSort());
         // Define by an axiom: (= f body) for a constant,
         // (forall (params) (= (f params) body)) otherwise.
         // FIXME - inline definitions instead (#164)
@@ -434,12 +460,15 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         // Not via assertExpr: the axiom is internal, so neither restricted by the logic
         // (it may be quantified in a QF logic) nor reported by get-assertions
         TypeChecker tc = new TypeChecker(symTable);
+        tc.defineLabels = false; // the body's labels were defined with the definition (#244)
         try {
             axiom.accept(tc);
             if (!tc.result.isEmpty()) return tc.result.get(0);
-            conjunction = conjunction + " \n" + translate(axiom);
+            // A global definition outlives pop and reset-assertions, so its axiom does too
+            if (isGlobal()) globalAxioms = globalAxioms + " \n" + translate(axiom);
+            else conjunction = conjunction + " \n" + translate(axiom);
         } catch (VisitorException e) {
-            return smtConfig.responseFactory.error(e.getMessage(),e.pos);
+            return smtConfig.responseFactory.error(e.pos,e.getMessage());
         }
         checkSatStatus = null;
         return res;
@@ -496,12 +525,12 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     private boolean unknownIncomplete = false;
 
     @Override
-    public IResponse set_logic(String logicName, /*@Nullable*/ IPos pos) {
+    public IResponse set_logic(/*@Nullable*/ IPos pos, String logicName) {
         if (!supportedLogics.matcher(logicName).matches()) {
-            return smtConfig.responseFactory.error("The simplify solver does not support the " + logicName + " logic",pos);
+            return smtConfig.responseFactory.error(pos,"The simplify solver does not support the " + logicName + " logic");
         }
         boolean lSet = logicSet != null;
-        IResponse status = setLogicLocal(logicName,pos);
+        IResponse status = setLogicLocal(pos,logicName);
         if (!status.isOK()) return status;
         if (lSet) {
             pushesStack.clear();
@@ -519,7 +548,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (option.value().equals(Utils.PRODUCE_MODELS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_PROOFS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_UNSAT_CORES)) return smtConfig.responseFactory.unsupported();
-//        if (option.value().equals(":expand-definitions") && smtConfig.atLeastVersion(SMTLIB.V25)) return smtConfig.responseFactory.unsupported();
+        // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
+        if (smtConfig.utils.isRemovedOption(option.value())) return smtConfig.responseFactory.unsupported();
 
         return setOptionLocal(option,value);
     }
@@ -529,7 +559,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse get_option(IKeyword key) {
         String option = key.value();
         if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
-        IAttributeValue value = options.get(option);
+        if (Utils.PRINT_SUCCESS.equals(option)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        IAttributeValue value = Solver_test.optionValue(options, smtConfig.utils, option);
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }
@@ -576,7 +607,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a get-assertions command is issued");
         }
-        if (!smtConfig.relax && !Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_ASSERTIONS)))) {
+        if (!smtConfig.relax && !Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.produceAssertionsKey(smtConfig))))) {
             return smtConfig.responseFactory.error("The get-assertions command is only valid if " + Utils.produceAssertionsKey(smtConfig) + " has been enabled");
         }
         List<IExpr> combined = new LinkedList<IExpr>();
@@ -674,7 +705,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     @Override
     public IResponse declare_const(Ideclare_const cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-const command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-const command is issued");
         }
         String encodedName = encode(cmd.symbol());
         List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), new LinkedList<ISort>(), cmd.resultSort(),cmd.pos());
@@ -683,10 +714,10 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
             if (symTable.add(entry, isGlobal(), smtConfig.relax)) {
                 checkSatStatus = null;
-                if (cmd.resultSort().isBool()) addBoolRange(cmd.symbol(), 0);
+                addRange(cmd.symbol(), 0, cmd.resultSort());
                 return smtConfig.responseFactory.success();
             } else {
-                return smtConfig.responseFactory.error("Symbol " + encodedName + " is already defined",cmd.symbol().pos());
+                return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
             return list.get(0);
@@ -700,24 +731,26 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
      *  restructuring. */
     private IResponse declareFunLocal(Ideclare_fun cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-fun command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-fun command is issued");
         }
         if (cmd.parameters() != null && !smtConfig.relax) {
-            return smtConfig.responseFactory.error("A par-polymorphic function declaration requires --relax", cmd.symbol().pos());
+            return smtConfig.responseFactory.error(cmd.symbol().pos(), "A par-polymorphic function declaration requires --relax");
         }
         if (!cmd.attributes().isEmpty() && !smtConfig.relax) {
-            return smtConfig.responseFactory.error("Function attributes on declare-fun require --relax", cmd.symbol().pos());
+            return smtConfig.responseFactory.error(cmd.symbol().pos(), "Function attributes on declare-fun require --relax");
         }
         String encodedName = encode(cmd.symbol());
-        List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.argSorts(),cmd.resultSort(),cmd.pos());
+        List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.parameters(), cmd.argSorts(), cmd.resultSort(), cmd.pos());
         if (list.isEmpty()) {
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(cmd.argSorts().toArray(new ISort[cmd.argSorts().size()]),cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,cmd.attributes(),cmd.parameters());
+            String bad = symTable.checkAttributes(entry);
+            if (bad != null) return smtConfig.responseFactory.error(cmd.symbol().pos(), bad);
             if (symTable.add(entry, isGlobal(), cmd.parameters() != null || smtConfig.relax)) {
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
-                return smtConfig.responseFactory.error("Symbol " + encodedName + " is already defined",cmd.symbol().pos());
+                return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
             return list.get(0);
@@ -734,9 +767,11 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
      *  as {@link #declareFunLocal}, for the same reason. */
     private IResponse defineFunLocal(Idefine_fun cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a " + cmd.commandName() + " command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a " + cmd.commandName() + " command is issued");
         }
         String encodedName = encode(cmd.symbol());
+        // the definition and its body's :named labels share one scope, which endCommandScope ends (#244, #246)
+        symTable.push();
         List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.parameters(),cmd.resultSort(),cmd.expression());
         if (list.isEmpty()) {
             ISort args[] = new ISort[cmd.parameters().size()];
@@ -747,13 +782,16 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
             entry.definition = cmd.expression();
-            if (symTable.add(entry, isGlobal(), false)) {
+            if (symTable.add(entry, false, false)) {
+                symTable.endCommandScope(true, isGlobal());
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
-                return smtConfig.responseFactory.error("Symbol " + encodedName + " is already defined",cmd.symbol().pos());
+                symTable.endCommandScope(false, isGlobal());
+                return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
+            symTable.endCommandScope(false, isGlobal());
             return list.get(0);
         }
     }
@@ -762,15 +800,15 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     @Override
     public IResponse declare_sort(Ideclare_sort cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-sort command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-sort command is issued");
         }
         List<IResponse> list = TypeChecker.checkSortAbbreviation(symTable,cmd.sortSymbol(),null,null);
         boolean b = list.isEmpty();
         if (b) {
             INumeral sortArity = cmd.arity();
             b = symTable.addSortDefinition(cmd.sortSymbol(), sortArity, null, isGlobal());
-            if (!b) return smtConfig.responseFactory.error("The identifier is already declared to be a sort: " +
-                    smtConfig.defaultPrinter.toString(cmd.sortSymbol()), cmd.sortSymbol().pos());
+            if (!b) return smtConfig.responseFactory.error(cmd.sortSymbol().pos(), "The identifier is already declared to be a sort: " +
+                    smtConfig.defaultPrinter.toString(cmd.sortSymbol()));
             checkSatStatus = null;
             return smtConfig.responseFactory.success();
         } else {
@@ -778,34 +816,28 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
     }
 
-    /** See {@link Solver_test#declare_sort_parameter(ICommand.Ideclare_sort_parameter)}. */
+    /** Unsupported: Simplify has no sorts, so the instances of a polymorphic function would be one function
+     *  (#178). */
     @Override
     public IResponse declare_sort_parameter(Ideclare_sort_parameter cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-sort-parameter command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-sort-parameter command is issued");
         }
-        List<IResponse> list = TypeChecker.checkSortAbbreviation(symTable, cmd.sortSymbol(), null, null);
-        if (!list.isEmpty()) return list.get(0);
-        boolean b = symTable.lookupSort(cmd.sortSymbol()) != null;
-        if (b) return smtConfig.responseFactory.error("The identifier is already declared to be a sort: " +
-                                smtConfig.defaultPrinter.toString(cmd.sortSymbol()), cmd.sortSymbol().pos());
-        symTable.addSortParameter(cmd.sortSymbol(), isGlobal());
-        checkSatStatus = null;
-        return smtConfig.responseFactory.success();
+        return smtConfig.responseFactory.unsupported();
     }
 
     /** See {@link Solver_test#define_sort(ICommand.Idefine_sort)}. */
     @Override
     public IResponse define_sort(Idefine_sort cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a define-sort command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-sort command is issued");
         }
         List<IResponse> list = TypeChecker.checkSortAbbreviation(symTable,cmd.sortSymbol(),cmd.parameters(),cmd.expression());
         boolean b = list.isEmpty();
         if (b) {
             b = symTable.addSortDefinition(cmd.sortSymbol(), cmd.parameters(), cmd.expression(), isGlobal());
-            if (!b) return smtConfig.responseFactory.error("The identifier is already declared to be a sort: " +
-                smtConfig.defaultPrinter.toString(cmd.sortSymbol()), cmd.sortSymbol().pos());
+            if (!b) return smtConfig.responseFactory.error(cmd.sortSymbol().pos(), "The identifier is already declared to be a sort: " +
+                smtConfig.defaultPrinter.toString(cmd.sortSymbol()));
             else {
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
@@ -822,7 +854,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a pop command is issued");
         }
-        if (number < 0) throw new SMT.InternalException("Internal bug: A pop command called with a negative argument: " + number);
+        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
         if (assertionSetStack.size() <= number) {
             return smtConfig.responseFactory.error("The argument to a pop command is too large: " + number + " vs. a maximum of " + (assertionSetStack.size()-1));
         } else {
@@ -848,7 +880,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a push command is issued");
         }
-        if (number < 0) throw new SMT.InternalException("Internal bug: A push command called with a negative argument: " + number);
+        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
         int n = number;
         while (--n >= 0) {
             assertionSetStack.add(0,new LinkedList<IExpr>());
@@ -859,8 +891,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         return smtConfig.responseFactory.success();
     }
 
-    /** See {@link Solver_test#set_logic(String,IPos)}. */
-    private IResponse setLogicLocal(String logicName, /*@Nullable*/ IPos pos) {
+    /** See {@link Solver_test#set_logic(IPos,String)}. */
+    private IResponse setLogicLocal(/*@Nullable*/ IPos pos, String logicName) {
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#set-logic " + logicName);
         if (logicSet != null) {
             if (!smtConfig.relax) return smtConfig.responseFactory.error("Logic is already set");
@@ -880,29 +912,28 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         String option = key.value();
         if (Utils.PRINT_SUCCESS.equals(option)) {
             if (!(Utils.TRUE.equals(value) || Utils.FALSE.equals(value))) {
-                return smtConfig.responseFactory.error("The value of the " + option + " option must be 'true' or 'false'", value.pos());
+                return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
             } else {
-                ((org.smtlib.impl.Response.Factory)smtConfig.responseFactory).printSuccess = !Utils.FALSE.equals(value);
+                smtConfig.nosuccess = Utils.FALSE.equals(value);
             }
         }
-        if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option)) {
+        if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
-        if (Utils.VERBOSITY.equals(option)) {
-            smtConfig.verbose = (value instanceof INumeral) ? ((INumeral)value).intValue() : 0;
-        } else if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
+        // :verbosity is the solver's option, kept below; it does not change jSMTLIB's --verbose
+        if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
             String name = (value instanceof IStringLiteral)? ((IStringLiteral)value).value() : Utils.STDERR;
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (java.io.IOException e) {
-                return smtConfig.responseFactory.error("Failed to open or write to the diagnostic output " + e.getMessage(),value.pos());
+                return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the diagnostic output " + e.getMessage());
             }
         } else if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option)) {
             String name = (value instanceof IStringLiteral)?((IStringLiteral)value).value() : Utils.STDOUT;
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (java.io.IOException e) {
-                return smtConfig.responseFactory.error("Failed to open or write to the regular output " + e.getMessage(),value.pos());
+                return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the regular output " + e.getMessage());
             }
         }
         if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
@@ -915,16 +946,16 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse set_info(IKeyword key, IAttributeValue value) {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(invalid, value.pos());
+        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (!Utils.setInfoKeywords.contains(key)) {
-            smtConfig.log.logDiag("WARNING: " + smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
+            smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
         }
-        options.put(key.value(),value);
+        // nothing reads set-info values here; they are not options (#233)
         return smtConfig.responseFactory.success();
     }
 
     public /*@Nullable*/String translate(IExpr expr) throws IVisitor.VisitorException {
-        Translator t = new Translator(smtConfig, "ALL".equals(logicSet));
+        Translator t = new Translator(smtConfig, "ALL".equals(logicSet), symTable);
         String s = expr.accept(t);
         if (s == null || t.definitions.isEmpty()) return s;
         return "(AND " + s + " " + String.join(" ", t.definitions) + ")";
@@ -1057,13 +1088,17 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         /** The definitions of the names of :named terms translated so far, as formulas */
         final List<String> definitions = new ArrayList<String>();
 
+        /** For the sorts of quantified variables (see {@link #sortRange}); null when only names are translated */
+        final private /*@Nullable*/ SymbolTable symTable;
+
         public Translator(SMT.Configuration smtConfig) {
-            this(smtConfig, false);
+            this(smtConfig, false, null);
         }
 
-        public Translator(SMT.Configuration smtConfig, boolean allLogic) {
+        public Translator(SMT.Configuration smtConfig, boolean allLogic, /*@Nullable*/ SymbolTable symTable) {
             this.smtConfig = smtConfig;
             this.allLogic = allLogic;
+            this.symTable = symTable;
         }
 
         private void checkSort(/*@Nullable*/ ISort s, IPos pos) throws VisitorException {
@@ -1072,19 +1107,19 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             if (!(s instanceof IApplication)) return;
             IApplication a = (IApplication)s;
             String n = a.family().headSymbol().value();
-            if (n.equals(Utils.ARROW.value())) throw unsupported("higher-order functions", pos);
-            if (unsupportedSorts.contains(n)) throw unsupported("the " + n + " sort", pos);
+            if (n.equals(Utils.ARROW.value())) throw unsupported(pos, "higher-order functions");
+            if (unsupportedSorts.contains(n)) throw unsupported(pos, "the " + n + " sort");
             for (ISort p: a.parameters()) checkSort(p, pos);
         }
 
         /** Rejects div, mod, abs, ** and a product of two or more non-constants */
         private void checkIntOp(String name, List<IExpr> args, IPos pos) throws VisitorException {
             if (!allLogic) return;
-            if (unsupportedIntOps.contains(name)) throw unsupported(name, pos);
+            if (unsupportedIntOps.contains(name)) throw unsupported(pos, name);
             if (!name.equals("*")) return;
             int nonConstant = 0;
             for (IExpr a: args) if (!isConstant(a)) nonConstant++;
-            if (nonConstant > 1) throw unsupported("nonlinear multiplication", pos);
+            if (nonConstant > 1) throw unsupported(pos, "nonlinear multiplication");
         }
 
         /** A numeral or its negation */
@@ -1096,13 +1131,26 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                     && f.args().size() == 1 && f.args().get(0) instanceof INumeral;
         }
 
-        private static VisitorException unsupported(String what, IPos pos) {
-            return new VisitorException("The simplify solver does not support " + what, pos);
+        private static VisitorException unsupported(IPos pos, String what) {
+            return new VisitorException(pos, "The simplify solver does not support " + what);
         }
 
         /** The constraint that term t, a Bool value, is |@true| or |@false| */
         static String boolRange(String t) {
             return "(OR (EQ " + t + " |@true|) (EQ " + t + " |@false|))";
+        }
+
+        /** The constraint that term t is a value of sort s, if s is a declared sort; else null. Simplify has
+         *  no sorts, so a quantifier over a declared sort is guarded by it, which the values of that sort's
+         *  constants and functions satisfy (see addRange); unguarded, a quantifier over U would range over
+         *  every value, and e.g. making U a singleton would make every sort one (#178). */
+        static /*@Nullable*/ String sortRange(String t, ISort s, SymbolTable symTable) {
+            s = s.expand();
+            if (!(s instanceof IApplication)) return null;
+            IApplication a = (IApplication) s;
+            if (symTable.isLogicSymbol(a.family().headSymbol(), true)) return null;
+            String n = "@sort?" + a.toString().replace("?", "??").replace(" ", "?s");
+            return "(EQ (|" + n + "| " + t + ") |@true|)";
         }
 
         /** Background axioms for Bool values as terms: |@false| differs from |@true|, and each term
@@ -1133,12 +1181,12 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override
         public String visit(IDecimal e) throws IVisitor.VisitorException {
-            throw unsupported("the Real sort",e.pos());
+            throw unsupported(e.pos(),"the Real sort");
         }
 
         @Override
         public String visit(IStringLiteral e) throws IVisitor.VisitorException {
-            throw unsupported("the String sort",e.pos());
+            throw unsupported(e.pos(),"the String sort");
         }
 
         @Override
@@ -1148,12 +1196,12 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override
         public String visit(IBinaryLiteral e) throws IVisitor.VisitorException {
-            throw unsupported("the BitVec sort",e.pos());
+            throw unsupported(e.pos(),"the BitVec sort");
         }
 
         @Override
         public String visit(IHexLiteral e) throws IVisitor.VisitorException {
-            throw unsupported("the BitVec sort",e.pos());
+            throw unsupported(e.pos(),"the BitVec sort");
         }
 
         @Override
@@ -1162,17 +1210,17 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             StringBuilder sb = new StringBuilder();
             try {
                 Iterator<IExpr> iter = e.args().iterator();
-                if (!iter.hasNext()) throw new VisitorException("Did not expect an empty argument list",e.pos());
+                if (!iter.hasNext()) throw new VisitorException(e.pos(),"Did not expect an empty argument list");
                 ISort s = e.sort();
                 if (s == null) {
-                    throw new VisitorException("INTERNAL ERROR: Encountered an un-sorted expression node: " + smtConfig.defaultPrinter.toString(e),e.pos());
+                    throw new VisitorException(e.pos(),"INTERNAL ERROR: Encountered an un-sorted expression node: " + smtConfig.defaultPrinter.toString(e));
                 }
                 checkSort(s, e.pos());
                 // Simplify is unsorted, so a type-checked ((as f S) t ...) is just (f t ...)
                 IQualifiedIdentifier head = e.head();
                 if (head instanceof IAsIdentifier) head = ((IAsIdentifier)head).head();
                 if (!(head instanceof ISymbol)) {
-                    throw unsupported("indexed function symbols",e.pos());
+                    throw unsupported(e.pos(),"indexed function symbols");
                 }
                 ISymbol fcn = (ISymbol)head;
                 // The type checker sorts the head of (m t ...) only for a map m
@@ -1192,7 +1240,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                         IExpr arg = e.args().get(e.args().size() - 1); // the last argument, for ite's sake
                         ISort sort = arg.sort();
                         if (sort == null) {
-                            throw new VisitorException("INTERNAL ERROR: Encountered an un-sorted expression node: " + smtConfig.defaultPrinter.toString(arg),arg.pos());
+                            throw new VisitorException(arg.pos(),"INTERNAL ERROR: Encountered an un-sorted expression node: " + smtConfig.defaultPrinter.toString(arg));
                         }
                         // These take both formulas and terms
                         this.isFormula = sort.isBool();
@@ -1223,7 +1271,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 } else if (newName.equals("IMPLIES")) {
                     // right-associative operators that need grouping
                     if (!iter.hasNext()) {
-                        throw new VisitorException("implies (=>) operation without arguments",e.pos());
+                        throw new VisitorException(e.pos(),"implies (=>) operation without arguments");
                     }
                     sb.append(rightassoc(newName,iter));
 
@@ -1252,7 +1300,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                         sb.append(")");
                     } else {
                         // Unreached: a distinct in term position is a Bool term, translated by boolTerm
-                        throw new VisitorException("INTERNAL ERROR: distinct in a term position",e.pos());
+                        throw new VisitorException(e.pos(),"INTERNAL ERROR: distinct in a term position");
                     }
                 } else if (ite_term.equals(newName)) {
                     if (isFormula) {
@@ -1344,7 +1392,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                         return leftFold("|@and|", ne);
                     }
                 default:
-                    throw new VisitorException("Use of " + op + " as a Bool term is not implemented in the Simplify adapter",args.get(0).pos());
+                    throw new VisitorException(args.get(0).pos(),"Use of " + op + " as a Bool term is not implemented in the Simplify adapter");
             }
         }
 
@@ -1445,7 +1493,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 String n = freshName(d.parameter());
                 scope.put(d.parameter().value(), n);
                 sb.append(n).append(" ");
-                if (d.sort().isBool()) guard.append(" ").append(boolRange(n));
+                String range = d.sort().isBool() ? boolRange(n) : symTable == null ? null : sortRange(n, d.sort(), symTable);
+                if (range != null) guard.append(" ").append(range);
             }
             sb.append(") ");
             bound.push(scope);
@@ -1483,12 +1532,12 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override
         public String visit(IKeyword e) throws IVisitor.VisitorException {
-            throw new VisitorException("Did not expect a Keyword in an expression to be translated",e.pos());
+            throw new VisitorException(e.pos(),"Did not expect a Keyword in an expression to be translated");
         }
 
         @Override
         public String visit(IError e) throws IVisitor.VisitorException {
-            throw new VisitorException("Did not expect a Error token in an expression to be translated",e.pos());
+            throw new VisitorException(e.pos(),"Did not expect a Error token in an expression to be translated");
         }
 
         @Override
@@ -1499,7 +1548,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             checkSort(e.sort(), e.pos());
             String v = name(e.headSymbol()); // This will come back with bars
             if (v.charAt(0) != '|') {
-                throw new VisitorException("INTERNAL ERROR: Do not expect to ever have a pre-defined name within a parameterized identifier",e.headSymbol().pos());
+                throw new VisitorException(e.headSymbol().pos(),"INTERNAL ERROR: Do not expect to ever have a pre-defined name within a parameterized identifier");
             }
             v = v.substring(0,v.length()-1);
             for (IExpr.IIndex n: e.indices()) {
@@ -1512,7 +1561,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         @Override
         public String visit(IForall e) throws IVisitor.VisitorException {
             if (!isFormula) {
-                throw new VisitorException("Use of forall as a Bool term is not implemented in the Simplify adapter",e.pos());
+                throw new VisitorException(e.pos(),"Use of forall as a Bool term is not implemented in the Simplify adapter");
             }
             return quantifier("FORALL", "IMPLIES", e.parameters(), e.expr());
         }
@@ -1520,7 +1569,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         @Override
         public String visit(IExists e) throws IVisitor.VisitorException {
             if (!isFormula) {
-                throw new VisitorException("Use of exists as a Bool term is not implemented in the Simplify adapter",e.pos());
+                throw new VisitorException(e.pos(),"Use of exists as a Bool term is not implemented in the Simplify adapter");
             }
             return quantifier("EXISTS", "AND", e.parameters(), e.expr());
         }
@@ -1532,27 +1581,27 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override
         public String visit(IExpr.IFunctionDeclaration e) throws IVisitor.VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
         @Override
         public String visit(IExpr.ISortDeclaration e) throws IVisitor.VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
         @Override
         public String visit(IExpr.ISelector e) throws IVisitor.VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
         @Override
         public String visit(IExpr.IConstructor e) throws IVisitor.VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
         @Override
         public String visit(ILambda e) throws IVisitor.VisitorException {
-            throw unsupported("higher-order functions",e.pos());
+            throw unsupported(e.pos(),"higher-order functions");
         }
 
         @Override
@@ -1584,7 +1633,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 //            sb.append(e.parameter().accept(this));
 //            return sb.toString();
             // Unreached: visit(ILet) translates its bindings' values itself
-            throw new VisitorException("INTERNAL ERROR: a let binding translated outside its let",e.pos());
+            throw new VisitorException(e.pos(),"INTERNAL ERROR: a let binding translated outside its let");
         }
 
         @Override
@@ -1625,7 +1674,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         public String visit(IAsIdentifier e) throws VisitorException {
             // Simplify is unsorted, so (as c S) is just c; S says whether c is Bool
             if (!(e.head() instanceof ISymbol)) {
-                throw new VisitorException("Have not yet implemented indexed identifiers",e.pos());
+                throw new VisitorException(e.pos(),"Have not yet implemented indexed identifiers");
             }
             checkSort(e.qualifier(), e.pos());
             return constant(e.headSymbol(), e.qualifier());
@@ -1747,22 +1796,22 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override
         public String visit(ISort.IDatatype e) throws VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
         @Override
         public String visit(IExpr.IMatch e) throws VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
         @Override
         public String visit(IExpr.IMatchCase e) throws VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
         @Override
         public String visit(IExpr.IPattern e) throws VisitorException {
-            throw unsupported("datatypes", e.pos());
+            throw unsupported(e.pos(), "datatypes");
         }
 
 

@@ -18,6 +18,9 @@ import org.smtlib.IVisitor.VisitorException;
  * they are used by commands and expressions. */
 public abstract class SMTExpr implements IExpr {
 
+    /** Constructor for subclasses */
+    protected SMTExpr() {}
+
     /** Abstract base class for all literal value AST nodes; holds the typed value and provides a shared implementation. */
     static abstract public class Literal<T> extends Pos.AbstractExpr {
         protected T value;
@@ -32,13 +35,13 @@ public abstract class SMTExpr implements IExpr {
 
     /** This class represents an SMT Numeral expression or syntax token */
     static public class Numeral extends Literal<BigInteger> implements INumeral {
-        /** A value equivalent to the BigInteger, when it is in range. */
+        /** The value, or Integer.MAX_VALUE if it is larger */
         protected int number;
 
-        /** Constructs a Numeral with the given value. */  // FIXME - test with too big a number
+        /** Constructs a Numeral with the given value. */
         public Numeral(BigInteger i) {
             super(i);
-            number = value.intValue();
+            number = value.bitLength() > 31 ? Integer.MAX_VALUE : value.intValue();
         }
 
         /** Constructs a Numeral with the given value. */
@@ -196,6 +199,11 @@ public abstract class SMTExpr implements IExpr {
 
     /** This class represents an SMT parameterized-identifier AST (e.g. {@code (_ BitVec 32)}). */
     static public class ParameterizedIdentifier extends Pos.AbstractExpr implements IParameterizedIdentifier {
+
+        /** The identifier that declares what this one names (#226) */
+        protected /*@Nullable*/ IIdentifier declaration;
+        @Override public /*@Nullable*/ IIdentifier declaration() { return declaration; }
+        @Override public void setDeclaration(/*@Nullable*/ IIdentifier declaration) { this.declaration = declaration; }
         protected ISymbol head;
         protected List<IIndex> indices;
 
@@ -253,6 +261,11 @@ public abstract class SMTExpr implements IExpr {
 
     /** This class represents an SMT Symbol */
     static public class Symbol extends Pos.AbstractExpr implements ISymbol {
+
+        /** The identifier that declares what this one names (#226) */
+        protected /*@Nullable*/ IIdentifier declaration;
+        @Override public /*@Nullable*/ IIdentifier declaration() { return declaration; }
+        @Override public void setDeclaration(/*@Nullable*/ IIdentifier declaration) { this.declaration = declaration; }
 
         // FIXME - this incorporates some concrete syntax
 

@@ -5,6 +5,7 @@
  */
 package org.smtlib.sexpr;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.regex.Matcher;
@@ -26,7 +27,7 @@ import org.smtlib.impl.SMTExpr.Symbol;
 
 /** Converts character sequences (from ISource) into tokens, presuming the standard SMT-LIBv2 concrete syntax.
  * It is intended to be used as a base class for a parser, but could also be used by inclusion. */
-public class Lexer {
+public class Lexer implements ILexer {
 
     /** An interface used for punctuation tokens that can be retrieved from the parser input.*/
     public static interface IPLexToken extends ILexToken {
@@ -39,23 +40,29 @@ public class Lexer {
 
     /** Skips the rest of the current line, including a token already looked ahead at, resetting the
      *  matcher to point to the line termination character */
-    public void abortLine() {
-        nextToken = null;
-        int i = matcher.regionStart();
-        // Checking i < csr.length() on every iteration (rather than snapshotting the bound
-        // once) matters for a growing/interactive source (CharSequenceInfinite): its
-        // length() reports Integer.MAX_VALUE until charAt() itself lazily discovers true
-        // end-of-input, so the fresh check picks up that update on the very call that
-        // produces it. Checking for CharSequenceInfinite.endChar handles that same
-        // true-end-of-input case explicitly: once discovered, charAt() returns endChar for
-        // every subsequent index forever, which is otherwise indistinguishable from more
-        // ordinary characters still arriving.
-        while (i < csr.length()) {
-            char c = csr.charAt(i);
-            if (c == '\r' || c == '\n' || c == CharSequenceInfinite.endChar) break;
-            ++i;
+    public void abortLine() throws IOException {
+        try {
+            nextToken = null;
+            int i = matcher.regionStart();
+            // Checking i < csr.length() on every iteration (rather than snapshotting the bound
+            // once) matters for a growing/interactive source (CharSequenceInfinite): its
+            // length() reports Integer.MAX_VALUE until charAt() itself lazily discovers true
+            // end-of-input, so the fresh check picks up that update on the very call that
+            // produces it, by throwing EndOfInputException.
+            while (i < csr.length()) {
+                char c;
+                try {
+                    c = csr.charAt(i);
+                } catch (CharSequenceInfinite.EndOfInputException e) {
+                    break;
+                }
+                if (c == '\r' || c == '\n') break;
+                ++i;
+            }
+            matcher.region(i,csr.length());
+        } catch (RuntimeException e) {
+            throw readFailure(e);
         }
-        matcher.region(i,csr.length());
     }
 
     /** Creates a Lexer using an SMT configuration object and a source for
@@ -84,8 +91,8 @@ public class Lexer {
             pos = new Pos(cp,cp+1,source);
         }
         @Override public boolean isError() { return false; }
-        @Override public boolean isLP()  { return chars == IPLexToken.LP; }
-        @Override public boolean isRP()  { return chars == IPLexToken.RP; }
+        @Override public boolean isLP()  { return IPLexToken.LP.equals(chars); }
+        @Override public boolean isRP()  { return IPLexToken.RP.equals(chars); }
         @Override
         public String toString() { return chars; }
         @Override
@@ -158,13 +165,13 @@ public class Lexer {
 
     /** The source of input used in this lexer; typically a different
      * lexer object will be used for each source (e.g. different file, string,
-     * port, etc.) of input data.
+     * etc.) of input data.
      */
     final private ISource source;
 
     /** The source of input used in this lexer; typically a different
      * lexer object will be used for each source (e.g. different file, string,
-     * port, etc.) of input data.
+     * etc.) of input data.
      */
     final public ISource source() { return source; }
 
@@ -213,7 +220,7 @@ public class Lexer {
     /** Pattern regular expression for SMT-LIB sequence of non-white space */
     private final static String rgxAnyNonWS = "[\\S&&[^;\\(\\)]][\\S&&[^;\\(\\)]]*"; // Any sequence of non-whitespace, not beginning with ( ) ;
     /** Pattern regular expression for detecting the end of input */
-    private final static String rgxEndOfInput = "\\z|" + Pattern.quote(String.valueOf(CharSequenceInfinite.endChar)) + "|\\004";
+    private final static String rgxEndOfInput = "\\z|\\004";
     /** Pattern regular expression for checking that a sequence of digits is not followed by other non-white space, non-comment, non-parenthesis characters */
     private final static String trailer = "(?:[\\s\\(\\);]|$)";
 
@@ -234,7 +241,7 @@ public class Lexer {
      * long (>~1000 characters) strings.  One would not think that there was a recursive call
      * for each character, but it appears that there is.  It may be that a redesign of the regex 
      * would help, but instead, I just changed the regex to match the opening quote - then we
-     * scan the string by hand and adjust the matcher position afterwards (see the matcher.group(k=7) case in getToken(Matcher)).
+     * scan the string by hand and adjust the matcher position afterwards (see the matcher.group(k=7) case in getNextToken()).
      */
     public static final Pattern combined = Pattern.compile(
             "((?:" + rgxWhiteSpace + "|" + rgxComment + ")*)((" // group 1: first skip all whitespace and comments // group 2: the whole token
@@ -336,8 +343,8 @@ public class Lexer {
      * a subsequent call to getToken will return the same token.
      * @throws ParserException if something bad or an intentional abort happens
      */
-    public ILexToken peekToken() throws ParserException {
-        if (nextToken == null) nextToken = getToken();
+    public ILexToken peekToken() throws IOException, ParserException {
+        if (nextToken == null) nextToken = scanToken();
         return nextToken;
     }
 
@@ -346,7 +353,7 @@ public class Lexer {
      * not match, the scanner is not advanced.
      * @throws ParserException if something bad or an intentional abort happens
      */
-    public ILexToken getToken(Class<?> clazz) throws ParserException {
+    public ILexToken getToken(Class<?> clazz) throws IOException, ParserException {
         ILexToken token = peekToken();
         if (clazz.isAssignableFrom(token.getClass())) {
             return getToken();
@@ -354,13 +361,15 @@ public class Lexer {
         return token;
     }
 
-    /** Returns the position of the next character to be read */
+    /** Returns the position of the next character to be read; at the end of a CharSequenceInfinite input, one
+     *  past it, since the end of input counts as one position there (as did the end character it once held) */
     public int currentPos() {
-        return matcher.regionStart();
+        int p = matcher.regionStart();
+        return csr instanceof CharSequenceInfinite && p == csr.length() ? p + 1 : p;
     }
 
     /** Returns true if the next token is the end-of-data */
-    public boolean isEOD() throws ParserException {
+    public boolean isEOD() throws IOException, ParserException {
         return peekToken().isEOD();
     }
 
@@ -368,7 +377,7 @@ public class Lexer {
     /** Reads and discards tokens until an unmatched right parenthesis or end-of-data is read
      * @return the position of the right parenthesis or end-of-data
      */
-    public IPos skipThruRP() throws ParserException {
+    public IPos skipThruRP() throws IOException, ParserException {
         int n = 1;
         ILexToken t;
         while (!isEOD()) {
@@ -380,12 +389,12 @@ public class Lexer {
     }
 
     /** Returns true if the next token is a left parenthesis (without consuming it) */
-    public boolean isLP() throws ParserException {
+    public boolean isLP() throws IOException, ParserException {
         return peekToken().isLP();
     }
 
     /** Returns true if the next token is a right parenthesis (without consuming it) */
-    public boolean isRP() throws ParserException {
+    public boolean isRP() throws IOException, ParserException {
         return peekToken().isRP();
     }
 
@@ -407,32 +416,64 @@ public class Lexer {
         return null;
     }
 
-    /** Returns the first token found in the given text */
-    public ILexToken getToken(String text)  throws ParserException {
-        if (!text.isEmpty() && text.charAt(0) == '"') {
-            return new LexStringLiteral(smtConfig,text,true);
+    /** Whether the character at the given index is c; false at or beyond the end of input */
+    private boolean charIs(int index, char c) {
+        try {
+            return index < csr.length() && csr.charAt(index) == c;
+        } catch (CharSequenceInfinite.EndOfInputException e) {
+            return false;
         }
-        Matcher matcher = combined.matcher(text);
-        return getToken(matcher);
     }
 
     /** Returns the next lexical token, advancing the scanner.
      * @throws ParserException if something bad or an intentional abort happens
      */
-    public ILexToken getToken() throws ParserException {
-        ILexToken token = null;
-        if (nextToken != null) {
-            token = nextToken;
-            nextToken = null;
-            return token;
-        }
-        return getToken(matcher);
+    public ILexToken getToken() throws IOException, ParserException {
+        ILexToken token = nextToken != null ? nextToken : scanToken();
+        nextToken = null;
+        if (token.isLP()) ++depth;
+        else if (token.isRP()) --depth;
+        return token;
     }
 
-    /** Returns the next token found in the given matcher, advancing the matcher */
-    protected ILexToken getToken(Matcher matcher) throws ParserException {
+    /** Scans the next token, without consuming it */
+    private ILexToken scanToken() throws ParserException, IOException {
+        try {
+            return getNextToken();
+        } catch (RuntimeException e) {
+            throw readFailure(e);
+        }
+    }
+
+    /** The number of left parentheses consumed less the number of right parentheses */
+    protected int depth = 0;
+
+    /** Reads and discards tokens until depth is at most the given value (the right parenthesis that brings it
+     *  there is consumed) or the next token is the end of input */
+    public void skipToDepth(int d) throws IOException, ParserException {
+        while (depth > d && !isEOD()) getToken();
+    }
+
+    /** The IOException a CharSequenceInfinite wraps (CharSequence.charAt cannot throw a checked
+     *  exception) when reading input fails; any other RuntimeException is rethrown */
+    private static IOException readFailure(RuntimeException e) {
+        if (e.getCause() instanceof IOException) return (IOException)e.getCause();
+        throw e;
+    }
+
+    /** Scans the next token from this Lexer's source, advancing its matcher; getToken() and
+     *  peekToken() add the lookahead */
+    protected ILexToken getNextToken() throws ParserException {
         ILexToken token = null;
-        if (matcher.lookingAt()) {
+        boolean found;
+        try {
+            found = matcher.lookingAt();
+        } catch (CharSequenceInfinite.EndOfInputException e) {
+            // The match ran into the end of input, whose position is now known: match again, up to it
+            matcher.region(matcher.regionStart(), csr.length());
+            found = matcher.lookingAt();
+        }
+        if (found) {
             prefixCommentText = null;
             sameLineTrailingText = null;
             if (matcher.groupCount() >= 1 && matcher.end(1) != matcher.start(1)) {
@@ -499,16 +540,13 @@ public class Lexer {
                 token = this.RP(matcher.start(k));
             } else if ((matched = matcher.group(k=5)) != null) { // numeral
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.numeral(matched,pos);
                 token = setPos(new LexNumeral(new BigInteger(matched)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=6)) != null) { // simple symbol
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.symbol(matched,pos); 
                 token = setPos(new LexSymbol(matched),pos);
             } else if ((matched = matcher.group(k=8)) != null) { // bar-quoted symbol
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.symbol(matched,pos);
                 token = quotedSymbolError(matched, matcher.start(k));
                 if (token == null) token = setPos(new LexSymbol(matched),pos);
             } else if ((matched = matcher.group(k=7)) != null) { // string 
@@ -524,7 +562,7 @@ public class Lexer {
                             p++;
                             char c = csr.charAt(p);
                             if (c == '"') {
-                                if (p+1 < csr.length() && csr.charAt(p+1) == '"') {
+                                if (charIs(p+1, '"')) {
                                     p++;
                                 } else {
                                     end = p+1;
@@ -538,13 +576,6 @@ public class Lexer {
                                 if (c >= ' ' && c <= '~') continue;
                                 if (c == '\t' || c == '\r' || c == '\n') continue;
                                 if (c >= 128) continue; // Version 2.5, but only within comments, string literals, quoted symbols
-                                if (c == 25) {
-                                    end = p;
-                                    matched = csr.subSequence(begin,end).toString();
-                                    pos = pos(begin,end);
-                                    token = setPos(new LexError("String literal is not terminated: " + matched),pos);
-                                    break; // End of data - no closing right paren
-                                }
                                 if (invalid == null) {
                                     invalid = "Invalid character: ASCII(decimal) = " + (int)c;
                                     invalidPos = pos(p,p+1);
@@ -575,13 +606,6 @@ public class Lexer {
                             } else {
                                 if (c >= ' ' && c <= '~') continue;
                                 if (c == '\t' || c == '\r' || c == '\n') continue;
-                                if (c == 25) {
-                                    end = p;
-                                    matched = csr.subSequence(begin,end).toString();
-                                    pos = pos(begin,end);
-                                    token = setPos(new LexError("String literal is not terminated: " + matched),pos);
-                                    break; // End of data - no closing right paren
-                                }
                                 if (invalid == null) {
                                     invalid = "Invalid character: ASCII(decimal) = " + (int)c;
                                     invalidPos = pos(p,p+1);
@@ -591,9 +615,7 @@ public class Lexer {
                         }
                     }
                 } catch (IndexOutOfBoundsException e) {
-                    // If the CharSequence does not expand itself and does not terminate 
-                    // itself with an end of data character, and does not end with a
-                    // quote character, we get this exception
+                    // The input ends (charAt throws at its end) before the closing quote
                     end = p;
                     matched = csr.subSequence(begin,end).toString();
                     pos = pos(begin,end);
@@ -601,11 +623,10 @@ public class Lexer {
                 }
             } else if ((matched = matcher.group(k=9)) != null) { // colon-initiated keyword
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.keyword(matched,pos);
                 token = setPos(new LexKeyword(matched),pos);
             } else if ((matched = matcher.group(k=10)) != null) { // decimal
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.decimal(matched,pos);   // FIXME - use a factory everywhere?
+                // FIXME - use a factory everywhere?
                 token = setPos(new LexDecimal(new BigDecimal(matched)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=11)) != null) {
@@ -621,45 +642,32 @@ public class Lexer {
                 token = this.EOD(matcher.start(k));
             } else if ((matched = matcher.group(k=16)) != null) {
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.error(matched,pos);
                 token = quotedSymbolError(matched, matcher.start(k));
                 if (token == null) token = setPos(new LexError("Bar(|)-enclosed symbol is not terminated: " + matched),pos);
-//                matcher.region(end,csr.length());
-//                throw new SyntaxException("Invalid token: " + matched,token.pos());
             } else if ((matched = matcher.group(k=17)) != null) {
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.error(matched,pos);
                 String msg = "Incorrect format for a number - no leading zeros allowed: ";
                 token = setPos(new LexError(msg + matched),pos);
                 end = matcher.end(k);
-//                matcher.region(end,csr.length());
-//                throw new SyntaxException("Leading zeros are not allowed: " + matched,token.pos());
             } else if ((matched = matcher.group(k=18)) != null) {
                 // This case no longer matches since we made a special case of string matching.
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.error(matched,pos);
                 token = setPos(new LexError(matched),pos);
-                //smtConfig.log.logError(smtConfig.responseFactory.error("Invalid string: " + matched));
                 matcher.region(end,csr.length());
                 // FIXME - decide whether to throw exceptions or emit error messages and error tokens
-                throw new SyntaxException(("Invalid string: " + matched),token.pos());
+                throw new SyntaxException(token.pos(),("Invalid string: " + matched));
             } else if ((matched = matcher.group(k=19)) != null) {
-                //System.out.println("Killed");
                 matcher.region(end,csr.length());
                 throw new AbortInputException();
             } else if ((matched = matcher.group(k=20)) != null) {
                 pos = pos(matcher.start(k),matcher.end(k));
-                //token = factory.error(matched,pos);
                 if (matched.charAt(0) < ' ') matched = "(ASCII char " + (int)matched.charAt(0) + " (decimal))";
                 token = setPos(new LexError("Invalid token: " + matched),pos);
-//                matcher.region(end,csr.length());
-//                throw new SyntaxException("Invalid token: " + matched,token.pos());
-                //SMT.out.println(smtConfig.responseFactory.error("Invalid token: " + matched));
             } else if ((matched = matcher.group(k=21)) != null) {
                 // A guard, not known to be reached (no test reaches it): group 1 takes all
                 // whitespace and comments, after which some token group always matches
                 matcher.region(end,csr.length());
-                return getToken();
+                return getNextToken();
             } else {
                 // Nothing matched - this should not have happened.
                 // lookingAt should not have returned true if no group matched
@@ -670,11 +678,10 @@ public class Lexer {
                 if (matcher.group(1) != null) end = matcher.end(1);
                 else end = matcher.end();
                 matcher.region(end > b? end: b+1,csr.length());
-                //String group = matcher.group();
                 throw new SMT.InternalException("Failed to report which regular expression matched: "
                         + " " + b + " " + e + " " + s);
             }
-            if (csr != null) matcher.region(end,csr.length());
+            matcher.region(end,csr.length());
         } else {
             // The matcher did not find a match starting at matcher.regionStart(). A guard, not
             // known to be reached (no test reaches it): the catch-all error group 20 matches any
@@ -682,17 +689,7 @@ public class Lexer {
             int b = matcher.regionStart();
             int e = matcher.regionEnd();
             matcher.region(b+1,e);
-            return getToken();
-            // Nothing matched - this should not have happened.
-            // There is an error in the regular expression, since it is not even
-            // reporting an error token.
-//            int n = matcher.groupCount();
-//            String gr = matcher.group(2);
-//            gr = matcher.group(1);
-//            gr = matcher.group(0);
-//            String s = csr.subSequence(b,e>b+100?b+100:e).toString();
-//            throw new SMT.InternalException("Failed to report any match: something is wrong with the regular expression used for parsing "
-//                    + matcher.regionStart() + " " + matcher.regionEnd() + " " + s);
+            return getNextToken();
         }
         return token;
     }

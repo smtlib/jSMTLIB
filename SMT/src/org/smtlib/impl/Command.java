@@ -15,6 +15,9 @@ import org.smtlib.sexpr.Printer;
 /** This abstract class is the base class for all commands within this implementation. */
 public abstract class Command extends Pos.Printable implements ICommand {
 
+    /** Constructor for subclasses */
+    protected Command() {}
+
     /** Whitespace/comment text, if any, that appeared on the same physical source line
      *  immediately after this command's closing parenthesis (before the next line
      *  terminator) -- typically a trailing "; comment". Captured separately from a
@@ -48,9 +51,9 @@ public abstract class Command extends Pos.Printable implements ICommand {
         if (trailingText != null) p.writer().append(trailingText);
     }
 
-    /** Creates a ParserException with the given message and position. */
-    static public IParser.ParserException error(SMT.Configuration smt, String msg, IPos pos) {
-        return new IParser.ParserException(msg, pos);
+    /** Creates a ParserException with the given position and message. */
+    static public IParser.ParserException error(SMT.Configuration smt, IPos pos, String msg) {
+        return new IParser.ParserException(pos, msg);
     }
 
 }

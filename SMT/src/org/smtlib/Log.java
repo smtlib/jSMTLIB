@@ -30,7 +30,7 @@ public class Log {
      * StandardListener */
     public Log(SMT.Configuration smtConfig) {
         this.smtConfig = smtConfig;
-        addListener(new StandardListener());
+        listeners.add(new StandardListener());
     }
 
     /** This is an interface to be implemented by any Object that wants to hear log
@@ -57,6 +57,12 @@ public class Log {
         /** Called when a message is sent to the SMT-LIB diagnostic output (it is expected that a line termination will be added) */
         public void logDiag(String msg);
 
+        /** Called when a warning is logged; pos is the position of the text it concerns, or null. By default,
+         *  logs "WARNING: " + msg as a diagnostic. */
+        default public void logWarning(/*@Nullable*//*@ReadOnly*/ IPos pos, String msg) {
+            logDiag("WARNING: " + msg);
+        }
+
         /** Sets the indent prefix used when displaying error-location carets; typically the current prompt string. */
         public void indent(String chars);
     }
@@ -66,6 +72,8 @@ public class Log {
      * are reflected here as well.
      */
     public class StandardListener implements IListener {
+        /** Creates a listener that writes to this log's output and diagnostic streams */
+        public StandardListener() {}
         /** The current indent prefix (see {@link IListener#indent}), used by {@link #logError(IResponse.IError)}
          *  below to align an error-location caret diagram with the prompt the user actually saw it after. */
         protected String prompt = "";
@@ -118,6 +126,16 @@ public class Log {
         @Override
         public void logDiag(String msg) {
             diag.println(msg);
+        }
+
+        /** Writes the location of the text concerned, as {@link #logError(IResponse.IError)} does, then the
+         *  warning, to the diag stream */
+        @Override
+        public void logWarning(/*@Nullable*//*@ReadOnly*/ IPos pos, String msg) {
+            if (pos != null && pos.source() != null && !smtConfig.noshow) {
+                diag.println(locationIndication(pos,prompt,smtConfig));
+            }
+            diag.println("WARNING: " + msg);
         }
 
     }
@@ -342,6 +360,14 @@ public class Log {
         }
     }
 
+    /** Reports a warning to any listeners, with the position of the text it concerns (null if none) */
+    public void logWarning(/*@Nullable*//*@ReadOnly*/ IPos pos, /*@NonNull*/ String message) {
+        if (hold(() -> logWarning(pos, message))) return;
+        for (IListener listener: listeners) {
+            listener.logWarning(pos, message);
+        }
+    }
+
     /** Sends the call to any listeners. */
     public void indent(/*@NonNull*/ String prompt) {
         if (hold(() -> indent(prompt))) return;
@@ -353,6 +379,16 @@ public class Log {
     /** Adds a listener */
     public void addListener(IListener listener) {
         listeners.add(listener);
+    }
+
+    /** Gives this log (a clone's) the listeners of the given one (the original's), so that messages
+     *  logged through a cloned configuration reach the same listeners (#221): each StandardListener is
+     *  replaced by this log's own, which writes to this log's channels; any other listener is shared.
+     *  Listeners added to either log later are not copied. */
+    void listenLike(Log original) {
+        IListener own = new StandardListener();
+        listeners.clear();
+        for (IListener l : original.listeners) listeners.add(l instanceof StandardListener ? own : l);
     }
 
     /** Clears all listeners */
@@ -390,6 +426,11 @@ public class Log {
         int b;
         StringBuilder sb = new StringBuilder();
         b = source.lineBeginning(s);
+        // A span that continues past its first line's terminator is marked only to that line's end,
+        // then "..."; one ending at the terminator (e.g. at end of data) keeps its caret there
+        String firstLine = source.textLine(s);
+        boolean continues = e > b + firstLine.length();
+        if (continues) e = b + firstLine.replaceAll("[\\r\\n]+$", "").length();
         String prefix = "";
         String suffix = "";
         int start = 0;
@@ -430,6 +471,7 @@ public class Log {
         while (b++ < e) {
             sb.append('^');
         }
+        if (continues) sb.append("...");
         return sb.toString();
     }
 

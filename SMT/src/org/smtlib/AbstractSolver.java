@@ -59,7 +59,6 @@ public class AbstractSolver implements ISolver {
 
     final protected IKeyword printSuccess;
 
-    protected boolean printSuccessResponse = true;
 
     /** The object that interacts with external processes */
     protected SolverProcess solverProcess;
@@ -75,6 +74,10 @@ public class AbstractSolver implements ISolver {
      *  without a source line (one built through the API) counts as the line after the previous one.
      *  An adapter rewrites the line numbers in its solver's messages with {@link #withSourceLines}. */
     protected int linesOffset = 0;
+
+    /** Whether the command whose response is being read was sent on the line directly after a comment
+     *  line (see {@link SolverProcess#nextLineFollowsComment}); set with linesOffset */
+    protected boolean followsComment = false;
 
     /** The source line of the command being executed (see {@link #setSourceLine}); a command
      *  without one counts as the line after the previous command */
@@ -114,6 +117,7 @@ public class AbstractSolver implements ISolver {
             if (!linesGiven) sourceLine++;
             int solverLine = nextSolverLine();
             linesOffset = solverLine - sourceLine;
+            followsComment = solverProcess.nextLineFollowsComment();
             if (reportsEarlierLines()) {
                 java.util.Map.Entry<Integer,Integer> last = offsetsFrom.lastEntry();
                 if (last == null || last.getValue() != linesOffset) offsetsFrom.put(solverLine, linesOffset);
@@ -136,7 +140,7 @@ public class AbstractSolver implements ISolver {
     }
 
     /** As {@link #logSolverDiagnostics()}; all includes an unended last line, for when the solver is stopped */
-    private void logSolverDiagnostics(boolean all) {
+    protected void logSolverDiagnostics(boolean all) {
         if (solverProcess == null) return;
         String diag = solverProcess.takeDiagnosticOutput(all);
         if (diag.trim().isEmpty()) return;
@@ -151,19 +155,39 @@ public class AbstractSolver implements ISolver {
     }
 
     /** Patterns matching the line numbers in this solver's messages about the command answered: group 1
-     *  is the text before the number, group 2 the number, group 3 the text after it */
+     *  is the text before the number, group 2 the number, group 3 the text after it, and an optional
+     *  group 4 the column number that follows */
     protected java.util.List<java.util.regex.Pattern> lineNumberPatterns() {
         return java.util.List.of();
     }
 
-    /** The text with each line number lineNumberPatterns finds in it rewritten as a source line (see linesOffset) */
+    /** What to add to a column number this solver reports so that columns count from 1, as lines do:
+     *  1 for a solver whose columns count from 0 (#196) */
+    protected int columnCorrection() {
+        return 0;
+    }
+
+    /** Whether this solver's columns are one higher than usual on the line directly after a comment
+     *  line (z3 before 5.1.0, #196), so that no correction is needed there */
+    protected boolean columnsHigherAfterComment() {
+        return false;
+    }
+
+    /** The text with each line number lineNumberPatterns finds in it rewritten as a source line (see
+     *  linesOffset), and each column number found with it counting from 1 */
     protected String withSourceLines(String text) {
         for (java.util.regex.Pattern p: lineNumberPatterns()) {
             java.util.regex.Matcher m = p.matcher(text);
             StringBuilder sb = new StringBuilder();
             while (m.find()) {
                 int n = Integer.parseInt(m.group(2));
-                m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(m.group(1) + (n - linesOffset) + m.group(3)));
+                String column = "";
+                if (m.groupCount() >= 4 && m.group(4) != null) {
+                    int correction = columnCorrection();
+                    if (correction != 0 && followsComment && columnsHigherAfterComment()) correction = 0;
+                    column = String.valueOf(Integer.parseInt(m.group(4)) + correction);
+                }
+                m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(m.group(1) + (n - linesOffset) + m.group(3) + column));
             }
             m.appendTail(sb);
             text = sb.toString();
@@ -192,22 +216,23 @@ public class AbstractSolver implements ISolver {
      *  guessing from the error's content whether the process will actually exit. */
     protected boolean selfReportsImmediateExit() { return false; }
 
-    /** Called with each response parsed from the solver. After an error response from a
-     *  {@link #selfReportsImmediateExit()} solver, gives its process a moment to finish exiting
-     *  (see {@link #IMMEDIATE_EXIT_SETTLE_MILLIS}). If the error is one after which the solver
-     *  no longer processes input ({@link #errorStopsSolver(IResponse)}) and the process is
-     *  still alive, it is stopped, since a later command -- or exit() -- would otherwise wait
-     *  forever for a reply. Only the OS process is stopped; the adapter is left as it is, so
-     *  later commands answer that the solver process has exited and exit() cleans up
-     *  normally. */
+    /** Called with each response parsed from the solver, pipelined or not. After an error after which
+     *  the solver no longer processes input ({@link #errorStopsSolver(IResponse)}), its process is
+     *  stopped now if it is still running -- whether it was about to exit or not, every later command
+     *  then answers that the solver process has exited, and exit() cleans up normally (only the OS
+     *  process is stopped; the adapter is left as it is). After another error from a
+     *  {@link #selfReportsImmediateExit()} solver, whose process may or may not exit, the process is
+     *  given a moment to finish exiting if it is going to (see {@link #IMMEDIATE_EXIT_SETTLE_MILLIS}). */
     protected /*@Nullable*/ IResponse checkImmediateExit(/*@Nullable*/ IResponse result) {
-        if (result != null && result.isError() && selfReportsImmediateExit()) {
+        if (result == null || !result.isError()) return result;
+        if (solverProcess != null && errorStopsSolver(result)) {
+            solverProcess.stopIfRunning();
+        } else if (selfReportsImmediateExit()) {
             try {
                 Thread.sleep(IMMEDIATE_EXIT_SETTLE_MILLIS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            if (solverProcess != null && errorStopsSolver(result)) solverProcess.stopIfRunning();
         }
         return result;
     }
@@ -219,11 +244,10 @@ public class AbstractSolver implements ISolver {
     }
 
     /** How long to pause after an error response from a {@link #selfReportsImmediateExit()}
-     *  solver, before letting the next command reach {@link SolverProcess}'s liveness check
-     *  -- long enough that a process which is genuinely exiting has, in practice, finished
-     *  doing so by the time that check runs. Only paid on error responses, not on the
-     *  (much more frequent) non-error path, so this does not affect ordinary solving
-     *  performance. */
+     *  solver that does not certainly stop it, before letting the next command reach
+     *  {@link SolverProcess}'s liveness check -- usually long enough for a process that is exiting
+     *  to have done so, but a heuristic: an error known to stop the solver is handled
+     *  deterministically instead (see {@link #checkImmediateExit}). Only paid on error responses. */
     private static final long IMMEDIATE_EXIT_SETTLE_MILLIS = 50;
 
     @Override
@@ -267,7 +291,7 @@ public class AbstractSolver implements ISolver {
             // true/false can't just be assumed to be "false" the way the previous
             // !value.toString().equals("true") check silently did.
             if (!(Utils.TRUE.equals(value) || Utils.FALSE.equals(value))) {
-                return smtConfig.responseFactory.error("The value of the " + key.value() + " option must be 'true' or 'false'", value.pos());
+                return smtConfig.responseFactory.error(value.pos(), "The value of the " + key.value() + " option must be 'true' or 'false'");
             }
             smtConfig.nosuccess = Utils.FALSE.equals(value);
             return successOrEmpty(smtConfig);
@@ -282,7 +306,24 @@ public class AbstractSolver implements ISolver {
     protected String translate(INode sexpr) throws IVisitor.VisitorException {
         StringWriter sw = new StringWriter();
         org.smtlib.sexpr.Printer.write(smtConfig, sw, sexpr);
-        return sw.toString();
+        String text = sw.toString();
+        if (!hasDefineConst() && sexpr instanceof ICommand.Idefine_const c) text = asDefineFun(text, c);
+        return text;
+    }
+
+    /** Whether the solver has define-const (SMT-LIB 2.7); if not, translate sends the define-fun it
+     *  abbreviates */
+    protected boolean hasDefineConst() {
+        return true;
+    }
+
+    /** The printed (define-const m S t) as (define-fun  m()S t): the same length, so the solver's
+     *  columns for S and t, and all that follows, match the source; m's is one less */
+    private String asDefineFun(String printed, ICommand.Idefine_const cmd) {
+        String symbol = smtConfig.defaultPrinter.toString(cmd.symbol());
+        String prefix = "(define-const " + symbol + " ";
+        if (!printed.startsWith(prefix)) return "(define-fun " + symbol + " () " + printed.substring(("(define-const " + symbol).length()).trim();
+        return "(define-fun  " + symbol + "()" + printed.substring(prefix.length());
     }
 
     /** Parses the solver's raw response text. The base behavior assumes the response is
@@ -297,7 +338,7 @@ public class AbstractSolver implements ISolver {
         if (response.contains("(error")) response = withSourceLines(response);
         try {
             return new Parser(smtConfig, new org.smtlib.impl.Pos.Source(response, null)).parseResponse(response);
-        } catch (IParser.ParserException e) {
+        } catch (IParser.ParserException | java.io.IOException e) {
             return smtConfig.responseFactory.error("ParserException while parsing response: " + response + " " + e);
         }
     }
@@ -525,15 +566,18 @@ public class AbstractSolver implements ISolver {
         final /*@Nullable*/ String marker;
         /** linesOffset for the command */
         final int linesOffset;
+        /** followsComment for the command */
+        final boolean followsComment;
         /** For get-info when testing, the flag whose response is scrubbed (see normalizeForTesting); else null */
         final /*@Nullable*/ IKeyword scrub;
         private /*@Nullable*/ IResponse response = null;
 
-        Pending(String sent, Shape shape, /*@Nullable*/ String marker, int linesOffset, /*@Nullable*/ IKeyword scrub) {
+        Pending(String sent, Shape shape, /*@Nullable*/ String marker, int linesOffset, boolean followsComment, /*@Nullable*/ IKeyword scrub) {
             this.sent = sent;
             this.shape = shape;
             this.marker = marker;
             this.linesOffset = linesOffset;
+            this.followsComment = followsComment;
             this.scrub = scrub;
         }
 
@@ -545,7 +589,7 @@ public class AbstractSolver implements ISolver {
         @Override public boolean isOK() { return false; }
         @Override public boolean isError() { return false; }
         @Override public <T> T accept(IVisitor<T> v) throws IVisitor.VisitorException {
-            throw new IVisitor.VisitorException("A pipelined response has not been read yet", null);
+            throw new IVisitor.VisitorException(null, "A pipelined response has not been read yet");
         }
         @Override public String toString() { return response == null ? "<pending>" : response.toString(); }
     }
@@ -578,7 +622,8 @@ public class AbstractSolver implements ISolver {
                 || cmd instanceof Iassert || cmd instanceof Ipush || cmd instanceof Ipop
                 || cmd instanceof Icheck_sat || cmd instanceof Icheck_sat_assuming
                 || cmd instanceof Iset_logic || cmd instanceof Iset_info
-                || cmd instanceof Ireset || cmd instanceof Ireset_assertions;
+                || cmd instanceof Ireset_assertions;
+        // not reset: it is followed by the startup settings (see applyStartupSettings), sent and read in turn
     }
 
     /** Executes a command for which {@link #pipelines(ICommand)} is true, sending it to the solver
@@ -588,12 +633,25 @@ public class AbstractSolver implements ISolver {
      *  {@link #readPipelined(boolean)} with true itself before executing a command that is checked
      *  against an earlier response (such as get-value against check-sat). */
     public IResponse sendPipelined(ICommand cmd) {
+        // as in execute: once the solver has exited, the adapter's own checks are not reached
+        IResponse exited = exitedResponse();
+        if (exited != null) return exited;
+        IResponse response;
         capturing = true;
         try {
-            return cmd.execute(this);
+            response = cmd.execute(this);
         } finally {
             capturing = false;
         }
+        // Answered without being sent (e.g. unsupported): as when not pipelining, an earlier
+        // command's response may show that the solver has exited
+        if (!(response instanceof Pending) && hasPending()) {
+            // reading them stops the process after an error that stops the solver (checkImmediateExit)
+            readPipelined(true);
+            exited = exitedResponse();
+            if (exited != null) return exited;
+        }
+        return response;
     }
 
     /** Executes the commands in order, as a script does: returns the first error, or else the last
@@ -659,13 +717,13 @@ public class AbstractSolver implements ISolver {
         Pending p;
         try {
             sendScriptText(false, translatedCmd, "\n");
-            p = new Pending(translatedCmd, shape, null, linesOffset, scrub);
+            p = new Pending(translatedCmd, shape, null, linesOffset, followsComment, scrub);
             pending.add(p);
             // so that a response (e.g. an error) is matched to its own command
             if (!solverPrintsSuccess()) sendBarrier();
         } catch (IOException e) {
             // The solver has stopped: report it as for any command sent after that
-            p = new Pending(translatedCmd, shape, null, linesOffset, scrub);
+            p = new Pending(translatedCmd, shape, null, linesOffset, followsComment, scrub);
             p.response = sendFailure("Error writing to solver: " + translatedCmd, e);
         }
         return p;
@@ -734,9 +792,14 @@ public class AbstractSolver implements ISolver {
         return text.substring(0, end);
     }
 
-    /** Reports output read beyond the responses to the pipelined commands */
+    /** Reports output read beyond the responses to the pipelined commands, but for comment lines (z3 writes
+     *  some), which are not responses (as in matchUnread) */
     private void reportLeftover() {
-        String extra = unread.toString().trim();
+        StringBuilder sb = new StringBuilder();
+        for (String line: unread.toString().split("\n", -1)) {
+            if (!line.stripLeading().startsWith(";")) sb.append(line).append('\n');
+        }
+        String extra = sb.toString().trim();
         unread.setLength(0);
         if (!extra.isEmpty()) reportOutOfStep(extra);
     }
@@ -834,7 +897,7 @@ public class AbstractSolver implements ISolver {
         String sent = "(echo \"" + marker + "\")";
         try {
             solverProcess.sendNoListen(sent, "\n");
-            pending.add(new Pending(sent, Shape.ANY, marker, linesOffset, null));
+            pending.add(new Pending(sent, Shape.ANY, marker, linesOffset, false, null));
         } catch (IOException e) {
             // The solver has stopped; the pending commands are resolved as its output ends
         }
@@ -893,6 +956,8 @@ public class AbstractSolver implements ISolver {
 
     /** Output that no pending command can take */
     private void reportOutOfStep(String text) {
+        // the solver's report that its whole-run limit ended it is not out of step
+        if (endedByTimeLimit && isTimeLimitResponse(text)) return;
         outOfStep = true;
         smtConfig.log.logError(smtConfig.responseFactory.error("Unexpected output from the solver: " + text.trim()));
     }
@@ -990,8 +1055,18 @@ public class AbstractSolver implements ISolver {
                 continue;
             } else {
                 // an atom: ends at whitespace or a delimiter
+                int atomStart = i;
                 while (i < n && !Character.isWhitespace(s.charAt(i)) && "()\";|".indexOf(s.charAt(i)) < 0) i++;
                 if (i >= n) return -1; // it may continue
+                // an atom that is no SMT-LIB token (e.g. bitwuzla's "[error]") starts non-SMT-LIB text,
+                // which runs to the end of its line, as a reply does when not pipelining (#214)
+                for (int k = atomStart; k < i; k++) {
+                    char a = s.charAt(k);
+                    if (!Character.isLetterOrDigit(a) && "~!@$%^&*_-+=<>.?/:#".indexOf(a) < 0) {
+                        while (i < n && s.charAt(i) != '\n') i++;
+                        return i >= n ? -1 : i;
+                    }
+                }
                 return i;
             }
             if (depth <= 0) return i;
@@ -1006,12 +1081,15 @@ public class AbstractSolver implements ISolver {
         // Logged at once, as when not pipelining: an adapter may parse with the output redirected.
         // Line numbers in it are those of p's command, sent before the commands sent since.
         int current = linesOffset;
+        boolean currentFollowsComment = followsComment;
         linesOffset = p.linesOffset;
+        followsComment = p.followsComment;
         IResponse result;
         try {
             result = smtConfig.log.unheld(() -> parseResponse(text));
         } finally {
             linesOffset = current;
+            followsComment = currentFollowsComment;
         }
         if (result == null) {
             return smtConfig.responseFactory.error("Could not parse response from the solver for: " + p.sent + " -- raw response: " + text);
@@ -1097,15 +1175,88 @@ public class AbstractSolver implements ISolver {
         }
     }
 
-    /** @see org.smtlib.ISolver#start() */
+    /** Starts the solver process, then runs {@link #afterStart()}; a failure is reported as an error
+     *  naming the executable. Adapters whose start sequence differs override this.
+     *  @see org.smtlib.ISolver#start() */
     @Override
     public IResponse start() {
-        throw new UnsupportedOperationException("AbstractSolver.start");
+        recordStartupSettings();
+        try {
+            solverProcess.start(false);
+            IResponse r = afterStart();
+            if (r != null) return r;
+            r = applyStartupSettings();
+            if (r != null) return r;
+            if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Started " + startedName());
+            return smtConfig.responseFactory.success();
+        } catch (Exception e) {
+            return smtConfig.responseFactory.error("Failed to start process " + solverProcess.app[0] + " : " + e.getMessage());
+        }
     }
 
-    /** Passes --seed, if given, as the standard :random-seed option, for an adapter whose solver uses
-     *  that option; called from start(), while :print-success is true. Returns an error if the solver
-     *  rejects it, else null. */
+    /** Records the startup values that {@link #applyStartupSettings()} restores: -q and the output channels
+     *  (--out, --diag) as they are when the solver starts */
+    protected void recordStartupSettings() {
+        nosuccessAtStart = smtConfig.nosuccess;
+        outAtStart = smtConfig.log.getOut();
+        diagAtStart = smtConfig.log.getDiag();
+        regularChannelAtStart = options.get(Utils.REGULAR_OUTPUT_CHANNEL);
+        diagnosticChannelAtStart = options.get(Utils.DIAGNOSTIC_OUTPUT_CHANNEL);
+    }
+
+    /** Applies the command-line settings that correspond to SMT-LIB options, at start and again after each (reset),
+     *  which returns every option to its default: -q (:print-success) and --out/--diag (the output channels), which
+     *  jSMTLIB handles itself, --seed (:random-seed), which is sent, and the --set-option options, which go through
+     *  set_option as the script's set-option commands do. Settings that a solver takes on its own
+     *  command line (the timeouts) are not sent. An adapter overrides this where its solver differs. Returns an
+     *  error if the solver rejects a setting, else null. */
+    protected /*@Nullable*/ IResponse applyStartupSettings() throws IOException {
+        smtConfig.nosuccess = nosuccessAtStart;
+        smtConfig.log.setChannels(outAtStart, diagAtStart);
+        restoreOption(Utils.REGULAR_OUTPUT_CHANNEL, regularChannelAtStart);
+        restoreOption(Utils.DIAGNOSTIC_OUTPUT_CHANNEL, diagnosticChannelAtStart);
+        IResponse r = hasSeedOption() ? sendSeed() : null;
+        if (r != null) return r;
+        ownQueries++; // no script lines
+        try {
+            return smtConfig.applySetOptions(this);
+        } finally {
+            ownQueries--;
+        }
+    }
+
+    /** The value of {@code smtConfig.nosuccess} when the solver started */
+    protected boolean nosuccessAtStart;
+
+    /** The output channels when the solver started */
+    protected java.io.PrintStream outAtStart, diagAtStart;
+
+    /** The cached channel options when the solver started (an adapter may cache their defaults); null if none */
+    protected /*@Nullable*/ IAttributeValue regularChannelAtStart, diagnosticChannelAtStart;
+
+    private void restoreOption(String option, /*@Nullable*/ IAttributeValue value) {
+        if (value == null) options.remove(option);
+        else options.put(option, value);
+    }
+
+    /** The adapter's setup once the process has started; an error response stops start(), null continues */
+    protected /*@Nullable*/ IResponse afterStart() throws Exception {
+        return null;
+    }
+
+    /** The name in start()'s "#Started" diagnostic */
+    protected String startedName() {
+        return smtConfig.solvername;
+    }
+
+    /** Whether the solver has the standard :random-seed option, through which start() passes --seed;
+     *  an adapter whose solver has none reports --seed ignored instead */
+    protected boolean hasSeedOption() {
+        return true;
+    }
+
+    /** Passes --seed, if given, as the standard :random-seed option; called from applyStartupSettings(), at start
+     *  after afterStart() and after each (reset), while :print-success is true. Returns an error if the solver rejects it, else null. */
     protected /*@Nullable*/ IResponse sendSeed() throws IOException {
         if (smtConfig.seed == 0) return null;
         String reply = solverProcess.sendAndListen("(set-option :random-seed " + smtConfig.seed + ")\n").trim();
@@ -1153,9 +1304,9 @@ public class AbstractSolver implements ISolver {
 
     /** A set-logic the solver accepts ends sat or unsat mode; one it rejects (as SMT-LIB requires
      *  outside start mode) changes nothing.
-     *  @see org.smtlib.ISolver#set_logic(String,IPos) */
+     *  @see org.smtlib.ISolver#set_logic(IPos,String) */
     @Override
-    public IResponse set_logic(String logicName, /*@Nullable*/ IPos pos) {
+    public IResponse set_logic(/*@Nullable*/ IPos pos, String logicName) {
         return sendChange(StackChange.SET_LOGIC, smtConfig.commandFactory.set_logic(smtConfig.exprFactory.symbol(logicName)));
     }
 
@@ -1165,7 +1316,16 @@ public class AbstractSolver implements ISolver {
         checkSatStatus = null;
         checkMade = false;
         clearChanges();
-        return sendCommand(smtConfig.commandFactory.reset());
+        // set before sending: the reset's own response, which an adapter may make while sending it, follows -q
+        smtConfig.nosuccess = nosuccessAtStart;
+        IResponse r = sendCommand(smtConfig.commandFactory.reset());
+        if (r.isError()) return r;
+        try {
+            IResponse s = applyStartupSettings();
+            return s != null ? s : r;
+        } catch (IOException e) {
+            return sendFailure("Error writing to solver: (reset)", e);
+        }
     }
 
     /** @see org.smtlib.ISolver#reset_assertions() */
@@ -1237,9 +1397,9 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#declare_const(ICommand.Ideclare_const)  */
     @Override
     public IResponse declare_const(Ideclare_const cmd) {
-        // declare-const is syntactic sugar for declare-fun with an empty argument list
-        return declare_fun(smtConfig.commandFactory.declare_fun(
-                cmd.symbol(), new java.util.ArrayList<>(), cmd.resultSort()));
+        // Sent as is, so the solver's error columns match the source; an adapter whose solver lacks
+        // declare-const would send the declare-fun it is sugar for (#196)
+        return sendChange(StackChange.DECLARE_FUN, cmd);
     }
 
     /** @see org.smtlib.ISolver#declare_fun(ICommand.Ideclare_fun)  */
@@ -1277,7 +1437,7 @@ public class AbstractSolver implements ISolver {
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (IOException e) {
-                return smtConfig.responseFactory.error("Failed to open regular output: " + e.getMessage(), value.pos());
+                return smtConfig.responseFactory.error(value.pos(), "Failed to open regular output: " + e.getMessage());
             }
             options.put(option, value);
             return successOrEmpty(smtConfig);
@@ -1287,7 +1447,7 @@ public class AbstractSolver implements ISolver {
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (IOException e) {
-                return smtConfig.responseFactory.error("Failed to open diagnostic output: " + e.getMessage(), value.pos());
+                return smtConfig.responseFactory.error(value.pos(), "Failed to open diagnostic output: " + e.getMessage());
             }
             options.put(option, value);
             return successOrEmpty(smtConfig);

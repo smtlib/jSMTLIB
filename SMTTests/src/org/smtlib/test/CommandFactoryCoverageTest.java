@@ -50,7 +50,7 @@ public class CommandFactoryCoverageTest {
         config = new SMT.Configuration();
         solver = config.createSolver("test", null);
         solver.start();
-        solver.set_logic("QF_UF", null); // define-fun/declare-datatype etc. require a logic first
+        solver.set_logic(null, "QF_UF"); // define-fun/declare-datatype etc. require a logic first
     }
 
     private String print(ICommand c) throws Exception {
@@ -116,6 +116,28 @@ public class CommandFactoryCoverageTest {
         Assert.assertEquals("define-const", c.commandName());
         Assert.assertEquals(x, c.symbol());
         Assert.assertEquals("(define-const x Bool true)", print(c));
+        IResponse r = c.execute(solver);
+        Assert.assertFalse(r.isError());
+    }
+
+    @Test
+    public void defineFun() throws Exception {
+        ISymbol f = config.exprFactory.symbol("f");
+        ISort boolSort = org.smtlib.impl.Sort.Bool();
+        IExpr trueLit = config.exprFactory.symbol("true");
+        List<IDeclaration> params = Collections.emptyList();
+        ICommand.Idefine_fun c = config.commandFactory.define_fun(f, params, boolSort, trueLit);
+        Assert.assertEquals("define-fun", c.commandName());
+        Assert.assertEquals(f, c.symbol());
+        Assert.assertEquals("(define-fun f () Bool true)", print(c));
+        IResponse r = c.execute(solver);
+        Assert.assertFalse(r.isError());
+    }
+
+    @Test
+    public void comment() throws Exception {
+        ICommand.Icomment c = config.commandFactory.comment("; note");
+        Assert.assertEquals("; note", c.text());
         IResponse r = c.execute(solver);
         Assert.assertFalse(r.isError());
     }

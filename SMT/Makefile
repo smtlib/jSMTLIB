@@ -1,4 +1,4 @@
-.PHONY: build release test clean javadoc
+.PHONY: build release test clean javadoc codeql
 
 build:
 	./buildRelease
@@ -32,3 +32,10 @@ javadoc:
 	    -doctitle "jSMTLIB API documentation" \
 	    -subpackages org.smtlib \
 	    src/APIExample.java
+
+## CodeQL's security and code-quality queries on jSMTLIB, run locally (see codeql-local); needs the
+## CodeQL CLI on the PATH or CODEQL=<path to codeql>, and python3
+CODEQL ?= codeql
+
+codeql:
+	CODEQL="$(CODEQL)" ./codeql-local

@@ -9,7 +9,6 @@
         <listEntry value="2"/>
     </listAttribute>
     <mapAttribute key="org.eclipse.debug.core.environmentVariables">
-        <mapEntry key="SMT_SOLVER_DIR" value="../../OpenJML21/Solvers"/>
         <mapEntry key="SMT_TEST_SOLVERS" value="test"/>
     </mapAttribute>
     <listAttribute key="org.eclipse.debug.ui.favoriteGroups">

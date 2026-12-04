@@ -8,7 +8,6 @@ package org.smtlib;
 import java.io.*;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.net.ServerSocket;
 import java.net.URL;
 import java.security.CodeSource;
 import java.util.*;
@@ -41,6 +40,8 @@ import org.smtlib.IParser.ParserException;
  * interfaces for Log/Utils, isn't supported by any of the extension points above.
  */
 public class SMT {
+    /** Creates an SMT application object with a default configuration */
+    public SMT() {}
 
 //    public SMT() {
 //        this(Utils.SMTLIB_VERSION_CURRENT);
@@ -70,7 +71,12 @@ public class SMT {
          *         edit extractOptions
          */
 
+        // javac's this-escape lint: 'this' goes to the factories, Printer and Utils before a subclass of
+        // Configuration is initialized. Not a problem: they only store it, calling none of its methods (#201
+        // moved Utils' version checks to where options are used). Configuration stays open to subclassing
+        // (e.g. to override readProperties).
         /** Creates a default configuration, initialized from org.smtlib.impl */
+        @SuppressWarnings("this-escape")
         public Configuration() {
             // Initialize all the factories to use the concrete implementations in
             // the app package
@@ -89,7 +95,8 @@ public class SMT {
          *  would silently mutate the original too, contradicting this class's own "Separate
          *  instances of SMT objects can be run independently and in parallel" design goal
          *  (see the class Javadoc). commands/reservedWords/reservedWordsNotCommands/utils/log
-         *  are each given their own fresh copy below for exactly this reason. */
+         *  are each given their own fresh copy below for exactly this reason. The clone's log
+         *  has its own channels but delivers to the original's listeners (see Log.listenLike). */
         public Configuration clone() throws CloneNotSupportedException {
             Configuration c = (Configuration)super.clone();
             //c.commandExtensionPrefixes = Array.copy(commandExtensionPrefixes);
@@ -97,6 +104,7 @@ public class SMT {
             c.commands.putAll(commands);
             c.log = new Log(c);
             c.log.setChannels(log.getOut(), log.getDiag());
+            c.log.listenLike(log);
             c.reservedWords = new HashSet<String>();
             c.reservedWords.addAll(reservedWords);
             c.reservedWordsNotCommands = new HashSet<String>();
@@ -200,9 +208,6 @@ public class SMT {
         /** True to emit diagnostic output through the SMT-LIB diagnostic channel */
         public int verbose = 0;
 
-        /** The verbosity level of the SMT solver */
-        public int solverVerbosity = 0;
-
         /** The soft, per-query timeout, in seconds (fractional allowed), set via -t/--timeout;
          *  &lt;=0 means no timeout. See {@link #timeoutTotal} for the whole-run counterpart.
          *  jSMTLIB expresses both values in seconds regardless of solver; each solver adapter
@@ -227,16 +232,15 @@ public class SMT {
         /** True if the application is to echo commands as it executes them; only applies in interactiveMode mode */
         public boolean echo = false;
 
+        /** If true (--print), each command is parsed and type-checked, without a solver process, and printed
+         *  with the default printer in place of its response */
+        public boolean print = false;
+
         /** If true, commands are sent to the solver without waiting for each response where that is
          *  possible (AbstractSolver.sendPipelined), and the responses are read as they arrive: by the
          *  command-line tool for file or --text input (--pipeline), and by IScript.execute
          *  (AbstractSolver.executePipelined) */
         public boolean pipeline = false;
-
-        /** This field is set from the command-line; if set, then sets the logic used by the solver,
-         * as if the first command were the corresponding set-logic command.
-         */
-        /*@Nullable*/ public String logic;
 
         /** The solver to use */
         /*@Nullable*/ public String solvername = null;
@@ -251,16 +255,38 @@ public class SMT {
         /*@Nullable*/ public List<String> files = new LinkedList<String>();
 
         /** A string containing the SMT-LIB commands to use; if null the given file is used; if non-null
-         * this text is used instead of the content of the file or the input from a port.
+         * this text is used instead of the content of the file.
          * A typical use is when the SMT text is generated rather than read.
          */
         /*@Nullable*/ public String text = null;
 
-        /** If true, then information about the position of an error is not shown */
+        /** If true, then the position of an error or warning is not shown */
         public boolean noshow = false;
 
         /** If non-zero, a seed to pass to the solver to initialize its random number generator (--seed, non-negative) */
         public int seed = 0;
+
+        /** The arguments of --set-option (a keyword and a value), in command-line order */
+        public List<String> setOptionTexts = new ArrayList<>();
+
+        /** --set-option's arguments as set-option commands, parsed once the command line is read; sent to the
+         *  solver at start and after each (reset) (see {@link #applySetOptions}) */
+        public List<ICommand.Iset_option> setOptions = new ArrayList<>();
+
+        /** Sends the --set-option options to the solver, in order; returns an error naming the first one it
+         *  rejects, else null. One it does not support is reported on the diagnostic output. */
+        public /*@Nullable*/ IResponse applySetOptions(ISolver solver) {
+            for (int k = 0; k < setOptions.size(); k++) {
+                IResponse r = setOptions.get(k).execute(solver);
+                if (responseFactory.unsupported().equals(r)) {
+                    log.logDiag("#" + solvername + " does not support --set-option '" + setOptionTexts.get(k) + "'");
+                } else if (r.isError()) {
+                    return responseFactory.error("The solver rejected --set-option '" + setOptionTexts.get(k) + "': "
+                            + ((IResponse.IError)r).errorMsg());
+                }
+            }
+            return null;
+        }
 
         // FIXME - review the use of out/diag/log/stdout/stderr
 
@@ -269,11 +295,9 @@ public class SMT {
         /** If non-null, the file name (or 'stdout'/'stderr') to use for diagnostic output. */
         /*@Nullable*/ public String diag = null;
 
-        /** The port to use for socket communications; a port > 0 supersedes any file value, but is
-         * ignored if the text option is set. */
-        public int port = -1;
-
+        // javac's this-escape lint: Log's constructor only stores 'this', so a subclass's state is not read early
         /** The log to use for regular, error, and diagnostic output */
+        @SuppressWarnings("this-escape")
         public /*@NonNull*/ Log log = new Log(this);
 
         /** Properties loaded from the jsmtlib.properties file(s); see {@link #readProperties()}. */
@@ -291,13 +315,19 @@ public class SMT {
          *  does not escape the capture. */
         public /*@NonNull*/ java.io.PrintStream stderr = System.err;
 
-        /** The utils object to use for utility methods */
-        public /*@NonNull*/ Utils utils = new Utils(this);
+        /** The utils object to use for utility methods; set by the constructor (Factory.initFactories) */
+        public /*@NonNull*/ Utils utils;
 
         /** When true, allows some convenience relaxations of the SMTLIB standard; when
          *  false, the standard is strictly enforced.
          */
         public boolean relax = false;
+
+        /** Whether a command that fails still defines the :named labels in it, as SMT-LIB 4.1.6's
+         *  reading of a command as a sequence of label definitions implies and most solvers do. False:
+         *  a failed command leaves the state unchanged, so it can be corrected and resubmitted (#246).
+         *  Applied by {@link SymbolTable#endCommandScope}. */
+        public boolean failedCommandDefinesLabels = false;
 
         /** When true, a solver's raw response text is scrubbed of known non-deterministic
          *  content (elapsed-time figures, memory usage) before being parsed, replacing each
@@ -520,7 +550,8 @@ public class SMT {
          *  CLI-flavored {@code error()}/{@code usage()} reporting: any resolution or construction
          *  failure is reported as a thrown {@link ISolver.CreationException} instead, leaving it
          *  to the caller to start the returned solver (via {@link ISolver#start()}) and decide how
-         *  to report a creation failure.
+         *  to report a creation failure. If {@link #props} has not been set, the jsmtlib.properties
+         *  files are read into it first, as the CLI does.
          * @param solvername the name of the solver to use
          * @param executable the executable path, or null to resolve one from jsmtlib.properties
          *        or (absent any properties entry) from the solver name itself
@@ -529,6 +560,7 @@ public class SMT {
          *         resolved, or construction otherwise fails
          */
         public ISolver createSolver(/*@NonNull*/ String solvername, /*@Nullable*/ String executable) throws ISolver.CreationException {
+            if (props == null) props = readProperties();
             SolverResolver.Resolution r = SolverResolver.resolve(props, solvername, executable,
                     SMT.platformName(), System.getenv("SMT_SOLVER_DIR"), SolverResolver::forName);
             Class<?> adapterClass = r.adapterClass();
@@ -624,27 +656,6 @@ public class SMT {
                 pipelineInput = true;
                 return doParser(p);
 
-            } else if (smtConfig.port >= 0) {
-                // If port is set, use the input from the socket.  We still set interactive to true,
-                // so that the prompt is sent back on the socket and the client knows that the communication
-                // has been received and responded to.
-                smtConfig.interactive = false;
-                ServerSocket serverSocket;
-                try {
-                    serverSocket = new ServerSocket(smtConfig.port);
-                } catch (IOException e) {
-                    smtConfig.log.getOut().println("Could not listen on port: " + smtConfig.port + " " + e.getMessage());
-                    return 1;
-                }
-
-                warnPipelineIgnored("--port input");
-                CharSequenceSocket csq = new CharSequenceSocket(smtConfig,serverSocket,100000,0,2);
-                csq.prompter = new Prompter(smtConfig);
-                if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Start parsing");
-                src = smtConfig.smtFactory.createSource(csq, null);
-                p = smtConfig.smtFactory.createParser(smtConfig,src);
-                return doParser(p);
-
             } else if (smtConfig.files == null || smtConfig.files.isEmpty()) {
                 // No files listed - use standard input
                 smtConfig.interactive = true;
@@ -676,7 +687,15 @@ public class SMT {
                         p = smtConfig.smtFactory.createParser(smtConfig,src);
                         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Starting file " + file);
                         pipelineInput = true;
-                        int e = doParser(p);
+                        int e;
+                        try {
+                            e = doParser(p);
+                        } finally {
+                            // standard input stays open
+                            if (!stdin) {
+                                try { rdr.close(); } catch (IOException ex) { /* nothing to recover */ }
+                            }
+                        }
                         // Exit code 2 (an unrecoverable/internal failure) always survives a
                         // later file's lesser code -- once set, no subsequent file's result
                         // (0 or 1) is allowed to downgrade it back.
@@ -690,25 +709,22 @@ public class SMT {
             }
         } finally {
             pipelineInput = false;
-            cleanup();
+            if (!keepSolverRunning) cleanup();
         }
     }
 
     /** Warns, with --pipeline, that it does not apply to the given input */
     private void warnPipelineIgnored(String input) {
         if (smtConfig.pipeline) {
-            smtConfig.log.logDiag("WARNING: --pipeline applies only to files (including - for standard input)"
+            smtConfig.log.logWarning(null, "--pipeline applies only to files (including - for standard input)"
                     + " and --text input; it is ignored for " + input);
         }
     }
 
     /** Whether the input being processed may be pipelined (with --pipeline): file and --text input,
-     *  not the socket or standard input, whose client needs each command's response at once */
+     *  not interactive standard input, whose client needs each command's response at once */
     protected boolean pipelineInput = false;
 
-    protected int doParser(IParser p) { 
-        return doParser(p,true);
-    }
 
     /** Whether the input is exhausted; Ctrl-X met while looking ahead discards the partial input,
      *  as it does inside parseCommand */
@@ -784,26 +800,127 @@ public class SMT {
     /** The response from the most recently executed command; used to export results in interactive mode. */
     public IResponse lastResponse = null;
 
-    // FIXME - 'restart' is now always true: execCommand(), the only caller that passed
-    // false, was deleted as dead code (its "reuse the active solver" contract could not
-    // work anyway, since this method unconditionally force-exits the solver before
-    // returning). Either drop the parameter or restore a real incremental-use caller.
-    protected int doParser(IParser p, boolean restart) {
-        // FIXME - checkMode is assigned but never read; javac does not warn about this.
-        boolean checkMode = Utils.TEST_SOLVER.equals(smtConfig.solvername);
-        boolean abortMode = smtConfig.abort;
+    /** If true, exec() leaves its solver running at the end of the input (unless the input exited it),
+     *  for {@link #submit}; {@link #cleanup()} ends it (#224) */
+    public boolean keepSolverRunning = false;
 
-        if (restart && solver != null) {
+    /**
+     * Runs the commands of the text on the solver that exec() kept running (see {@link #keepSolverRunning}),
+     * as script commands are run and reported, and returns an exit code with exec()'s meaning. The commands
+     * stop at the first error (a parse or validation error, or an error the solver returns), and the solver
+     * keeps running unless it ended itself. Reports an error and returns 1 if no solver is running.
+     */
+    public int submit(String text) {
+        if (!hasRunningSolver()) return 1;
+        ISource src = smtConfig.smtFactory.createSource(new CharSequenceReader(new StringReader(text), 100000, 0, 2), null);
+        return runCommands(new ParsedCommands(smtConfig.smtFactory.createParser(smtConfig, src)), false);
+    }
+
+    /** As {@link #submit(String)}, for commands already built (by the command factory or a parser); if one
+     *  is null, reports an error and runs none */
+    public int submit(ICommand... commands) {
+        if (!hasRunningSolver()) return 1;
+        if (commands == null || java.util.Arrays.asList(commands).contains(null)) {
+            error("A command to submit is null");
+            return 1;
+        }
+        return runCommands(new GivenCommands(commands), false);
+    }
+
+    /** Whether exec() kept a solver running for submit; reports an error if not */
+    private boolean hasRunningSolver() {
+        if (solver == null) {
+            error("There is no solver to submit to: set keepSolverRunning before exec() to keep it running");
+            return false;
+        }
+        smtConfig.interactive = false;
+        return true;
+    }
+
+    /** The commands runCommands executes, with what it needs to know of how they were read */
+    private interface CommandSource {
+        /** The next command, or null after a parse error */
+        /*@Nullable*/ ICommand next() throws IOException, ParserException;
+        boolean atEnd() throws IOException, ParserException;
+        /** Whether the command just returned had a syntax error; whether one was an invalid character */
+        boolean hasError();
+        boolean hasLexicalError();
+        /** The error for a command not run */
+        IResponse lastError();
+        /** Skips the rest of the current input line (interactive --abort) */
+        void abortLine() throws IOException;
+    }
+
+    /** The commands a parser reads */
+    private final class ParsedCommands implements CommandSource {
+        private final IParser p;
+        ParsedCommands(IParser p) {
+            this.p = p;
+        }
+        @Override public ICommand next() throws IOException, ParserException {
+            return p.parseCommand();
+        }
+        @Override public boolean atEnd() throws IOException, ParserException {
+            return SMT.this.atEnd(p);
+        }
+        @Override public boolean hasError() {
+            return p.commandHasError();
+        }
+        @Override public boolean hasLexicalError() {
+            return p.commandHasLexicalError();
+        }
+        @Override public IResponse lastError() {
+            return p.lastError();
+        }
+        @Override public void abortLine() throws IOException {
+            p.abortLine();
+        }
+    }
+
+    /** Commands already built, none null: none has a syntax error */
+    private static final class GivenCommands implements CommandSource {
+        private final ICommand[] commands;
+        private int next = 0;
+        GivenCommands(ICommand[] commands) {
+            this.commands = commands;
+        }
+        @Override public ICommand next() {
+            return commands[next++];
+        }
+        @Override public boolean atEnd() {
+            return next >= commands.length;
+        }
+        @Override public boolean hasError() {
+            return false;
+        }
+        @Override public boolean hasLexicalError() {
+            return false;
+        }
+        @Override public IResponse lastError() {
+            return null;
+        }
+        @Override public void abortLine() {
+        }
+    }
+
+    /** Executes the parser's commands with a newly started solver, which is ended before returning
+     *  unless {@link #keepSolverRunning} is set */
+    protected int doParser(IParser p) {
+        if (solver != null) {
             solver.exit();
             solver = null;
         }
-        if (restart || solver == null) solver = startSolver(smtConfig, smtConfig.solvername, smtConfig.executable);
+        solver = startSolver(smtConfig, smtConfig.solvername, smtConfig.executable);
         if (solver == null) return 1;
-        IKeyword printSuccessKW = smtConfig.exprFactory.keyword(Utils.PRINT_SUCCESS);
-        if (smtConfig.nosuccess) {
-            solver.set_option(printSuccessKW,Utils.FALSE);
-        }
-        if (smtConfig.logic != null) solver.set_logic(smtConfig.logic,null);
+        return runCommands(new ParsedCommands(p), true);
+    }
+
+    /** Executes the commands on the solver, at the start of a script or continuing one; the
+     *  solver is then ended, unless keepSolverRunning is set and the commands did not exit it */
+    private int runCommands(CommandSource p, boolean atStart) {
+        // Commands submitted to a running solver stop at the first error, the solver kept running
+        boolean haltOnError = !atStart;
+        boolean abortMode = smtConfig.abort || haltOnError;
         // FIXME: if (smtConfig.verboseSolver)
         int retcode = 0;
         // :smt-lib-version may only be set as the first command of a script, or immediately
@@ -811,7 +928,8 @@ public class SMT {
         // the standard does not explicitly address this case) -- tracked here rather than in
         // the solver itself, since this is about script structure, not solver state, and
         // applies uniformly regardless of which solver backend is in use.
-        boolean smtlibVersionAllowed = true;
+        boolean smtlibVersionAllowed = atStart;
+        boolean scriptExited = false;
         // With --pipeline, the solver that sends commands without waiting; their responses are
         // printed, in order, as they are read (see Log.hold)
         AbstractSolver pipeliner = smtConfig.pipeline && pipelineInput && solver instanceof AbstractSolver as ? as : null;
@@ -820,14 +938,14 @@ public class SMT {
         try {
             IResponse result = null;
             ICommand command = null;
-            while (!(command instanceof ICommand.Iexit) && !atEnd(p)) {
+            while (!(command instanceof ICommand.Iexit) && !p.atEnd()) {
                 try {
-                    command = p.parseCommand();
+                    command = p.next();
                     if (command == null) {
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
-                                smtConfig.log.logDiag("Aborting because of a parsing error");
+                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
                                 break;
                             }
                             p.abortLine();
@@ -839,11 +957,11 @@ public class SMT {
                     // solver, which only type checks, still reports the type error that an empty
                     // parenthesized form always has (so its state is unchanged); an invalid
                     // character draws no type error, so that command is not run at all.
-                    if (p.commandHasError() && (p.commandHasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test))) {
+                    if (p.hasError() && (p.hasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test))) {
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
-                                smtConfig.log.logDiag("Aborting because of a parsing error");
+                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
                                 break;
                             }
                             p.abortLine();
@@ -861,7 +979,7 @@ public class SMT {
                             command = null;
                             if (abortMode) {
                                 if (!smtConfig.interactive) {
-                                    smtConfig.log.logDiag("Aborting because of a validation error");
+                                    if (!haltOnError) smtConfig.log.logDiag("Aborting because of a validation error");
                                     break;
                                 }
                                 p.abortLine();
@@ -878,8 +996,8 @@ public class SMT {
                             && Utils.SMTLIB_VERSION.equals(((ICommand.Iset_info) command).infoflag());
                     if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
                         result = smtConfig.responseFactory.error(
-                            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command",
-                            command.pos());
+                            command.pos(),
+                            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command");
                     } else {
                         try {
                             solver.setSourceLine(Utils.sourceLine(command));
@@ -900,8 +1018,8 @@ public class SMT {
                             }
                         } catch (UnsupportedOperationException e) {
                             result = smtConfig.responseFactory.error(
-                                "The " + smtConfig.solvername + " solver does not support this operation: " + e.getMessage(),
-                                command.pos());
+                                command.pos(),
+                                "The " + smtConfig.solvername + " solver does not support this operation: " + e.getMessage());
                         }
                         if (!result.isError() && isSmtlibVersionInfo) {
                             ICommand.Iset_info si = (ICommand.Iset_info) command;
@@ -910,7 +1028,8 @@ public class SMT {
                                 smtConfig.smtlib = SMT.Configuration.SMTLIB.find("V" + v);
                                 if (smtConfig.smtlib == null) {
                                     SMT.Configuration.SMTLIB[] all = SMT.Configuration.SMTLIB.values();
-                                    smtConfig.log.logDiag("WARNING: SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length-1]);
+                                    smtConfig.log.logWarning(si.value().pos(),
+                                            "SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length-1]);
                                 }
                             }
                         }
@@ -929,11 +1048,13 @@ public class SMT {
                         if (pipelineFailed) retcode = 1;
                         continue;
                     }
-                    if (report(command, result)) {
+                    if (smtConfig.print && !result.isError()) {
+                        smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
+                    } else if (report(command, result)) {
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
-                                smtConfig.log.logDiag("Aborting because of a type-checking error");
+                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a type-checking error");
                                 break;
                             }
                             p.abortLine();
@@ -944,13 +1065,14 @@ public class SMT {
                     smtConfig.topLevel = true;
                     if (abortMode) {
                         if (!smtConfig.interactive) {
-                            smtConfig.log.logDiag("Aborting because of a lexical error");
+                            if (!haltOnError) smtConfig.log.logDiag("Aborting because of a lexical error");
                             break;
                         }
                         p.abortLine();
                     }
                 }
             }
+            scriptExited = command instanceof ICommand.Iexit;
             finishPipelined(pipeliner);
             checkSatStatus = solver.checkSatStatus();
         } catch (IOException e) {
@@ -969,8 +1091,10 @@ public class SMT {
         finishPipelined(pipeliner);
         if (pipeliner != null && pipeliner.outOfStep()) pipelineFailed = true;
         if (pipelineFailed && retcode == 0) retcode = 1;
-        solver.forceExit();  // Just in case the solver was not explicitly exited
-        solver = null;
+        if (!keepSolverRunning || scriptExited) {
+            solver.forceExit();  // Just in case the solver was not explicitly exited
+            solver = null;
+        }
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Exiting program");
         return retcode;
     }
@@ -1042,6 +1166,18 @@ public class SMT {
     }
 
     /** Parses the command-line, setting any option in the given configuration argument. */
+    /** Keeps the first error message logged (used while parsing --set-option arguments) */
+    private static class ErrorCapture implements Log.IListener {
+        /*@Nullable*/ String first = null;
+        @Override public void logOut(String msg) {}
+        @Override public void logOutNoln(String msg) {}
+        @Override public void logOut(IResponse result) {}
+        @Override public void logError(String msg) { if (first == null) first = msg; }
+        @Override public void logError(IResponse.IError result) { if (first == null) first = result.errorMsg(); }
+        @Override public void logDiag(String msg) {}
+        @Override public void indent(String chars) {}
+    }
+
     public int processCommandLine(String[] args, SMT.Configuration options) {
         //smtConfig.log.logDiag("#Start processing command-line");
         // Handle smtConfig
@@ -1094,14 +1230,6 @@ public class SMT {
                 options.out = args[i++];
                 if (blankArgument(options.out, "--out")) return 1;
 
-            } else if ("--port".equals(s)) {
-                if (i >= args.length) {
-                    error("The --port option expects an argument");
-                    usage();
-                    return 1;
-                }
-                options.port = Integer.valueOf(args[i++]).intValue();
-
             } else if ("--text".equals(s)) {
                 if (i >= args.length) {
                     error("The --text option expects an argument");
@@ -1139,6 +1267,8 @@ public class SMT {
                 return -1;
             } else if ("--echo".equals(s)) {
                 options.echo = true;
+            } else if ("--print".equals(s)) {
+                options.print = true;
             } else if ("--nosuccess".equals(s) || "-q".equals(s)) {
                 options.nosuccess = true;
             } else if ("--abort".equals(s)) {
@@ -1183,6 +1313,13 @@ public class SMT {
                     usage();
                     return 1;
                 }
+            } else if ("--set-option".equals(s)) {
+                if (i >= args.length) {
+                    error("The --set-option option expects an argument: a keyword and a value");
+                    usage();
+                    return 1;
+                }
+                options.setOptionTexts.add(args[i++]);
             } else if ("--seed".equals(s)) {
                 options.seed = 0;
                 if (i >= args.length) {
@@ -1240,12 +1377,41 @@ public class SMT {
 
         if (options.logicPath == null) options.logicPath = trimToNull(options.props.getProperty(Utils.PROPS_LOGIC_PATH));
 
-        if (options.files != null && !options.files.isEmpty() && options.port >= 0) {
-            error("You may not specify both a port and file input");
-            usage();
-            return 1;
+        // Parsed now, under the command line's other settings (e.g. --smtlib), as set-option commands would be
+        options.setOptions.clear();
+        for (String text: options.setOptionTexts) {
+            String reason = null;
+            ICommand c = null;
+            // the parser's error, about text the user did not write, becomes the reason in one message
+            List<Log.IListener> saved = new ArrayList<>(options.log.listeners);
+            ErrorCapture capture = new ErrorCapture();
+            options.log.listeners.clear();
+            options.log.addListener(capture);
+            try {
+                IParser p = options.smtFactory.createParser(options, options.smtFactory.createSource("(set-option " + text + ")", null));
+                c = p.parseCommand();
+                if (c != null && !p.isEOD()) c = null;
+            } catch (IOException | ParserException e) {
+                reason = e.getMessage();
+            } finally {
+                options.log.listeners.clear();
+                options.log.listeners.addAll(saved);
+            }
+            if (!(c instanceof ICommand.Iset_option so)) {
+                if (reason == null) reason = capture.first;
+                error("The --set-option option expects a keyword and a value: " + text + (reason == null ? "" : " (" + reason + ")"));
+                usage();
+                return 1;
+            }
+            options.setOptions.add(so);
         }
 
+        if (options.print) {
+            // type-checked by the test solver, which needs no process
+            options.solvername = Utils.TEST_SOLVER;
+            options.executable = null;
+            options.pipeline = false;
+        }
         if (options.solvername == null) {
             if (options.executable != null) {
                 error("If you specify an executable, you must also specify a solver");
@@ -1420,69 +1586,112 @@ public class SMT {
         return s.isEmpty() ? null : s;
     }
 
-    /** Describes one command-line option, as a single source of truth rendered by both
-     *  {@link #usage()} (a short reminder, shown alongside a command-line error) and
-     *  {@link #help()} (the full explanation, shown on {@code --help}) -- previously
-     *  each was a separate hand-written block of {@code println}s repeating nearly the
-     *  same option list, with no way to keep them in sync as options changed. */
-    private static class Opt {
-        final String longFlag;
-        final /*@Nullable*/ String shortFlag;
-        final /*@Nullable*/ String argSpec;
-        /** One or more description lines for help(); the first is shown alongside the
-         *  flag itself, any further lines as indented continuation lines. */
-        final String[] description;
-        Opt(String longFlag, /*@Nullable*/ String shortFlag, /*@Nullable*/ String argSpec, String... description) {
-            this.longFlag = longFlag;
-            this.shortFlag = shortFlag;
-            this.argSpec = argSpec;
-            this.description = description;
+    /** The kinds of value a command-line option takes */
+    public enum OptionKind {
+        /** no value: the option is present or not */ FLAG,
+        /** a non-negative integer */ INTEGER,
+        /** a number, perhaps fractional */ NUMBER,
+        /** any text */ STRING,
+        /** a file or directory */ PATH,
+        /** a solver name */ SOLVER,
+        /** an SMT-LIB option: a keyword and a value */ SMTLIB_OPTION,
+        /** a file name, or stdout or stderr */ CHANNEL
+    }
+
+    /**
+     * A command-line option: its long name and, if any, short name; the kind of value it takes; whether it
+     * may be repeated; the argument placeholder that --help prints; how to read its value from a
+     * configuration (see {@link #valueIn}); and the description lines that --help prints. The single source
+     * for {@link SMT#usage()}, {@link SMT#help()} and any program that presents the options, such as an
+     * editor's settings page.
+     */
+    public record Option(String name, /*@Nullable*/ String shortName, OptionKind kind, boolean repeatable,
+            /*@Nullable*/ String argSpec, java.util.function.Function<Configuration, Object> reader,
+            List<String> description) {
+
+        /**
+         * The option's value in the configuration: a Boolean for a flag, an Integer, a Double, a String,
+         * or for a repeatable option the list of its arguments in order; null if it is not set, and for
+         * --help and --version, which are actions rather than settings
+         */
+        public /*@Nullable*/ Object valueIn(Configuration c) {
+            return reader.apply(c);
         }
     }
 
-    private static final Opt[] OPTIONS = {
-        new Opt("--help", "-h", null, "prints this help message and exits"),
-        new Opt("--version", null, null, "prints the version of this application and exits"),
-        new Opt("--verbose", null, "<int>", "enables verbose mode, so more stuff is printed",
-                "-v (with no argument) is shorthand for --verbose 1"),
-        new Opt("--solver", "-s", "<solvername>", "indicates the SMT solver to use (or 'test')",
-                "The name of the adaptor class is \"org.smtlib.solvers.Solver_\" + <name>"),
-        new Opt("--exec", "-e", "<path>", "indicates the SMT solver executable to use",
-                "The argument is the pathname of the executable for the named solver"),
-        new Opt("--logics", "-L", "<path>", "the directory containing SMT-LIB logic and theory definitions",
-                "(default is to use the internal, built-in definitions)"),
-        new Opt("--out", null, "<filename or 'stdout' or 'stderr'>", "where to send normal and error output"),
-        new Opt("--diag", null, "<filename or 'stdout' or 'stderr'>", "where to send verbose (diagnostic) output"),
-        new Opt("--port", null, "<int>", "which port to use for client-server communication"),
-        new Opt("--text", null, "<string>", "text to process (ignoring file and port input)"),
-        new Opt("--timeout", "-t", "<seconds>", "soft per-query timeout, always given here in seconds (fractional values allowed)",
+    private static final List<Option> OPTIONS = List.of(
+        new Option("--help", "-h", OptionKind.FLAG, false, null, c -> null,
+                List.of("prints this help message and exits")),
+        new Option("--version", null, OptionKind.FLAG, false, null, c -> null,
+                List.of("prints the version of this application and exits")),
+        new Option("--verbose", null, OptionKind.INTEGER, false, "<int>", c -> c.verbose,
+                List.of("enables verbose mode, so more stuff is printed",
+                "-v (with no argument) is shorthand for --verbose 1")),
+        new Option("--solver", "-s", OptionKind.SOLVER, false, "<solvername>", c -> c.solvername,
+                List.of("indicates the SMT solver to use (or 'test')",
+                "The name of the adaptor class is \"org.smtlib.solvers.Solver_\" + <name>")),
+        new Option("--exec", "-e", OptionKind.PATH, false, "<path>", c -> c.executable,
+                List.of("indicates the SMT solver executable to use",
+                "The argument is the pathname of the executable for the named solver")),
+        new Option("--logics", "-L", OptionKind.PATH, false, "<path>", c -> c.logicPath,
+                List.of("the directory containing SMT-LIB logic and theory definitions",
+                "(default is to use the internal, built-in definitions)")),
+        new Option("--out", null, OptionKind.CHANNEL, false, "<filename or 'stdout' or 'stderr'>", c -> c.out,
+                List.of("where to send normal and error output")),
+        new Option("--diag", null, OptionKind.CHANNEL, false, "<filename or 'stdout' or 'stderr'>", c -> c.diag,
+                List.of("where to send verbose (diagnostic) output")),
+        new Option("--text", null, OptionKind.STRING, false, "<string>", c -> c.text,
+                List.of("text to process (ignoring file input)")),
+        new Option("--timeout", "-t", OptionKind.NUMBER, false, "<seconds>", c -> c.timeout > 0 ? c.timeout : null,
+                List.of("soft per-query timeout, always given here in seconds (fractional values allowed)",
                 "each solver adapter converts this value to whatever unit and flag that solver actually uses",
                 "(e.g. milliseconds instead of seconds), and, for a solver with no per-query option at all,",
-                "applies it as a best-effort whole-run limit instead"),
-        new Opt("--timeout-total", "-T", "<seconds>", "timeout for the solver's whole run (its process lifetime), also always given here in seconds",
+                "applies it as a best-effort whole-run limit instead")),
+        new Option("--timeout-total", "-T", OptionKind.NUMBER, false, "<seconds>", c -> c.timeoutTotal > 0 ? c.timeoutTotal : null,
+                List.of("timeout for the solver's whole run (its process lifetime), also always given here in seconds",
                 "likewise converted to each solver's own unit/flag, or, if that solver has no whole-run option,",
-                "applied as a best-effort per-query limit instead"),
-        new Opt("--seed", null, "<int>", "seed for the solver's random number generator, if it has one (0, the default, sets none)"),
-        new Opt("--echo", null, null, "if enabled, commands are echoed to diagnostic output when successfully parsed"),
-        new Opt("--abort", null, null, "if enabled, an error causes immediate exit (on interactive standard input, the rest of its line is skipped)"),
-        new Opt("--pipeline", null, null, "if enabled, commands in file (including -) or --text input are sent to the solver without",
-                "waiting for each response where possible; the output is the same"),
-        new Opt("--no-pipeline", null, null, "each command waits for its response before the next is sent (the default)"),
-        new Opt("--noshow", null, null, "if enabled, error location information is not shown"),
-        new Opt("--nosuccess", "-q", null, "if enabled, 'success' responses are suppressed"),
-        new Opt("--relax", "-r", null, "if enabled, extensions to strict SMT-LIB are permitted"),
-        new Opt("--testing", null, null, "if enabled, non-deterministic content in a solver's get-info response",
-                "(elapsed-time, memory usage) is replaced by a fixed placeholder, for reproducible test output"),
-    };
+                "applied as a best-effort per-query limit instead")),
+        new Option("--set-option", null, OptionKind.SMTLIB_OPTION, true, "\"<keyword> <value>\"", c -> List.copyOf(c.setOptionTexts),
+                List.of("an SMT-LIB option, set at start and after each (reset), e.g. --set-option ':produce-models true';",
+                "may be repeated")),
+        new Option("--seed", null, OptionKind.INTEGER, false, "<int>", c -> c.seed != 0 ? c.seed : null,
+                List.of("seed for the solver's random number generator, if it has one (0, the default, sets none)")),
+        new Option("--echo", null, OptionKind.FLAG, false, null, c -> c.echo,
+                List.of("if enabled, commands are echoed to diagnostic output when successfully parsed")),
+        new Option("--print", null, OptionKind.FLAG, false, null, c -> c.print,
+                List.of("if enabled, each command is parsed, type-checked and printed with the default printer,",
+                "in place of its response; no solver is started (--solver, --exec and --pipeline are ignored)")),
+        new Option("--abort", null, OptionKind.FLAG, false, null, c -> c.abort,
+                List.of("if enabled, an error causes immediate exit (on interactive standard input, the rest of its line is skipped)")),
+        new Option("--pipeline", null, OptionKind.FLAG, false, null, c -> c.pipeline,
+                List.of("if enabled, commands in file (including -) or --text input are sent to the solver without",
+                "waiting for each response where possible; the output is the same")),
+        new Option("--no-pipeline", null, OptionKind.FLAG, false, null, c -> !c.pipeline,
+                List.of("each command waits for its response before the next is sent (the default)")),
+        new Option("--noshow", null, OptionKind.FLAG, false, null, c -> c.noshow,
+                List.of("if enabled, the location of an error or warning is not shown")),
+        new Option("--nosuccess", "-q", OptionKind.FLAG, false, null, c -> c.nosuccess,
+                List.of("if enabled, 'success' responses are suppressed")),
+        new Option("--relax", "-r", OptionKind.FLAG, false, null, c -> c.relax,
+                List.of("if enabled, extensions to strict SMT-LIB are permitted")),
+        new Option("--testing", null, OptionKind.FLAG, false, null, c -> c.testing,
+                List.of("if enabled, non-deterministic content in a solver's get-info response",
+                "(elapsed-time, memory usage) is replaced by a fixed placeholder, for reproducible test output"))
+    );
+
+    /** The command-line options, in the order --help lists them */
+    public static List<Option> options() {
+        return OPTIONS;
+    }
 
     /** Prints a summary of the command-line arguments */
     public void usage() {
         java.io.PrintStream out = smtConfig.log.getOut();
         out.println("Usage: java org.smtlib.SMT [args] [file]");
-        for (Opt o : OPTIONS) {
-            StringBuilder sb = new StringBuilder("       ").append(o.longFlag);
-            if (o.shortFlag != null) sb.append(" [").append(o.shortFlag).append("]");
-            if (o.argSpec != null) sb.append(" ").append(o.argSpec);
+        for (Option o : OPTIONS) {
+            StringBuilder sb = new StringBuilder("       ").append(o.name());
+            if (o.shortName() != null) sb.append(" [").append(o.shortName()).append("]");
+            if (o.argSpec() != null) sb.append(" ").append(o.argSpec());
             out.println(sb);
         }
         out.println("       -v is shorthand for --verbose 1");
@@ -1504,15 +1713,15 @@ public class SMT {
         out.println("Option names have a long version, beginning with --");
         out.println("    and an abbreviated version, beginning with a single -.");
         out.println("The recognized options are these:");
-        for (Opt o : OPTIONS) {
+        for (Option o : OPTIONS) {
             StringBuilder sb = new StringBuilder("    ");
-            if (o.shortFlag != null) sb.append(o.shortFlag).append(", ");
-            sb.append(o.longFlag);
-            if (o.argSpec != null) sb.append(" ").append(o.argSpec);
-            sb.append(" : ").append(o.description[0]);
+            if (o.shortName() != null) sb.append(o.shortName()).append(", ");
+            sb.append(o.name());
+            if (o.argSpec() != null) sb.append(" ").append(o.argSpec());
+            sb.append(" : ").append(o.description().get(0));
             out.println(sb);
-            for (int i = 1; i < o.description.length; i++) {
-                out.println("        " + o.description[i]);
+            for (int i = 1; i < o.description().size(); i++) {
+                out.println("        " + o.description().get(i));
             }
         }
         out.println("This software is Copyright 2010-2027 by David R. Cok. The accompanying LICENSE ");

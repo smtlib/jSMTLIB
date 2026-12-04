@@ -52,6 +52,25 @@ public class SolverFactoryTests {
         }
     }
 
+    /** #197: an API caller that has not read jsmtlib.properties still gets its entries. smtinterpol needs
+     *  its .command entry, so without them it cannot be created at all. */
+    @Test
+    public void createSolverReadsPropertiesWhenUnset() throws Exception {
+        String dir = System.getenv("SMT_SOLVER_DIR");
+        Assume.assumeTrue("smtinterpol not available", dir != null && new File(dir, "smtinterpol-2.5.jar").isFile());
+
+        SMT.Configuration config = new SMT.Configuration();
+        Assert.assertNull("precondition: properties not yet read", config.props);
+        ISolver solver = config.createSolver("smtinterpol", null);
+        try {
+            Assert.assertFalse("start", solver.start().isError());
+            Assert.assertEquals(config.responseFactory.success(), solver.set_logic(null, "QF_UF"));
+            Assert.assertEquals(config.responseFactory.sat(), solver.check_sat());
+        } finally {
+            solver.exit();
+        }
+    }
+
     // SMT.resolveExecutablePath: simple names are found in the solver folder (else on the PATH);
     // relative paths with a directory part are relative to the current directory.
 
@@ -123,19 +142,14 @@ public class SolverFactoryTests {
     /** A .command property works with every adapter (#147): each has a command-array constructor */
     @Test
     public void commandPropertyWorksForEveryAdapter() throws Exception {
-        String[][] cases = {
-            {"cvc5-1.3.2", "Solver_cvc5"}, {"bitwuzla", "Solver_bitwuzla"}, {"z3-4.16.0", "Solver_z3_recent"},
-            {"z3-4.3.2", "Solver_z3_4_3_2"}, {"simplify", "Solver_simplify"}, {"altergo", "Solver_altergo"},
-            {"yices2-2.7.0", "Solver_yices2"}, {"yices2-2.6.5", "Solver_yices2_2_6"},
-            {"smtinterpol-2.5", "Solver_smtinterpol"},
-            {"no-such-solver", "Solver_smt"},
-        };
-        for (String[] c: cases) {
+        for (String adapter: BuiltInSolversTests.adapterClasses()) {
+            if (adapter.equals("Solver_test")) continue; // the test pseudo-solver runs no process
             SMT.Configuration config = new SMT.Configuration();
             config.props = config.readProperties();
-            config.props.setProperty("org.smtlib.solver_" + c[0] + ".command", "/no/such/solver,--some-flag");
-            ISolver solver = config.createSolver(c[0], null);
-            Assert.assertEquals(c[0], "org.smtlib.solvers." + c[1], solver.getClass().getName());
+            config.props.setProperty("org.smtlib.solver_some-solver.adapter", "org.smtlib.solvers." + adapter);
+            config.props.setProperty("org.smtlib.solver_some-solver.command", "/no/such/solver,--some-flag");
+            ISolver solver = config.createSolver("some-solver", null);
+            Assert.assertEquals("org.smtlib.solvers." + adapter, solver.getClass().getName());
         }
     }
 

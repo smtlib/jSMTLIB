@@ -20,14 +20,11 @@ import org.smtlib.sexpr.Parser;
  * of the concrete syntax being used; a specific implementation of this interface
  * will implement a specific concrete syntax for the SMT-LIB abstract syntax.
  */
-public interface IParser {
+public interface IParser extends ILexer {
     // FIXME - where are errors logged? or are they in the ParserException
 
     /** Returns the configuration with which the parser was instantiated. */
     SMT.Configuration smt();
-
-    /** Returns true if the parser is at the end of data */
-    boolean isEOD() throws IOException, ParserException;
 
     /** Returns the most recent error, or null */
     IResponse.IError lastError(); // FIXME - is this used?
@@ -39,16 +36,13 @@ public interface IParser {
     /** Returns true if one of the errors commandHasError() reports was an invalid character */
     boolean commandHasLexicalError();
 
-    /** Skips remainder of current line */
-    void abortLine();
-
     /** Parse an attribute (keyword with optional value), returning null with error messages
      * if an error occurs.
      */
-    /*@Nullable*/IExpr.IAttribute<?> parseAttribute() throws ParserException;
+    /*@Nullable*/IExpr.IAttribute<?> parseAttribute() throws IOException, ParserException;
 
     /** Parses a value for an attribute, returning null with error messages if an error occurs */
-    /*@Nullable*/IAttributeValue parseAttributeValue() throws ParserException;
+    /*@Nullable*/IAttributeValue parseAttributeValue() throws IOException, ParserException;
 
     /** Parses an SMT-LIB command, if the parser is looking at text representing
      * a valid SMT-LIB command; returns null and logs errors if the text is not a
@@ -72,52 +66,52 @@ public interface IParser {
     /*@Nullable*/ ICommand.IScript parseScript() throws IOException, ParserException;
 
     /** Parses a term or formula; return null and log an error response if there is no term or formula */
-    /*@Nullable*/ IExpr parseExpr()  throws ParserException;
+    /*@Nullable*/ IExpr parseExpr()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB symbol; return null and log an error response if there is no symbol */
-    /*@Nullable*/ IExpr.ISymbol parseSymbol()  throws ParserException;
+    /*@Nullable*/ IExpr.ISymbol parseSymbol()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB literal of any kind; return null and log an error response if there is no literal */
-    /*@Nullable*/ IExpr.ILiteral parseLiteral()  throws ParserException;
+    /*@Nullable*/ IExpr.ILiteral parseLiteral()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB numeral; return null and log an error response if there is no numeral */
-    /*@Nullable*/ IExpr.INumeral parseNumeral()  throws ParserException;
+    /*@Nullable*/ IExpr.INumeral parseNumeral()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB decimal literal; return null and log an error response if there is no numeral */
-    /*@Nullable*/ IExpr.IDecimal parseDecimal()  throws ParserException;
+    /*@Nullable*/ IExpr.IDecimal parseDecimal()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB binary literal; return null and log an error response if there is no numeral */
-    /*@Nullable*/ IExpr.IBinaryLiteral parseBinary()  throws ParserException;
+    /*@Nullable*/ IExpr.IBinaryLiteral parseBinary()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB hex literal; return null and log an error response if there is no numeral */
-    /*@Nullable*/ IExpr.IHexLiteral parseHex()  throws ParserException;
+    /*@Nullable*/ IExpr.IHexLiteral parseHex()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB string literal; return null and log an error response if there is no valid string literal */
-    /*@Nullable*/ IExpr.IStringLiteral parseStringLiteral()  throws ParserException;
+    /*@Nullable*/ IExpr.IStringLiteral parseStringLiteral()  throws IOException, ParserException;
 
     /** Parse an SMT-LIB keyword; return null and log an error response if there is no valid keyword */
-    /*@Nullable*/ IExpr.IKeyword parseKeyword()  throws ParserException;
+    /*@Nullable*/ IExpr.IKeyword parseKeyword()  throws IOException, ParserException;
 
     /** Parses a qualified identifier (either a symbol, a parameterized identifier, or an as identifier)
      * from the token stream, returning null (with logged error messages) if there is not one.
      */
-    /*@Nullable*/ IQualifiedIdentifier parseQualifiedIdentifier() throws ParserException;
+    /*@Nullable*/ IQualifiedIdentifier parseQualifiedIdentifier() throws IOException, ParserException;
 
     /** Parses an identifier (either a symbol or a parameterized identifier)
      * from the token stream, returning null (with logged error messages) if there is not one.
      */
-    /*@Nullable*/ IIdentifier parseIdentifier() throws ParserException;
+    /*@Nullable*/ IIdentifier parseIdentifier() throws IOException, ParserException;
 
     /** Parses a sort, returning null with error messages if a valid sort is not in the 
      * next parser tokens.
      */
-    /*@Nullable*/ ISort parseSort(List<ISort.IParameter> parameters) throws ParserException;
+    /*@Nullable*/ ISort parseSort(List<ISort.IParameter> parameters) throws IOException, ParserException;
 
     /** Parse an SMT-LIB logic; return null and log an error response if there is no valid logic definition */
-    /*@Nullable*/ ILogic parseLogic() throws ParserException;
+    /*@Nullable*/ ILogic parseLogic() throws IOException, ParserException;
 
     /** Parse an SMT-LIB theory; return null and log an error response if there is no valid theory definition */
-    /*@Nullable*/ ITheory parseTheory() throws ParserException;
+    /*@Nullable*/ ITheory parseTheory() throws IOException, ParserException;
 
     /** Parses a binding "(id expression)", returning null with error messages if an error occurs */
     /*@Nullable*/ IBinding parseBinding() throws IOException, ParserException;
@@ -126,13 +120,13 @@ public interface IParser {
     /*@Nullable*/ ISort.IDatatype parseDatatype() throws IOException, ParserException;
 
     /** Parses a selector declaration "(symbol sort)" */
-    /*@Nullable*/ IExpr.ISelector parseSelector() throws ParserException;
+    /*@Nullable*/ IExpr.ISelector parseSelector() throws IOException, ParserException;
 
     /** Parses a constructor declaration "(symbol selector*)" */
-    /*@Nullable*/ IExpr.IConstructor parseConstructor() throws ParserException;
+    /*@Nullable*/ IExpr.IConstructor parseConstructor() throws IOException, ParserException;
 
     /** Parses a function declaration "(symbol (sorted_var*) sort)" used in define-funs-rec */
-    /*@Nullable*/ IExpr.IFunctionDeclaration parseFunctionDeclaration() throws ParserException;
+    /*@Nullable*/ IExpr.IFunctionDeclaration parseFunctionDeclaration() throws IOException, ParserException;
 
     /** Parses a declaration "(id sort)", returning null with error messages if an error occurs */
     /*@Nullable*/ IDeclaration parseDeclaration() throws IOException, ParserException;
@@ -171,8 +165,8 @@ public interface IParser {
         @SuppressWarnings("serial")
         protected /*@Nullable*//*@ReadOnly*/ IPos pos;
 
-        /** Creates a parse exception from the given error message and problem location */
-        public ParserException(String msg, /*@Nullable*//*@ReadOnly*/IPos pos) { 
+        /** Creates a parse exception from the given problem location and error message */
+        public ParserException(/*@Nullable*//*@ReadOnly*/IPos pos, String msg) { 
             super(msg); 
             this.pos = pos;
         }
@@ -185,8 +179,8 @@ public interface IParser {
     public static class SyntaxException extends ParserException {
         private static final long serialVersionUID = 1L;
 
-        /** Creates an exception from the given error message and problem location */
-        public SyntaxException(String msg, /*@Nullable*//*@ReadOnly*/IPos pos) { super(msg, pos); }
+        /** Creates an exception from the given problem location and error message */
+        public SyntaxException(/*@Nullable*//*@ReadOnly*/IPos pos, String msg) { super(pos, msg); }
     }
 
     /** An exception to be thrown if parsing is to be intentionally aborted (and restarted, ignoring
@@ -201,29 +195,12 @@ public interface IParser {
     /** Functional interface for a lambda that parses one element from a Parser. */
     @FunctionalInterface
     public interface ElementParser<T> {
-        T parse() throws ParserException;
+        T parse() throws IOException, ParserException;
     }
 
     /** Parses a parenthesized list of terms from the given parser. */
-    public default List<IExpr> parseListTerms(Parser p) throws ParserException {
+    public default List<IExpr> parseListTerms(Parser p) throws IOException, ParserException {
         return p.parseList(p::parseExpr, "term", false);
-    }
-
-    /** Parses a parenthesized list of datatype declarations from the given parser. */
-    public default List<ISort.IDatatype> parseListDatatypes(Parser p) throws ParserException {
-        return p.parseList(p::parseDatatype, "datatype declaration", false);
-    }
-
-    /** Checks that a user-defined symbol does not begin with the reserved characters {@code @} or {@code .};
-     *  throws a ParserException if the check fails.
-     */
-    public default void checkUserId(ISymbol id) throws ParserException {
-        String v = id.value();
-        if (v.length() == 0) {
-            throw new ParserException("User-defined symbols may not be empty strings", id.pos());
-        } else if (v.charAt(0) == '@' || v.charAt(0) == '.') {
-            throw new ParserException("User-defined symbols may not begin with . or @", id.pos());
-        }
     }
 
 }

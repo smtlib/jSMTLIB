@@ -11,7 +11,6 @@ import org.smtlib.*;
 import org.smtlib.ICommand.*;
 import org.smtlib.IExpr.*;
 import org.smtlib.SMT.Configuration.SMTLIB;
-import org.smtlib.impl.Response;
 
 /** This class is a Solver implementation that simply type-checks formulae and checks that
  * commands are used correctly; it does not do any proving.
@@ -50,11 +49,30 @@ public class Solver_test implements ISolver {
      */
     protected /*@Nullable*/IResponse checkSatStatus = null;
 
+    /** The value of {@code smtConfig.nosuccess} when the solver started */
+    protected boolean nosuccessAtStart;
+
+    /** The output channels when the solver started */
+    protected java.io.PrintStream outAtStart, diagAtStart;
+
+    /** Applies the command-line settings that correspond to SMT-LIB options, at start and again after each
+     *  (reset), as AbstractSolver.applyStartupSettings does: -q, --out, --diag, --seed and --set-option. Returns an
+     *  error if a --set-option option is rejected, else null. */
+    protected /*@Nullable*/ IResponse applyStartupSettings() {
+        smtConfig.nosuccess = nosuccessAtStart;
+        smtConfig.log.setChannels(outAtStart, diagAtStart);
+        if (smtConfig.seed != 0) options.put(Utils.RANDOM_SEED, smtConfig.exprFactory.numeral(smtConfig.seed));
+        return smtConfig.applySetOptions(this);
+    }
+
     @Override
     public /*@Nullable*/IResponse checkSatStatus() { return checkSatStatus; }
 
-    /** The data structure that maintains the current values of options and info items for this solver. */
+    /** The current values of the options for this solver. */
     protected Map<String,IAttributeValue> options = new HashMap<String,IAttributeValue>();
+
+    /** The values given by set-info, kept apart from options (#233) */
+    protected Map<String,IAttributeValue> infos = new HashMap<String,IAttributeValue>();
 
 
 
@@ -66,18 +84,38 @@ public class Solver_test implements ISolver {
      */
     public Solver_test(SMT.Configuration smtConfig, String exec) {
         this.smtConfig = smtConfig;
-        options.putAll(smt().utils.defaults);
-        if (smtConfig.seed != 0) options.put(Utils.RANDOM_SEED, smtConfig.exprFactory.numeral(smtConfig.seed));
+        putDefaults(options, smtConfig.utils);
         this.symTable = new SymbolTable(smtConfig);
     }
 
     private boolean isGlobal() {
-        return Utils.TRUE.equals(options.get(Utils.GLOBAL_DECLARATIONS));
+        return smtConfig.utils.isOption(Utils.GLOBAL_DECLARATIONS) && Utils.TRUE.equals(options.get(Utils.GLOBAL_DECLARATIONS));
     }
 
+    /** Puts the default option values in options, except for options a later SMT-LIB version introduced,
+     *  whose defaults get_option gives only if the configured version has them (#201) */
+    static void putDefaults(Map<String,IAttributeValue> options, Utils utils) {
+        options.putAll(utils.defaults);
+        // their defaults depend on the version, known only once a script sets it (see optionValue)
+        options.keySet().removeAll(Utils.optionSince.keySet());
+        options.keySet().removeAll(Utils.optionUntil.keySet());
+    }
+
+    /** The value of the option: as set, else its default if the configured version has it, else null */
+    static /*@Nullable*/ IAttributeValue optionValue(Map<String,IAttributeValue> options, Utils utils, String option) {
+        IAttributeValue value = options.get(option);
+        return value != null || !utils.isOption(option) ? value : utils.defaults.get(option);
+    }
+
+    /** No process to start: overrides AbstractSolver.start() */
     @Override
     public IResponse start() {
+        nosuccessAtStart = smtConfig.nosuccess;
+        outAtStart = smtConfig.log.getOut();
+        diagAtStart = smtConfig.log.getDiag();
         assertionSetStack.add(0,new LinkedList<IExpr>());
+        IResponse r = applyStartupSettings();
+        if (r != null) return r;
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#start " + solverName());
         return smtConfig.responseFactory.success();
     }
@@ -90,13 +128,11 @@ public class Solver_test implements ISolver {
         symTable.clear(false);
         logicSet = null;
         // Set all options and info to default values
-        options.putAll(smt().utils.defaults);
-        ((Response.Factory)smtConfig.responseFactory).printSuccess = true;
-        smtConfig.verbose = 0;
-        smtConfig.log.setChannels(smtConfig.stdout, smtConfig.stderr);
+        putDefaults(options, smtConfig.utils);
+        infos.clear();
         checkSatStatus = null;
-
-        return smtConfig.responseFactory.success();
+        IResponse r = applyStartupSettings();
+        return r != null ? r : smtConfig.responseFactory.success();
     }
 
     @Override public void comment(String comment) {
@@ -159,7 +195,7 @@ public class Solver_test implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before an assert command is issued");
         }
-        List<IResponse> errs = TypeChecker.checkAssertion(this.symTable,expr);
+        List<IResponse> errs = TypeChecker.checkAssertion(this.symTable,expr,isGlobal());
         if (errs != null && !errs.isEmpty()) {
             // The SMT-LIB response protocol accommodates only one response per command --
             // (error <string>) is a single object, not a list -- so at most one error message
@@ -185,7 +221,7 @@ public class Solver_test implements ISolver {
             return smtConfig.responseFactory.error("The logic must be set before a get-assertions command is issued");
         }
         // FIXME - do we really want to call get-option here? it involves going to the solver?
-        if (!smtConfig.relax && !Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_ASSERTIONS)))) {
+        if (!smtConfig.relax && !Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.produceAssertionsKey(smtConfig))))) {
             return smtConfig.responseFactory.error("The get-assertions command is only valid if " + Utils.produceAssertionsKey(smtConfig) + " has been enabled");
         }
         List<IExpr> combined = new LinkedList<IExpr>();
@@ -225,7 +261,7 @@ public class Solver_test implements ISolver {
      * get-proof/get-unsat-core/get-unsat-assumptions/get-assignment preconditions (which all
      * depend on the check-sat result) without a real proving solver. */
     private IResponse statusResult() {
-        IAttributeValue status = options.get(Utils.STATUS.value());
+        IAttributeValue status = infos.get(Utils.STATUS.value());
         if (smtConfig.responseFactory.sat().equals(status)) return smtConfig.responseFactory.sat();
         if (smtConfig.responseFactory.unsat().equals(status)) return smtConfig.responseFactory.unsat();
         return smtConfig.responseFactory.unknown();
@@ -239,7 +275,7 @@ public class Solver_test implements ISolver {
         }
         for (IExpr e: exprs) {
             List<IResponse> responses = TypeChecker.check(symTable, e);
-            if (!responses.isEmpty()) return responses.get(0); // FIXME - return all?
+            if (!responses.isEmpty()) return responses.get(0); // FIXME - return all errors (#116)
         }
 
         checkSatStatus = statusResult();
@@ -322,7 +358,7 @@ public class Solver_test implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a pop command is issued");
         }
-        if (number < 0) throw new SMT.InternalException("Internal bug: A pop command called with a negative argument: " + number);
+        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
         if (assertionSetStack.size() <= number) {
             return smtConfig.responseFactory.error("The argument to a pop command is too large: " + number + " vs. a maximum of " + (assertionSetStack.size()-1));
         } else {
@@ -347,7 +383,7 @@ public class Solver_test implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a push command is issued");
         }
-        if (number < 0) throw new SMT.InternalException("Internal bug: A push command called with a negative argument: " + number);
+        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
         while (--number >= 0) { 
             assertionSetStack.add(0,new LinkedList<IExpr>()); 
             symTable.push(); 
@@ -358,7 +394,7 @@ public class Solver_test implements ISolver {
     }
 
     @Override
-    public IResponse set_logic(String logicName, /*@Nullable*/ IPos pos) {
+    public IResponse set_logic(/*@Nullable*/ IPos pos, String logicName) {
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#set-logic " + logicName);
         if (logicSet != null) {
             if (!smtConfig.relax) return smtConfig.responseFactory.error("Logic is already set");
@@ -376,6 +412,8 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse set_option(IKeyword key, IAttributeValue value) { // FIXME - only strictlyl supported options
         String option = key.value();
+        // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
+        if (smtConfig.utils.isRemovedOption(option)) return smtConfig.responseFactory.unsupported();
         if (Utils.PRINT_SUCCESS.equals(option)) {
             if (!(Utils.TRUE.equals(value) || Utils.FALSE.equals(value))) {
                 // C_set_option.parse() already rejects this eagerly for any text-driven
@@ -383,26 +421,24 @@ public class Solver_test implements ISolver {
                 // directly via smtConfig.commandFactory.set_option(key,value), which
                 // bypasses that parse-time check entirely, so this can't just assume the
                 // value was already validated (see issue #41).
-                return smtConfig.responseFactory.error("The value of the " + option + " option must be 'true' or 'false'", value.pos());
+                return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
             } else {
-                // FIXME - make this more abstract
-                ((Response.Factory)smtConfig.responseFactory).printSuccess = !Utils.FALSE.equals(value);
+                smtConfig.nosuccess = Utils.FALSE.equals(value);
             }
         }
         // --relax allows a start-mode-only option to be set after set-logic
-        if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option)) {
+        if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
-        if (Utils.VERBOSITY.equals(option)) {
-            smtConfig.verbose = (value instanceof INumeral) ? ((INumeral)value).intValue() : 0;
-        } else if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
+        // :verbosity is the solver's option, kept below; it does not change jSMTLIB's --verbose
+        if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
             // Actually, v should never be anything but IStringLiteral - that should
             // be checked during parsing
             String name = (value instanceof IStringLiteral)? ((IStringLiteral)value).value() : Utils.STDERR;
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (java.io.IOException e) {
-                return smtConfig.responseFactory.error("Failed to open or write to the diagnostic output " + e.getMessage(),value.pos());
+                return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the diagnostic output " + e.getMessage());
             }
         } else if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option)) {
             // Actually, v should never be anything but IStringLiteral - that should
@@ -411,7 +447,7 @@ public class Solver_test implements ISolver {
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (java.io.IOException e) {
-                return smtConfig.responseFactory.error("Failed to open or write to the regular output " + e.getMessage(),value.pos());
+                return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the regular output " + e.getMessage());
             }
         }
         if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
@@ -423,8 +459,8 @@ public class Solver_test implements ISolver {
     public IResponse get_option(IKeyword key) {
         String v = key.value();
         if (Utils.INTERACTIVE_MODE.equals(v) && !smtConfig.isVersion(SMTLIB.V20)) v = Utils.PRODUCE_ASSERTIONS;
-        IAttributeValue value = options.get(v);
-        //if (smtConfig.isVersion(SMTLIB.V20))
+        if (Utils.PRINT_SUCCESS.equals(v)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        IAttributeValue value = optionValue(options, smtConfig.utils, v);
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }
@@ -433,11 +469,11 @@ public class Solver_test implements ISolver {
     public IResponse set_info(IKeyword key, IAttributeValue value) {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(invalid, value.pos());
+        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (!Utils.setInfoKeywords.contains(key)) {
-            smtConfig.log.logDiag("WARNING: " + smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
+            smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
         }
-        options.put(key.value(),value);
+        infos.put(key.value(),value);
         return smtConfig.responseFactory.success();
     }
 
@@ -482,7 +518,7 @@ public class Solver_test implements ISolver {
     @Override 
     public IResponse declare_const(Ideclare_const cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-const command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-const command is issued");
         }
         String encodedName = encode(cmd.symbol());
         List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), new LinkedList<ISort>(), cmd.resultSort(),cmd.pos());
@@ -495,17 +531,17 @@ public class Solver_test implements ISolver {
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
-                return smtConfig.responseFactory.error("Symbol " + encodedName + " is already defined",cmd.symbol().pos());
+                return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
-            return list.get(0); // FIXME - return all?
+            return list.get(0); // FIXME - return all errors (#116)
         }
     }
 
     @Override
     public IResponse declare_fun(Ideclare_fun cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-fun command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-fun command is issued");
         }
         // C_declare_fun.parse() always accepts a trailing attribute* and the
         // "(declare-fun par (params) (name sorts attrs))" par-polymorphic form (SMT-LIB's
@@ -513,13 +549,13 @@ public class Solver_test implements ISolver {
         // here, at type-checking time, with a message specific to which extension was used,
         // rather than a parse-time "extraneous material"/"unknown command" one.
         if (cmd.parameters() != null && !smtConfig.relax) {
-            return smtConfig.responseFactory.error("A par-polymorphic function declaration requires --relax", cmd.symbol().pos());
+            return smtConfig.responseFactory.error(cmd.symbol().pos(), "A par-polymorphic function declaration requires --relax");
         }
         if (!cmd.attributes().isEmpty() && !smtConfig.relax) {
-            return smtConfig.responseFactory.error("Function attributes on declare-fun require --relax", cmd.symbol().pos());
+            return smtConfig.responseFactory.error(cmd.symbol().pos(), "Function attributes on declare-fun require --relax");
         }
         String encodedName = encode(cmd.symbol());
-        List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.argSorts(),cmd.resultSort(),cmd.pos());
+        List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.parameters(), cmd.argSorts(), cmd.resultSort(), cmd.pos());
         if (list.isEmpty()) {
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(cmd.argSorts().toArray(new ISort[cmd.argSorts().size()]),cmd.resultSort());
             // cmd.attributes() is never null (empty if none); cmd.parameters() is only ever
@@ -527,6 +563,8 @@ public class Solver_test implements ISolver {
             // user-declared function opt into the same :left-assoc/etc. n-ary sugar and
             // par-polymorphism SymbolTable.lookup() already applies to theory-declared ones.
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,cmd.attributes(),cmd.parameters());
+            String bad = symTable.checkAttributes(entry);
+            if (bad != null) return smtConfig.responseFactory.error(cmd.symbol().pos(), bad);
             // --relax experimentally allows overloading a user-declared symbol (standard
             // SMT-LIB permits this only for background-scope, theory-declared symbols) --
             // always allowed for a par declaration specifically, since requiring it to also be
@@ -538,10 +576,10 @@ public class Solver_test implements ISolver {
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
-                return smtConfig.responseFactory.error("Symbol " + encodedName + " is already defined",cmd.symbol().pos());
+                return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
-            return list.get(0); // FIXME - return all?
+            return list.get(0); // FIXME - return all errors (#116)
         }
     }
 
@@ -553,9 +591,11 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse define_fun(Idefine_fun cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a " + cmd.commandName() + " command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a " + cmd.commandName() + " command is issued");
         }
         String encodedName = encode(cmd.symbol());
+        // the definition and its body's :named labels share one scope, which endCommandScope ends (#244, #246)
+        symTable.push();
         List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.parameters(),cmd.resultSort(),cmd.expression());
         if (list.isEmpty()) {
             ISort args[] = new ISort[cmd.parameters().size()];
@@ -567,21 +607,24 @@ public class Solver_test implements ISolver {
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
             entry.definition = cmd.expression();
-            if (symTable.add(entry, isGlobal(), false)) {
+            if (symTable.add(entry, false, false)) {
+                symTable.endCommandScope(true, isGlobal());
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
-                return smtConfig.responseFactory.error("Symbol " + encodedName + " is already defined",cmd.symbol().pos());
+                symTable.endCommandScope(false, isGlobal());
+                return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
-            return list.get(0); // FIXME - return all?
+            symTable.endCommandScope(false, isGlobal());
+            return list.get(0); // FIXME - return all errors (#116)
         }
     }
 
     @Override
     public IResponse define_fun_rec(Idefine_fun_rec cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a define-fun-rec command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-fun-rec command is issued");
         }
         List<IResponse> list = TypeChecker.checkFcnRec(symTable, isGlobal(), cmd.symbol(),
                 cmd.parameters(), cmd.resultSort(), cmd.expression());
@@ -596,7 +639,7 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse define_funs_rec(Idefine_funs_rec cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a define-funs-rec command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-funs-rec command is issued");
         }
         List<IResponse> list = TypeChecker.checkFcnsRec(symTable, isGlobal(),
                 cmd.declarations(), cmd.bodies());
@@ -611,32 +654,32 @@ public class Solver_test implements ISolver {
     @Override 
     public IResponse declare_sort(Ideclare_sort cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-sort command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-sort command is issued");
         }
         List<IResponse> list = TypeChecker.checkSortAbbreviation(symTable,cmd.sortSymbol(),null,null);
         boolean b = list.isEmpty();
         if (b) {
             INumeral sortArity = cmd.arity();
             b = symTable.addSortDefinition(cmd.sortSymbol(), sortArity, null, isGlobal());
-            if (!b) return smtConfig.responseFactory.error("The identifier is already declared to be a sort: " + 
-                    smtConfig.defaultPrinter.toString(cmd.sortSymbol()), cmd.sortSymbol().pos());
+            if (!b) return smtConfig.responseFactory.error(cmd.sortSymbol().pos(), "The identifier is already declared to be a sort: " + 
+                    smtConfig.defaultPrinter.toString(cmd.sortSymbol()));
             checkSatStatus = null;
             return smtConfig.responseFactory.success();
         } else {
-            return list.get(0); // FIXME - return all errors?
+            return list.get(0); // FIXME - return all errors (#116)
         }
     }
 
     @Override
     public IResponse declare_sort_parameter(Ideclare_sort_parameter cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-sort-parameter command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-sort-parameter command is issued");
         }
         List<IResponse> list = TypeChecker.checkSortAbbreviation(symTable, cmd.sortSymbol(), null, null);
         if (!list.isEmpty()) return list.get(0);
         boolean b = symTable.lookupSort(cmd.sortSymbol()) != null;
-        if (b) return smtConfig.responseFactory.error("The identifier is already declared to be a sort: " +
-                                smtConfig.defaultPrinter.toString(cmd.sortSymbol()), cmd.sortSymbol().pos());
+        if (b) return smtConfig.responseFactory.error(cmd.sortSymbol().pos(), "The identifier is already declared to be a sort: " +
+                                smtConfig.defaultPrinter.toString(cmd.sortSymbol()));
         symTable.addSortParameter(cmd.sortSymbol(), isGlobal());
         checkSatStatus = null;
         return smtConfig.responseFactory.success();
@@ -645,27 +688,27 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse define_sort(Idefine_sort cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a define-sort command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-sort command is issued");
         }
         List<IResponse> list = TypeChecker.checkSortAbbreviation(symTable,cmd.sortSymbol(),cmd.parameters(),cmd.expression());
         boolean b = list.isEmpty();
         if (b) {
             b = symTable.addSortDefinition(cmd.sortSymbol(), cmd.parameters(), cmd.expression(), isGlobal());
-            if (!b) return smtConfig.responseFactory.error("The identifier is already declared to be a sort: " + 
-                smtConfig.defaultPrinter.toString(cmd.sortSymbol()), cmd.sortSymbol().pos());
+            if (!b) return smtConfig.responseFactory.error(cmd.sortSymbol().pos(), "The identifier is already declared to be a sort: " + 
+                smtConfig.defaultPrinter.toString(cmd.sortSymbol()));
             else {
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             }
         } else {
-            return list.get(0); // FIXME - return all errors?
+            return list.get(0); // FIXME - return all errors (#116)
         }
     }
 
     @Override
     public IResponse declare_datatype(Ideclare_datatype cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-datatype command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-datatype command is issued");
         }
         return declareDatatypes(Collections.singletonList(cmd.sortDeclaration()), Collections.singletonList(cmd.datatype()));
     }
@@ -673,7 +716,7 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse declare_datatypes(Ideclare_datatypes cmd) {
         if (logicSet == null) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-datatypes command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-datatypes command is issued");
         }
         return declareDatatypes(cmd.sortDeclarations(), cmd.datatypes());
     }
@@ -702,7 +745,7 @@ public class Solver_test implements ISolver {
         // All sort names first, so constructors can cross-reference them
         for (ISortDeclaration sd : sortDecls) {
             if (!symTable.addSortDefinition(sd.symbol(), sd.arity(), null, global)) {
-                return smtConfig.responseFactory.error("The sort is already declared: " + smtConfig.defaultPrinter.toString(sd.symbol()), sd.symbol().pos());
+                return smtConfig.responseFactory.error(sd.symbol().pos(), "The sort is already declared: " + smtConfig.defaultPrinter.toString(sd.symbol()));
             }
         }
         for (int i = 0; i < sortDecls.size(); i++) {
@@ -736,6 +779,16 @@ public class Solver_test implements ISolver {
                 for (ISelector sel : ctor.selectors()) argSorts.add(sel.sort());
                 ISort.IFcnSort ctorSort = TypeChecker.resolveFcnSort(symTable, ctor.symbol(), argSorts, declaredSort, ctor.symbol().pos(), errs);
                 if (ctorSort == null) return errs.get(0);
+                // Selector sorts may contain only the datatype's own sort parameters (SMT-LIB 2.7, 4.2.3)
+                for (int k = 0; k < ctorSort.argSorts().length; k++) {
+                    for (ISort.IParameter p : SymbolTable.parametersIn(ctorSort.argSorts()[k], new java.util.LinkedList<ISort.IParameter>())) {
+                        if (params == null || !params.contains(p)) {
+                            return smtConfig.responseFactory.error(ctor.selectors().get(k).sort().pos(),
+                                    "A datatype's selector sort may not contain the sort parameter "
+                                    + smtConfig.defaultPrinter.toString(p.symbol()) + ", which is not one of the datatype's own");
+                        }
+                    }
+                }
                 entries.add(new SymbolTable.Entry(ctor.symbol(), ctorSort, null, params));
                 ctorList.add(ctor.symbol());
                 IExpr.IIdentifier tester = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.IS),

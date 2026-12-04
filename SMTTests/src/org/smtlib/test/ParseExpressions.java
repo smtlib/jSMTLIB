@@ -145,17 +145,17 @@ public class ParseExpressions {
 
     @Test
     public void forall() throws Exception {
-        testExpr("(forall ((a Bool) ) (or a b))");
+        testExpr("(forall ((a Bool)) (or a b))");
     }
 
     @Test
     public void exists() throws Exception {
-        testExpr("(exists ((a Bool) (b Bool) ) (or a b))");
+        testExpr("(exists ((a Bool) (b Bool)) (or a b))");
     }
 
     @Test
     public void let() throws Exception {
-        testExpr("(let ((a 5) (b true) ) (ite b a 9))");
+        testExpr("(let ((a 5) (b true)) (ite b a 9))");
     }
 
     @Test
@@ -165,7 +165,7 @@ public class ParseExpressions {
 
     @Test
     public void sexprSeq() throws Exception {
-        testSExpr("( x 1 2.3 \"qwe\" #b10 #xab )");
+        testSExpr("(x 1 2.3 \"qwe\" #b10 #xab)");
     }
 
     @Test
@@ -199,4 +199,15 @@ public class ParseExpressions {
         testSExpr("#xdeaf");
     }
 
+    /** #188: a numeral beyond int range gives Integer.MAX_VALUE, never a wrapped value; value() stays exact */
+    @Test
+    public void numeralIntValueSaturates() {
+        IExpr.IFactory f = new SMT.Configuration().exprFactory;
+        java.math.BigInteger big = java.math.BigInteger.ONE.shiftLeft(32);
+        Assert.assertEquals(Integer.MAX_VALUE, f.numeral(big.toString()).intValue());
+        Assert.assertEquals(big, f.numeral(big.toString()).value());
+        Assert.assertEquals(Integer.MAX_VALUE, f.numeral(big.add(java.math.BigInteger.ONE).toString()).intValue());
+        Assert.assertEquals(Integer.MAX_VALUE, f.numeral(Integer.MAX_VALUE).intValue());
+        Assert.assertEquals(7, f.numeral(7).intValue());
+    }
 }

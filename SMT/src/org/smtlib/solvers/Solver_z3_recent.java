@@ -5,9 +5,11 @@
  */
 package org.smtlib.solvers;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.smtlib.*;
@@ -57,11 +59,72 @@ public class Solver_z3_recent extends AbstractSolver implements ISolver {
     protected final boolean needsPrintSuccessPriming = !isWindows && !isMac;
 
     /** z3 reports "line N column C" in its error messages, counting the lines of its whole input */
-    private static final List<Pattern> LINE_NUMBERS = List.of(Pattern.compile("(line )(\\d+)( column)"));
+    private static final List<Pattern> LINE_NUMBERS = List.of(Pattern.compile("(line )(\\d+)( column )(\\d+)"));
 
     @Override
     protected List<Pattern> lineNumberPatterns() {
         return LINE_NUMBERS;
+    }
+
+    /** z3 counts columns from 0 */
+    @Override
+    protected int columnCorrection() {
+        return 1;
+    }
+
+    /** Whether this z3 is a version before 5.1.0; null until first needed */
+    private /*@Nullable*/ Boolean before5_1 = null;
+
+    /** z3 before 5.1.0 counts columns one higher on the line after a comment line (#196). This adapter
+     *  serves several versions, so the executable is asked its version the first time it matters. */
+    @Override
+    protected boolean columnsHigherAfterComment() {
+        if (before5_1 == null) before5_1 = versionBefore(cmds[0], 5, 1);
+        return before5_1;
+    }
+
+    /** Whether this z3 is a version before 4.10; null until first needed */
+    private /*@Nullable*/ Boolean before4_10 = null;
+
+    /** z3 before 4.10 does not escape a quote inside the string it echoes ("q"(r" for "q""(r"), so the
+     *  reply may never balance (#210); such an echo is answered here with its argument */
+    @Override
+    public IResponse echo(org.smtlib.IExpr.IStringLiteral arg) {
+        if (arg.value().indexOf('"') >= 0) {
+            if (before4_10 == null) before4_10 = versionBefore(cmds[0], 4, 10);
+            if (before4_10) return arg;
+        }
+        return super.echo(arg);
+    }
+
+    /** Whether this z3 is version 4.6; null until first needed */
+    private /*@Nullable*/ Boolean is4_6 = null;
+
+    /** z3 4.6 answers declare-datatype only after the next command and never declares the datatype
+     *  (#176), though it handles declare-datatypes; so declare-datatype is sent as that equivalent.
+     *  z3's error columns for it then count in the longer text sent. */
+    @Override
+    public IResponse declare_datatype(ICommand.Ideclare_datatype cmd) {
+        if (is4_6 == null) is4_6 = versionBefore(cmds[0], 4, 7) && !versionBefore(cmds[0], 4, 6);
+        if (!is4_6) return super.declare_datatype(cmd);
+        return sendChange(StackChange.DECLARE_DATATYPE, new org.smtlib.command.C_declare_datatypes(
+                List.of(cmd.sortDeclaration()), List.of(cmd.datatype())));
+    }
+
+    /** Whether the z3 executable's version (from "z3 -version", e.g. "Z3 version 4.16.0 - 64 bit") is
+     *  before major.minor; false if it cannot be told */
+    static boolean versionBefore(String executable, int major, int minor) {
+        try {
+            Process p = new ProcessBuilder(executable, "-version").redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            p.waitFor();
+            Matcher m = Pattern.compile("version (\\d+)\\.(\\d+)").matcher(out);
+            if (!m.find()) return false;
+            int ma = Integer.parseInt(m.group(1)), mi = Integer.parseInt(m.group(2));
+            return ma < major || (ma == major && mi < minor);
+        } catch (IOException | InterruptedException e) {
+            return false;
+        }
     }
 
     /** Creates an instance of the solver */
@@ -73,12 +136,6 @@ public class Solver_z3_recent extends AbstractSolver implements ISolver {
             cmds = cmds_mac;
         } else {
             cmds = cmds_unix;
-        }
-        if (smtConfig.seed != 0) {
-            // z3 accepts the standard :random-seed but does not use it (4.5.0 to 5.1.0); smt.random_seed is its seed
-            List<String> args = new java.util.ArrayList<String>(Arrays.asList(cmds));
-            args.add("smt.random_seed=" + smtConfig.seed);
-            cmds = args.toArray(new String[args.size()]);
         }
         double timeout = smtConfig.timeout;
         double timeoutTotal = smtConfig.timeoutTotal;
@@ -106,18 +163,23 @@ public class Solver_z3_recent extends AbstractSolver implements ISolver {
         solverProcess = new SolverProcess(cmds,"\n",smtConfig.logfile,StandardCharsets.UTF_8);
     }
 
+    /** z3 accepts the standard :random-seed but does not use it (4.5.0 to 5.1.0, #202); smt.random_seed
+     *  is its seed, so --seed sets that too */
     @Override
-    public IResponse start() {
-        try {
-            solverProcess.start(false);
-            if (needsPrintSuccessPriming) {
-                solverProcess.sendAndListen("(set-option :print-success true)\n");
-            }
-            if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Started " + smtConfig.solvername);
-            return smtConfig.responseFactory.success();
-        } catch (Exception e) {
-            return smtConfig.responseFactory.error("Failed to start process " + cmds[0] + " : " + e.getMessage());
+    protected /*@Nullable*/ IResponse sendSeed() throws IOException {
+        IResponse r = super.sendSeed();
+        if (r != null || smtConfig.seed == 0) return r;
+        String reply = solverProcess.sendAndListen("(set-option :smt.random_seed " + smtConfig.seed + ")\n").trim();
+        if (reply.equals("success")) return null;
+        return smtConfig.responseFactory.error("The solver rejected --seed " + smtConfig.seed + ": " + reply);
+    }
+
+    @Override
+    protected IResponse afterStart() throws IOException {
+        if (needsPrintSuccessPriming) {
+            solverProcess.sendAndListen("(set-option :print-success true)\n");
         }
+        return null;
     }
 
     /** z3 reports a query stopped by its per-query time limit, -t:, with :reason-unknown "canceled" in incremental

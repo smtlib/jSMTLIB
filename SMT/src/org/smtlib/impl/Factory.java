@@ -96,8 +96,8 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
     }
 
     @Override
-    public ISort.IErrorDefinition createErrorDefinition(IIdentifier id, String errorMessage, IPos pos) {
-        return new Sort.ErrorDefinition(id, errorMessage, pos);
+    public ISort.IErrorDefinition createErrorDefinition(IIdentifier id, IPos pos, String errorMessage) {
+        return new Sort.ErrorDefinition(id, pos, errorMessage);
     }
 
     @Override
@@ -206,6 +206,16 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
     @Override
     public <T extends IAttributeValue> IAttribute<T> attribute(IKeyword k, T value) {
         return new Attribute<T>(k,value);
+    }
+
+    @Override
+    public ILogic logic(ISymbol name, java.util.Collection<IAttribute<?>> attributes) {
+        return new SMTExpr.Logic(smtConfig, name, attributes);
+    }
+
+    @Override
+    public ITheory theory(ISymbol name, java.util.Collection<IAttribute<?>> attributes) {
+        return new SMTExpr.Theory(name, attributes);
     }
 
     @Override

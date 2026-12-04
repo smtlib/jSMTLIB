@@ -29,7 +29,6 @@ import org.smtlib.ICommand.Idefine_sort;
 import org.smtlib.IExpr.IFcnExpr;
 import org.smtlib.IExpr.IIdentifier;
 import org.smtlib.IExpr.IKeyword;
-import org.smtlib.IExpr.INumeral;
 import org.smtlib.IExpr.IQualifiedIdentifier;
 import org.smtlib.IExpr.IStringLiteral;
 import org.smtlib.IParser.ParserException;
@@ -49,11 +48,23 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     protected String name() { return "z3-4.3"; }
 
     /** z3 reports "line N column C" in its error messages, counting the lines of its whole input */
-    private static final List<Pattern> LINE_NUMBERS = List.of(Pattern.compile("(line )(\\d+)( column)"));
+    private static final List<Pattern> LINE_NUMBERS = List.of(Pattern.compile("(line )(\\d+)( column )(\\d+)"));
 
     @Override
     protected List<Pattern> lineNumberPatterns() {
         return LINE_NUMBERS;
+    }
+
+    /** z3 counts columns from 0 */
+    @Override
+    protected int columnCorrection() {
+        return 1;
+    }
+
+    /** As every z3 before 5.1.0 (#196) */
+    @Override
+    protected boolean columnsHigherAfterComment() {
+        return true;
     }
 
     /** The command-line arguments for launching the Z3 solver */
@@ -100,7 +111,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         options.putAll(smtConfig.utils.defaults);
         cmds = withTimeoutArgs(cmds, smtConfig, isWindows);
         solverProcess = new SolverProcess(cmds,"\n",smtConfig.logfile,StandardCharsets.UTF_8);
-        responseParser = new org.smtlib.sexpr.Parser(smt(),new Pos.Source("",null));
+        responseParser = new org.smtlib.sexpr.Parser(smtConfig,new Pos.Source("",null));
     }
 
     /** Creates an instance of the Z3 solver */
@@ -117,7 +128,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         }
         cmds = withTimeoutArgs(cmds, smtConfig, isWindows);
         solverProcess = new SolverProcess(cmds,"\n",smtConfig.logfile,StandardCharsets.UTF_8);
-        responseParser = new org.smtlib.sexpr.Parser(smt(),new Pos.Source("",null));
+        responseParser = new org.smtlib.sexpr.Parser(smtConfig,new Pos.Source("",null));
     }
 
     /** Appends z3-4.3's own timeout flags for smtConfig's two jSMTLIB-level, seconds-based
@@ -175,26 +186,22 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
 
 
     @Override
-    public IResponse start() {
-        try {
-            solverProcess.start(false);
-            // FIXME - enable the following lines when the Z3 solver supports them
-//            if (smtConfig.solverVerbosity > 0) solverProcess.sendNoListen("(set-option :verbosity ",Integer.toString(smtConfig.solverVerbosity),")");
-//            if (!smtConfig.batch) solverProcess.sendNoListen("(set-option :interactive-mode true)"); // FIXME - not sure we can do this - we'll lose the feedback
-            // Can't turn off printing success, or we get no feedback
-            solverProcess.sendAndListen("(set-option :print-success true)\n"); // Z3 4.3.0 needs this because it mistakenly has the default for :print-success as false
-            //if (smtConfig.nosuccess) solverProcess.sendAndListen("(set-option :print-success false)");
-            if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Started "+name()+" ");
-            return smtConfig.responseFactory.success();
-        } catch (Exception e) {
-            return smtConfig.responseFactory.error("Failed to start process " + cmds[0] + " : " + e.getMessage());
-        }
+    protected IResponse afterStart() throws IOException {
+        // Can't turn off printing success, or we get no feedback
+        solverProcess.sendAndListen("(set-option :print-success true)\n"); // Z3 4.3.0 needs this because it mistakenly has the default for :print-success as false
+        return null;
+    }
+
+    @Override
+    protected String startedName() {
+        return name() + " ";
     }
 
     @Override
     public IResponse exit() {
         try {
             solverProcess.sendAndListen("(exit)\n");
+            logSolverDiagnostics(true);
             solverProcess.exit();
             if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Ended Z3 ");
             return successOrEmpty(smtConfig);
@@ -203,6 +210,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             // z3-4.3's raw responses to begin with -- see the class-level history in
             // Solver_z3_recent's javadoc), so a silently-closed connection reaches the
             // same successOrEmpty() outcome as a normal response, not an error.
+            logSolverDiagnostics(true);
             solverProcess.exit();
             if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Ended Z3 ");
             return successOrEmpty(smtConfig);
@@ -263,7 +271,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
 
     /** Parses a list-valued response */
     private interface ListParser {
-        IResponse parse(org.smtlib.sexpr.Parser p) throws ParserException;
+        IResponse parse(org.smtlib.sexpr.Parser p) throws IOException, ParserException;
     }
 
     /** Sends a get- command whose answer is a list and returns it structured, as the other adapters do
@@ -275,7 +283,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (!isFlatResponse(r) && !r.contains("(error")) {
             try {
                 return lp.parse(new org.smtlib.sexpr.Parser(smtConfig, new Pos.Source(r, null)));
-            } catch (ParserException e) {
+            } catch (ParserException | IOException e) {
                 // fall through to the generic handling below
             }
         }
@@ -303,10 +311,9 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         try {
             if (ERROR_RESPONSE.matcher(response).find()) {
                 response = withSourceLines(response);
-                // Z3 returns an s-expr (always?)
-                //Pattern p = Pattern.compile("\\p{Space}*\\(\\p{Blank}*error\\p{Blank}+\"(([\\p{Space}\\p{Print}^[\\\"\\\\]]|\\\\\")*)\"\\p{Blank}*\\)\\p{Space}*");
-                // The message is that of each (error "...") in turn, or the whole text if something else comes first
-                Pattern p = Pattern.compile("\\p{Space}*\\(\\p{Blank}*error\\p{Blank}+\"(([\\p{Print}\\p{Space}&&[^\"\\\\]]|\\\\\")*)\"\\p{Blank}*\\)");
+                // The message is that of each (error "...") in turn, or the whole text if something else comes first.
+                // The alternatives are disjoint (the class excludes '"' and '\'), so the possessive *+ loses nothing.
+                Pattern p = Pattern.compile("\\p{Space}*\\(\\p{Blank}*error\\p{Blank}+\"(([\\p{Print}\\p{Space}&&[^\"\\\\]]|\\\\\")*+)\"\\p{Blank}*\\)");
                 Matcher m = p.matcher(response);
                 String concat = "";
                 while (m.lookingAt()) {
@@ -319,7 +326,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             }
             responseParser = new org.smtlib.sexpr.Parser(smt(),new Pos.Source(response,null));
             return responseParser.parseResponse(response);
-        } catch (ParserException e) {
+        } catch (ParserException | IOException e) {
             return smtConfig.responseFactory.error("ParserException while parsing response: " + response + " " + e);
         }
     }
@@ -365,7 +372,11 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         return super.check_sat();
     }
 
+    // javac's this-escape lint: the method reference this::translate hands 'this' to Assumptions while a
+    // subclass (e.g. Solver_z3_4_3_2) may not yet be initialized. Not a problem: Assumptions only stores the
+    // reference; translate is first called by a check command, after construction has finished.
     /** The assumptions of the most recent check command, if it was check-sat-assuming */
+    @SuppressWarnings("this-escape")
     private final Solver_z3_recent.Assumptions assumptions = new Solver_z3_recent.Assumptions(this::translate);
 
     /** z3 4.3 answers unsupported for check-sat-assuming, so it is sent as z3's legacy
@@ -420,7 +431,6 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (!logicSet) {
             return smtConfig.responseFactory.error("The logic must be set before a pop command is issued");
         }
-        if (number < 0) throw new SMT.InternalException("Internal bug: A pop command called with a negative argument: " + number);
         if (number == 0) return  successOrEmpty(smtConfig);
         try {
             // No client-side bound check: z3-4.3 validates a pop count against its own stack
@@ -436,7 +446,6 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (!logicSet) {
             return smtConfig.responseFactory.error("The logic must be set before a push command is issued");
         }
-        if (number < 0) throw new SMT.InternalException("Internal bug: A push command called with a negative argument: " + number);
         if (number == 0) return recordChange(StackChange.PUSH, smtConfig.responseFactory.success());
         try {
             // Used to convert any push() error into success whenever !isWindows (issue #53),
@@ -454,7 +463,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     }
 
     @Override
-    public IResponse set_logic(String logicName, /*@Nullable*/ IPos pos) {
+    public IResponse set_logic(/*@Nullable*/ IPos pos, String logicName) {
         // Which logics are accepted is left to z3 4.3 (it answers success, ignoring a logic it does not know)
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#set-logic " + logicName);
         boolean all = logicName.equals("ALL");
@@ -473,23 +482,17 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             if (!r.isError()) logicSent = true;
             return r;
         } catch (IOException e) {
-            return sendFailure(e, smtConfig.responseFactory.error("Error writing to Z3 solver: " + e, pos));
+            return sendFailure(e, smtConfig.responseFactory.error(pos, "Error writing to Z3 solver: " + e));
         }
     }
 
-    /** z3 4.3 accepts :interactive-mode, :produce-assertions and the other :produce- options after
-     *  set-logic, which SMT-LIB forbids, so that is reported here; values are kept here for
-     *  get_option. */
+    /** z3 4.3 accepts start-mode options after set-logic, which SMT-LIB forbids, so that is reported
+     *  here (unless --relax); values are kept here for get_option. */
     @Override
     protected IResponse set_option_impl(IKeyword key, IAttributeValue value) {
         String option = key.value();
-        if (logicSet && (Utils.INTERACTIVE_MODE.equals(option) || Utils.PRODUCE_ASSERTIONS.equals(option)
-                || Utils.PRODUCE_ASSIGNMENTS.equals(option) || Utils.PRODUCE_PROOFS.equals(option)
-                || Utils.PRODUCE_UNSAT_CORES.equals(option) || Utils.PRODUCE_MODELS.equals(option))) {
+        if (logicSet && !smtConfig.relax && Utils.startModeOptions.contains(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
-        }
-        if (Utils.VERBOSITY.equals(option)) {
-            smtConfig.verbose = (value instanceof INumeral) ? ((INumeral)value).intValue() : 0;
         }
         // Save the options on our side as well
         options.put(Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20) ? Utils.PRODUCE_ASSERTIONS : option,value);
@@ -539,10 +542,24 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         try {
             String response = sendRaw(cmd);
             if (smtConfig.testing) response = normalizeForTesting(response, key);
+            if (Utils.REASON_UNKNOWN.equals(key)) response = quoteReasonWords(response);
             return parse(Shape.VALUE, cmd, response);
         } catch (IOException e) {
             return sendFailure("Error writing to solver: " + cmd, e);
         }
+    }
+
+    /** A :reason-unknown response, with the parenthesis-free text of its value in group 1 */
+    private static final Pattern REASON = Pattern.compile("\\s*\\(\\s*:reason-unknown\\s+([^()\"|]*)\\)\\s*");
+
+    /** z3 4.3 gives :reason-unknown as several unquoted words, e.g. (:reason-unknown smt tactic failed to show
+     *  goal to be sat/unsat), which is not SMT-LIB; this makes them one string literal (#94) */
+    static String quoteReasonWords(String response) {
+        Matcher m = REASON.matcher(response);
+        if (!m.matches()) return response;
+        String words = m.group(1).trim();
+        if (!words.matches(".*\\s.*")) return response;
+        return "(:reason-unknown \"" + words + "\")";
     }
 
     /** z3 4.3 writes echo's text unquoted, so where it ends cannot be found (#136); the response
@@ -573,7 +590,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     @Override
     public IResponse declare_const(Ideclare_const cmd) {
         if (!logicSet) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-const command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-const command is issued");
         }
         try {
             return recordChange(StackChange.DECLARE_FUN, send(Shape.SUCCESS, translate(cmd)));
@@ -587,7 +604,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     @Override
     public IResponse declare_fun(Ideclare_fun cmd) {
         if (!logicSet) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-fun command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-fun command is issued");
         }
         try {
             return recordChange(StackChange.DECLARE_FUN, send(Shape.SUCCESS, translate(cmd)));
@@ -602,7 +619,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     @Override
     public IResponse define_fun(Idefine_fun cmd) {
         if (!logicSet) {
-            return smtConfig.responseFactory.error("The logic must be set before a " + cmd.commandName() + " command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a " + cmd.commandName() + " command is issued");
         }
         try {
             return recordChange(StackChange.DEFINE_FUN, send(Shape.SUCCESS, translate(cmd)));
@@ -616,7 +633,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     @Override
     public IResponse declare_sort(Ideclare_sort cmd) {
         if (!logicSet) {
-            return smtConfig.responseFactory.error("The logic must be set before a declare-sort command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a declare-sort command is issued");
         }
         try {
             return recordChange(StackChange.DECLARE_SORT, send(Shape.SUCCESS, translate(cmd)));
@@ -630,7 +647,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     @Override
     public IResponse define_sort(Idefine_sort cmd) {
         if (!logicSet) {
-            return smtConfig.responseFactory.error("The logic must be set before a define-sort command is issued", cmd.pos());
+            return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-sort command is issued");
         }
         try {
             return recordChange(StackChange.DEFINE_SORT, send(Shape.SUCCESS, translate(cmd)));
@@ -672,7 +689,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             return sendList("(get-unsat-core)", p -> {
                 List<IExpr.ISymbol> names = new java.util.ArrayList<>();
                 for (IExpr e : unsatCoreElements(p.parseTermList())) {
-                    if (!(e instanceof IExpr.ISymbol name)) throw new ParserException("not a label: " + e, null);
+                    if (!(e instanceof IExpr.ISymbol name)) throw new ParserException(null, "not a label: " + e);
                     names.add(name);
                 }
                 return smtConfig.responseFactory.get_unsat_core_response(names);
@@ -733,7 +750,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             // z3 4.3 rejects - with more than two arguments ("wrong number of arguments"), so it is
             // written left-associated. (Its other n-ary operators are accepted as is.)
             Iterator<IExpr> iter = e.args().iterator();
-            if (!iter.hasNext()) throw new VisitorException("Did not expect an empty argument list",e.pos());
+            if (!iter.hasNext()) throw new VisitorException(e.pos(),"Did not expect an empty argument list");
             IQualifiedIdentifier fcn = e.head();
             int length = e.args().size();
             if (length > 2 && (fcn instanceof IIdentifier) && fcn.toString().equals("-")) {
@@ -759,7 +776,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
                     iter.next().accept(this);
                     w.append(")");
                 } catch (IOException ex) {
-                    throw new IVisitor.VisitorException(ex,null); // FIXME - null ?
+                    throw new IVisitor.VisitorException(null,ex); // FIXME - null ?
                 }
             }
         }

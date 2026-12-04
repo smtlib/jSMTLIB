@@ -26,7 +26,7 @@ import org.smtlib.ISort.IParameter;
  *  Deliberately a concrete class rather than an interface: there is exactly one implementation,
  *  constructed directly by every caller, with no substitutability need to abstract over. See
  *  issue #36. */
-public class SymbolTable {
+public final class SymbolTable {
 
     /** true if the bit-vector theory has been set */
     // Used only while we have BitVec built in
@@ -34,6 +34,9 @@ public class SymbolTable {
 
     /** true if the RealsInts theory is set (which allows implicit promotion of ints to reals) */
     public boolean realsIntsTheorySet = false;
+
+    /** true if the Ints theory is set */
+    public boolean intsTheorySet = false;
 
     /** true if the FloatingPoint theory has been set */
     // Used only while we have FloatingPoint built in
@@ -116,6 +119,8 @@ public class SymbolTable {
         public /*@Nullable*/ List<ISort.IParameter> parameters;
         /** The definition of the symbol, if any */
         public /*@Nullable*/ IExpr definition;
+        /** Whether this entry is a :named label */
+        public boolean label;
     }
 
     /** An iterator over all of the Symbols in the symbol scope stack from the top-most scope
@@ -149,11 +154,6 @@ public class SymbolTable {
         public Entry next() {
             if (!hasNext()) throw new NoSuchElementException();
             return entryIter.next();
-        }
-
-        @Override
-        public void remove() {
-            throw new UnsupportedOperationException();
         }
     }
 
@@ -190,6 +190,12 @@ public class SymbolTable {
                 ctorStack.remove(0);
             }
         } else {
+            // the logic and its theories go too (#194)
+            logicInUse = null;
+            bitVectorTheorySet = false;
+            realsIntsTheorySet = false;
+            intsTheorySet = false;
+            floatingPointTheorySet = false;
             logicFunctions.clear();
             logicSorts.clear();
             sortStack = new LinkedList<Map<IIdentifier,ISort.IDefinition>>();
@@ -237,14 +243,35 @@ public class SymbolTable {
      * is no shadowing of symbols; the top sort scope is discarded.
      */ // TODO - say more about why this is used/needed; also review this
     public void merge() {
+        merge(false);
+    }
+
+    /** As {@link #merge()}, adding the top scope's symbols to the background (global) scope if global is true */
+    public void merge(boolean global) {
         Map<IIdentifier,List<SymbolTable.Entry>> oldnames = names;
         pop();
         // Put everything in oldnames into the current top
         for (List<SymbolTable.Entry> ee: oldnames.values()) {
             for (SymbolTable.Entry entry: ee) {
                 // We have already checked that there is no shadowing
-                add(entry, false);
+                add(entry, global);
             }
+        }
+    }
+
+    /** Ends the scope a command's definitions were made in (pushed when the command began): merges it
+     *  (into the background scope if global) if the command succeeded; otherwise discards it, keeping
+     *  its :named labels only if {@link SMT.Configuration#failedCommandDefinesLabels} (#246). */
+    public void endCommandScope(boolean succeeded, boolean global) {
+        if (succeeded) {
+            merge(global);
+            return;
+        }
+        Map<IIdentifier,List<Entry>> discarded = names;
+        pop();
+        if (!smtConfig.failedCommandDefinesLabels) return;
+        for (List<Entry> ee: discarded.values()) {
+            for (Entry entry: ee) if (entry.label) add(entry, global);
         }
     }
 
@@ -273,8 +300,14 @@ public class SymbolTable {
      * @return true if successfully added, false if already present
      */
     public boolean addSortParameter(ISymbol symbol, boolean global) {
+        return addSortParameter(smtConfig.sortFactory.createSortParameter(symbol), global);
+    }
+
+    /** As addSortParameter(ISymbol, boolean), binding the parameter's name to the given parameter object itself */
+    public boolean addSortParameter(ISort.IParameter param, boolean global) {
+        ISymbol symbol = param.symbol();
         Map<IIdentifier, ISort.IDefinition> target = global ? sortStack.get(sortStack.size()-1) : sorts;
-        ISort.IDefinition previous = target.put(symbol, smtConfig.sortFactory.createSortParameter(symbol));
+        ISort.IDefinition previous = target.put(symbol, param);
         if (previous == null) return true;
         target.put(symbol, previous);
         return false;
@@ -336,13 +369,17 @@ public class SymbolTable {
             IParameterizedIdentifier pf = (IParameterizedIdentifier)name;
             if (bitVectorTheorySet && Utils.BITVEC_SYM.equals(pf.head())) {
                 if (pf.indices().size() != 1 || !(pf.indices().get(0) instanceof INumeral)) {
-                    return smtConfig.sortFactory.createErrorDefinition(name,"A bit-vector sort must have exactly one numeral",
-                            pf.indices().size() > 1 ? pf.indices().get(1).pos()
+                    return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().size() > 1 ? pf.indices().get(1).pos()
                                     : pf.indices().size() == 1 ? pf.indices().get(0).pos()
-                                    : pf.head().pos());
+                                    : pf.head().pos(),
+                            "A bit-vector sort must have exactly one numeral");
+                }
+                String tooLarge = Utils.indexTooLarge((INumeral) pf.indices().get(0));
+                if (tooLarge != null) {
+                    return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().get(0).pos(),tooLarge);
                 }
                 if (((INumeral) pf.indices().get(0)).intValue() == 0) {
-                    return smtConfig.sortFactory.createErrorDefinition(name,"A bit-vector sort must have a length of at least 1",pf.indices().get(0).pos());
+                    return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().get(0).pos(),"A bit-vector sort must have a length of at least 1");
                 }
                 ISort.IDefinition def = smtConfig.sortFactory.createSortFamily(name,smtConfig.exprFactory.numeral(0),null);
                 sorts.put(name, def);
@@ -350,16 +387,22 @@ public class SymbolTable {
             }
             if (floatingPointTheorySet && Utils.FLOATINGPOINT_SYM.equals(pf.head())) {
                 if (pf.indices().size() != 2 || !(pf.indices().get(0) instanceof INumeral) || !(pf.indices().get(1) instanceof INumeral)) {
-                    return smtConfig.sortFactory.createErrorDefinition(name,"A FloatingPoint sort must have exactly two numerals (eb sb)",
-                            pf.indices().size() == 2 && !(pf.indices().get(0) instanceof INumeral) ? pf.indices().get(0).pos()
+                    return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().size() == 2 && !(pf.indices().get(0) instanceof INumeral) ? pf.indices().get(0).pos()
                                     : pf.indices().size() > 0 ? pf.indices().get(pf.indices().size()-1).pos()
-                                    : pf.head().pos());
+                                    : pf.head().pos(),
+                            "A FloatingPoint sort must have exactly two numerals (eb sb)");
+                }
+                for (int i = 0; i < 2; i++) {
+                    String tooLarge = Utils.indexTooLarge((INumeral) pf.indices().get(i));
+                    if (tooLarge != null) {
+                        return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().get(i).pos(),tooLarge);
+                    }
                 }
                 int eb = ((INumeral) pf.indices().get(0)).intValue();
                 int sb = ((INumeral) pf.indices().get(1)).intValue();
                 if (eb <= 1 || sb <= 1) {
-                    return smtConfig.sortFactory.createErrorDefinition(name,"A FloatingPoint sort must have exponent and significand sizes greater than 1",
-                            (eb <= 1 ? pf.indices().get(0) : pf.indices().get(1)).pos());
+                    return smtConfig.sortFactory.createErrorDefinition(name,(eb <= 1 ? pf.indices().get(0) : pf.indices().get(1)).pos(),
+                            "A FloatingPoint sort must have exponent and significand sizes greater than 1");
                 }
                 ISort.IDefinition def = smtConfig.sortFactory.createSortFamily(name,smtConfig.exprFactory.numeral(0),null);
                 sorts.put(name, def);
@@ -418,11 +461,17 @@ public class SymbolTable {
      */
     /*@Nullable*/
     public IFcnSort lookup(int arity, IIdentifier name) {
+        Entry e = lookupEntry(arity, name);
+        return e == null ? null : e.sort;
+    }
+
+    /** As {@link #lookup(int, IIdentifier)}, returning the entry found (#226), or null */
+    public /*@Nullable*/ Entry lookupEntry(int arity, IIdentifier name) {
         for (Map<IIdentifier,List<Entry>> set: symStack) {
             List<Entry> entrylist = set.get(name);
             if (entrylist != null) {
                 for (Entry e: entrylist) {
-                    if (e.sort.argSorts().length == arity) return e.sort;
+                    if (e.sort.argSorts().length == arity) return e;
                 }
             }
         }
@@ -469,6 +518,16 @@ public class SymbolTable {
     // next -- overloading means a unification/equality failure is not itself an error.
     /*@Nullable*/
     public ISort lookup(IIdentifier name, List<ISort> argSorts, ISort resultSort, /*@Nullable*/ StringBuilder reason) {
+        Match m = lookupMatch(name, argSorts, resultSort, reason);
+        return m == null ? null : m.resultSort();
+    }
+
+    /** The declaration a use matched, and the use's result sort (#226) */
+    public record Match(Entry entry, ISort resultSort) {}
+
+    /** As {@link #lookup(IIdentifier, List, ISort, StringBuilder)}, returning the entry matched with the
+     *  result sort (#226), or null */
+    public /*@Nullable*/ Match lookupMatch(IIdentifier name, List<ISort> argSorts, ISort resultSort, /*@Nullable*/ StringBuilder reason) {
         int arity = argSorts.size();
         for (Map<IIdentifier,List<Entry>> set: symStack) {
             List<Entry> entrylist = set.get(name);
@@ -514,7 +573,7 @@ public class SymbolTable {
                 if (reason != null) reason.append(ambiguity(name, matches));
                 return null;
             }
-            if (found != null) return foundResult;
+            if (found != null) return new Match(found, foundResult);
 
             // Check for left-assoc etc.
             if (arity <= 2) {
@@ -526,7 +585,7 @@ public class SymbolTable {
                 tried.add(entry);
                 try {
                     ISort assocResult = matchAssociative(entry, argSorts);
-                    if (resultSort == null || resultSort.equals(assocResult)) return assocResult;
+                    if (resultSort == null || resultSort.equals(assocResult)) return new Match(entry, assocResult);
                     failures.add(smtConfig.defaultPrinter.toString(name) + " has result sort " + smtConfig.defaultPrinter.toString(assocResult)
                             + ", expected " + smtConfig.defaultPrinter.toString(resultSort) + " (from the `as` qualifier)");
                 } catch (NoMatch nm) {
@@ -646,7 +705,7 @@ public class SymbolTable {
      * a parameter that no argument determines, e.g. E in (as nil (Lst E)). */
     private ISort matchExact(Entry entry, List<ISort> argSorts, /*@Nullable*/ ISort resultSort) {
         ISort[] declaredArgs = entry.sort.argSorts();
-        if (entry.parameters == null) {
+        if (entry.parameters == null || entry.parameters.isEmpty()) {
             for (int i = 0; i < declaredArgs.length; i++) {
                 if (!declaredArgs[i].equals(argSorts.get(i))) {
                     throw new NoMatch("Argument " + (i+1) + " of " + smtConfig.defaultPrinter.toString(entry.name)
@@ -669,11 +728,15 @@ public class SymbolTable {
             try {
                 bindings = unify(entry.sort.resultSort(), resultSort, bindings);
             } catch (NoMatch nm) {
-                // lookup() reports the result sort mismatch
+                throw new NoMatch(smtConfig.defaultPrinter.toString(entry.name) + " has result sort "
+                        + smtConfig.defaultPrinter.toString(entry.sort.resultSort().substitute(bindings))
+                        + ", expected " + smtConfig.defaultPrinter.toString(resultSort) + " (from the `as` qualifier)");
             }
         }
         ISort result = entry.sort.resultSort().substitute(bindings);
-        if (containsParameter(result)) {
+        // A parameter bound to a sort that is itself a parameter (e.g. A, from a variable of sort A
+        // in a quantifier over A) is determined; only an unbound one is not
+        if (!bindings.keySet().containsAll(parametersIn(entry.sort.resultSort(), new LinkedList<ISort.IParameter>()))) {
             throw new NoMatch("The sort of " + smtConfig.defaultPrinter.toString(entry.name)
                     + " is not determined by its arguments; qualify it with as");
         }
@@ -781,15 +844,39 @@ public class SymbolTable {
         throw new NoMatch(nm + " does not accept more than two arguments");
     }
 
-    /** Whether the sort contains a sort parameter. */
-    public static boolean containsParameter(ISort sort) {
-        if (sort instanceof ISort.IParameter) return true;
-        if (sort instanceof ISort.IApplication) {
-            for (ISort p: ((ISort.IApplication) sort).parameters()) {
-                if (containsParameter(p)) return true;
+    /** Whether the constant name (as lookup(0, name) finds it) is polymorphic in a sort parameter of its
+     *  sort, so that a use of it must give its sort with as (SMT-LIB 2.7, 3.6.3) */
+    public boolean undeterminedConstant(IIdentifier name) {
+        for (Map<IIdentifier,List<Entry>> set: symStack) {
+            List<Entry> entrylist = set.get(name);
+            if (entrylist == null) continue;
+            for (Entry e: entrylist) {
+                if (e.sort.argSorts().length != 0) continue;
+                if (e.parameters == null || e.parameters.isEmpty()) return false;
+                for (ISort.IParameter p: parametersIn(e.sort.resultSort(), new LinkedList<ISort.IParameter>())) {
+                    if (e.parameters.contains(p)) return true;
+                }
+                return false;
             }
         }
         return false;
+    }
+
+    /** Whether the sort contains a sort parameter. */
+    public static boolean containsParameter(ISort sort) {
+        return !parametersIn(sort, new LinkedList<ISort.IParameter>()).isEmpty();
+    }
+
+    /** Adds to found, in order of first occurrence, the sort parameters the sort contains, including
+     *  those a sort name stands for (declare-sort-parameter); returns found. */
+    public static List<ISort.IParameter> parametersIn(ISort sort, List<ISort.IParameter> found) {
+        if (sort instanceof ISort.IApplication) sort = ((ISort.IApplication) sort).expand();
+        if (sort instanceof ISort.IParameter) {
+            if (!found.contains(sort)) found.add((ISort.IParameter) sort);
+        } else if (sort instanceof ISort.IApplication) {
+            for (ISort p: ((ISort.IApplication) sort).parameters()) parametersIn(p, found);
+        }
+        return found;
     }
 
     /** The signature of the arity-n function name, instantiated so that its result sort is
@@ -845,7 +932,8 @@ public class SymbolTable {
             }
             return bindings;
         }
-        if (declared instanceof ISort.IApplication) {
+        // A nullary sort (e.g. Int) is a sort, not a family: compared by equality below
+        if (declared instanceof ISort.IApplication && !((ISort.IApplication) declared).parameters().isEmpty()) {
             ISort.IApplication da = (ISort.IApplication) declared;
             if (!(actual instanceof ISort.IApplication) || !da.family().equals(((ISort.IApplication)actual).family())) {
                 throw new NoMatch("has sort " + smtConfig.defaultPrinter.toString(actual)
@@ -888,6 +976,90 @@ public class SymbolTable {
      *  objects: every call site here passes a literal attribute name, and the list scanned is
      *  always tiny, so there is no correctness or performance benefit to keyword-object lookup
      *  -- just more ceremony at each call site. See issue #36. */
+    /** The function attributes with predefined meaning (SMT-LIB 3.7) */
+    static public final List<String> ASSOC_ATTRIBUTES = List.of(":left-assoc", ":right-assoc", ":chainable", ":pairwise");
+
+    /** Checks an entry's :left-assoc, :right-assoc, :chainable and :pairwise attributes (#217):
+     *  each takes no value, at most one is present, and the rank fits it -- (A B A), (A B B) or
+     *  (A A Bool). For a par entry, the result must unify with argument 1 (or 2) of a copy with
+     *  fresh parameters, which accepts HO-Core's (@ (-> A B) A B :left-assoc). Other attributes
+     *  are user-defined and allowed. Returns an error message, or null if all is well. */
+    public /*@Nullable*/ String checkAttributes(Entry entry) {
+        if (entry.attributes == null) return null;
+        String nm = smtConfig.defaultPrinter.toString(entry.name);
+        String found = null;
+        for (IExpr.IAttribute<?> a: entry.attributes) {
+            String kw = a.keyword().value();
+            if (!ASSOC_ATTRIBUTES.contains(kw)) continue;
+            if (a.attrValue() != null) return "The " + kw + " attribute takes no value (declaration of " + nm + ")";
+            if (found != null) return "The declaration of " + nm + " has more than one of :left-assoc, :right-assoc, :chainable and :pairwise";
+            found = kw;
+        }
+        if (found == null) return null;
+        ISort[] args = entry.sort.argSorts();
+        if (args.length != 2) return "The " + found + " attribute of " + nm + " needs exactly two argument sorts";
+        ISort result = entry.sort.resultSort();
+        boolean ok;
+        String form;
+        if (found.equals(":left-assoc") || found.equals(":right-assoc")) {
+            boolean left = found.equals(":left-assoc");
+            form = left ? "(A B A)" : "(A B B)";
+            ISort arg = args[left ? 0 : 1];
+            if (entry.parameters == null || entry.parameters.isEmpty()) {
+                ok = result.equals(arg);
+            } else {
+                Map<ISort.IParameter,ISort> fresh = new HashMap<ISort.IParameter,ISort>();
+                for (ISort.IParameter p: entry.parameters) fresh.put(p, smtConfig.sortFactory.createSortParameter(p.symbol()));
+                ok = unifiable(result, arg.substitute(fresh), new HashMap<ISort.IParameter,ISort>());
+            }
+        } else {
+            form = "(A A Bool)";
+            ok = args[0].equals(args[1]) && result.isBool();
+        }
+        return ok ? null : "The " + found + " attribute of " + nm + " needs a rank of the form " + form;
+    }
+
+    /** Two-sided unification of sorts (parameters on either side), extending the substitution s */
+    private boolean unifiable(ISort a, ISort b, Map<ISort.IParameter,ISort> s) {
+        a = resolve(a, s);
+        b = resolve(b, s);
+        if (a instanceof ISort.IParameter) return a.equals(b) || bind((ISort.IParameter) a, b, s);
+        if (b instanceof ISort.IParameter) return bind((ISort.IParameter) b, a, s);
+        if (a instanceof ISort.IApplication && b instanceof ISort.IApplication) {
+            ISort.IApplication aa = (ISort.IApplication) a;
+            ISort.IApplication bb = (ISort.IApplication) b;
+            if (!aa.family().equals(bb.family()) || aa.parameters().size() != bb.parameters().size()) return false;
+            for (int i = 0; i < aa.parameters().size(); i++) {
+                if (!unifiable(aa.parameters().get(i), bb.parameters().get(i), s)) return false;
+            }
+            return true;
+        }
+        return a.equals(b);
+    }
+
+    private static ISort resolve(ISort x, Map<ISort.IParameter,ISort> s) {
+        while (true) {
+            if (x instanceof ISort.IApplication) x = ((ISort.IApplication) x).expand();
+            if (!(x instanceof ISort.IParameter) || !s.containsKey(x)) return x;
+            x = s.get(x);
+        }
+    }
+
+    private static boolean bind(ISort.IParameter p, ISort t, Map<ISort.IParameter,ISort> s) {
+        if (occurs(p, t, s)) return false;
+        s.put(p, t);
+        return true;
+    }
+
+    private static boolean occurs(ISort.IParameter p, ISort t, Map<ISort.IParameter,ISort> s) {
+        t = resolve(t, s);
+        if (t.equals(p)) return true;   // a parameter, or a use of it (#231)
+        if (t instanceof ISort.IApplication) {
+            for (ISort c: ((ISort.IApplication) t).parameters()) if (occurs(p, c, s)) return true;
+        }
+        return false;
+    }
+
     private boolean hasAttribute(Entry entry, String attr) {
         if (entry.attributes != null) {
             for (IExpr.IAttribute<?> a: entry.attributes) {
@@ -901,6 +1073,14 @@ public class SymbolTable {
      * @param entry the Entry to add
      */
     public void add(Entry entry, boolean global) {
+        // A declaration over sort parameters (declare-sort-parameter) is polymorphic in them:
+        // each use instantiates them (SMT-LIB 2.7, 3.6.3)
+        if (entry.parameters == null) {
+            List<ISort.IParameter> params = new LinkedList<ISort.IParameter>();
+            for (ISort s: entry.sort.argSorts()) parametersIn(s, params);
+            parametersIn(entry.sort.resultSort(), params);
+            if (!params.isEmpty()) entry.parameters = params;
+        }
         Map<IIdentifier,List<Entry>> lnames = names;
         if (global) {
             lnames = symStack.get(symStack.size()-1);
