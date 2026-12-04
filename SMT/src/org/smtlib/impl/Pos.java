@@ -60,9 +60,12 @@ public class Pos implements IPos {
         @Override
         public void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) { sourceElements = elements; }
 
-        // Defined here (rather than on INode) because Java forbids interface default methods from overriding
-        // Object methods. Node equality is identity (#187), final so that it holds for every node; content
-        // comparisons are in org.smtlib.Content and ISort.sameSort.
+        /* Node equality is identity (#187), and these are final so that every node keeps it. Content equality
+         * would need choices that differ by use: whether position, tokens and trivia count, whether |a| is a,
+         * whether 1.0 is 1.00, whether a sort alias is its definition. So content comparisons are named methods
+         * instead: org.smtlib.Content (Content.name(id) as a map or set key) and ISort.sameSort. A collection of
+         * nodes therefore compares them by identity. These are here rather than on INode because an interface
+         * default method cannot override an Object method. */
         @Override
         public final boolean equals(Object o) { return this == o; }
         @Override
