@@ -400,6 +400,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         ParsedDocument doc = documents.get(uri);
         SymbolIndex.Occurrence o = occurrence(params.getTextDocument(), params.getPosition());
         Range r = o == null ? null : doc.index().definition(o);
+        if (r == null && o != null) inform(doc.index().definitionNote(o));
         return CompletableFuture.completedFuture(Either.forLeft(r == null ? List.of() : List.of(new Location(uri, r))));
     }
 
@@ -409,8 +410,16 @@ public final class SMTTextDocumentService implements TextDocumentService {
             TypeDefinitionParams params) {
         String uri = params.getTextDocument().getUri();
         ParsedDocument doc = documents.get(uri);
-        Range r = doc == null ? null : doc.index().typeDefinition(params.getPosition());
+        SymbolIndex.SortTarget t = doc == null ? SymbolIndex.SortTarget.NONE : doc.index().typeDefinition(params.getPosition());
+        Range r = t.range();
+        if (r == null) inform(t.note());
         return CompletableFuture.completedFuture(Either.forLeft(r == null ? List.of() : List.of(new Location(uri, r))));
+    }
+
+    /** Shows the note, if any, as an information message (why a navigation request has no location) */
+    private void inform(String note) {
+        LanguageClient c = client;
+        if (note != null && c != null) c.showMessage(new MessageParams(MessageType.Info, note));
     }
 
     /** As definition: SMT-LIB does not separate declarations from definitions */

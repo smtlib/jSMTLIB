@@ -261,9 +261,9 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
 | `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |
-| `textDocument/definition` | Yes | Goes to the declaration or binder of a function, constant or sort, as type checking resolved it (scopes, `push`/`pop`, `let`, quantifiers, parameters, `match` patterns, datatype constructors and selectors, sort parameters). Nothing for theory symbols and sorts, or symbols in commands that failed to check. |
+| `textDocument/definition` | Yes | Goes to the declaration or binder of a function, constant or sort, as type checking resolved it (scopes, `push`/`pop`, `let`, quantifiers, parameters, `match` patterns, datatype constructors and selectors, sort parameters). For a theory symbol or sort, no location: an information message names the theory instead. Nothing for symbols in commands that failed to check. |
 | `textDocument/declaration` | Yes | Same as definition: SMT-LIB does not separate the two. |
-| `textDocument/typeDefinition` | Yes | Goes to the declaration of the sort of the symbol or term at the position (declared, defined, a datatype, or a sort parameter), where the document declares it; on a sort name, to that sort. A sort written through an alias goes to the alias. Nothing for theory sorts. |
+| `textDocument/typeDefinition` | Yes | Goes to the declaration of the sort of the symbol or term at the position (declared, defined, a datatype, or a sort parameter), where the document declares it; on a sort name, to that sort. A sort written through an alias goes to the alias. For a theory sort, no location: an information message names the theory instead. |
 | `textDocument/implementation` | No | No such concept in SMT-LIB. |
 | `textDocument/references` | Yes | Within the document; follows the same resolution as definition. |
 | `textDocument/documentHighlight` | Yes | Occurrences of the symbol under the cursor that refer to the same declaration. |

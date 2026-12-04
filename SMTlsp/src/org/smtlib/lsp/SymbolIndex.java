@@ -21,16 +21,21 @@ import java.util.List;
 public final class SymbolIndex {
 
     /** An identifier in the document: its node, range, declaration (itself for a declaration site, null if
-     *  not linked), sort as printed (or null), whether it names a sort, and the range of its sort's
-     *  declaration in this document (or null) */
+     *  not linked), sort as printed (or null), whether it names a sort, and where its sort is declared */
     public record Occurrence(IExpr.IIdentifier node, Range range, IExpr.IIdentifier declaration, String sort,
-            boolean sortName, Range sortDefinition) {}
+            boolean sortName, SortTarget sortTarget) {}
+
+    /** Where a sort is declared: its range in this document, or else (for a theory sort) a note saying so;
+     *  both null if unknown */
+    public record SortTarget(Range range, String note) {
+        static final SortTarget NONE = new SortTarget(null, null);
+    }
 
     private final List<Occurrence> occurrences = new ArrayList<>();
 
-    /** A term of the document other than an identifier: its range, sort as printed, text printed, and the
-     *  range of its sort's declaration in this document (or null) */
-    public record Term(Range range, String sort, String printed, Range sortDefinition) {}
+    /** A term of the document other than an identifier: its range, sort as printed, text printed, and where
+     *  its sort is declared */
+    public record Term(Range range, String sort, String printed, SortTarget sortTarget) {}
 
     /** The terms, in the order they were checked: each after the terms that contain it */
     private final List<Term> terms = new ArrayList<>();
@@ -141,14 +146,14 @@ public final class SymbolIndex {
             IExpr.ISymbol written = p.symbol();
             if (written.declaration() != null && written.pos() != null && written.pos().source() == source) {
                 occurrences.add(new Occurrence(written, PositionUtils.toRange(written.pos()),
-                        written.declaration(), null, true, siteRange(written.declaration())));
+                        written.declaration(), null, true, new SortTarget(siteRange(written.declaration()), null)));
             }
         } else if (s instanceof org.smtlib.ISort.IApplication a) {
             // an indexed sort, (_ BitVec 8), is recorded at its head symbol, with the family's link
             IExpr.IIdentifier written = a.family() instanceof IExpr.IParameterizedIdentifier p ? p.headSymbol() : a.family();
             if (written.pos() != null && written.pos().source() == source) {
                 occurrences.add(new Occurrence(written, PositionUtils.toRange(written.pos()),
-                        a.family().declaration(), null, true, siteRange(a.family().declaration())));
+                        a.family().declaration(), null, true, sortTarget(a)));
             }
             for (org.smtlib.ISort p : a.parameters()) sort(p);
         }
@@ -305,7 +310,7 @@ public final class SymbolIndex {
     private void term(IExpr t) {
         if (t.pos() == null || t.pos().source() != source || t.sort() == null) return;
         terms.add(new Term(PositionUtils.toRange(t.pos()), printer.toString(t.sort()), printer.toString(t),
-                sortDefinition(t.sort())));
+                sortTarget(t.sort())));
     }
 
     /** The innermost term containing the position, or null */
@@ -326,20 +331,41 @@ public final class SymbolIndex {
         boolean sortName = kinds.get(id) == Kind.TYPE;
         occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration,
                 s == null ? null : printer.toString(s), sortName,
-                sortName ? siteRange(declaration) : sortDefinition(s != null ? s : siteSorts.get(id))));
+                sortName ? new SortTarget(siteRange(declaration), null) : sortTarget(s != null ? s : siteSorts.get(id))));
     }
 
-    /** The range of the declaration of the sort's head (a sort family or a sort parameter) in this document,
-     *  or null; an alias's expansion is not followed */
-    private Range sortDefinition(org.smtlib.ISort s) {
+    /** Where the sort's head (a sort family or a sort parameter) is declared: in this document, or in a theory;
+     *  an alias's expansion is not followed */
+    private SortTarget sortTarget(org.smtlib.ISort s) {
         if (s instanceof org.smtlib.ISort.IApplication a) {
             // a sort built by type checking has its definition but no link on its name
             IExpr.IIdentifier d = a.family().declaration();
             if (d == null && a.definition() != null) d = a.definition().identifier();
-            return siteRange(d);
+            if (inDocument(d)) return new SortTarget(PositionUtils.toRange(d.pos()), null);
+            if (d == null) return SortTarget.NONE;
+            IExpr.IIdentifier f = a.family() instanceof IExpr.IParameterizedIdentifier pi ? pi.headSymbol() : a.family();
+            String theory = theoryOf(d.pos());
+            return new SortTarget(null, printer.toString(f) + (theory == null ? " is a theory sort" : " is a sort of " + theory));
         }
-        if (s instanceof org.smtlib.ISort.IParameter p) return siteRange(p.symbol().declaration());
-        return null;
+        if (s instanceof org.smtlib.ISort.IParameter p) return new SortTarget(siteRange(p.symbol().declaration()), null);
+        return SortTarget.NONE;
+    }
+
+    /** "the theory T" (or "the logic L") for a position in a theory or logic file; null otherwise (a
+     *  declaration built in code) */
+    private static String theoryOf(org.smtlib.IPos pos) {
+        if (pos == null || pos.source() == null) return null;
+        java.util.regex.Matcher m = THEORY_NAME.matcher(pos.source().chars());
+        return m.lookingAt() || m.find() ? "the " + m.group(1) + " " + m.group(2) : null;
+    }
+
+    /** For an identifier declared by a theory, not this document, a note saying so; else null */
+    public String definitionNote(Occurrence o) {
+        if (o.sortName()) return o.sortTarget().note();
+        IExpr.IIdentifier d = o.declaration();
+        if (d == null || inDocument(d)) return null;
+        String theory = theoryOf(d.pos());
+        return printer.toString(o.node()) + (theory == null ? " is a theory symbol" : " is a symbol of " + theory);
     }
 
     private Range siteRange(IExpr.IIdentifier declaration) {
@@ -455,19 +481,21 @@ public final class SymbolIndex {
         return inDocument(o.declaration()) ? PositionUtils.toRange(o.declaration().pos()) : null;
     }
 
-    /** The declaration of the sort of the identifier, or else of the innermost term, at the position, where
-     *  it is in this document; on a sort name, that sort's declaration; else null */
-    public Range typeDefinition(Position p) {
+    /** Where the sort of the identifier, or else of the innermost term, at the position is declared; on a
+     *  sort name, that sort */
+    public SortTarget typeDefinition(Position p) {
         Occurrence o = at(p);
-        if (o != null && o.sortDefinition() == null && o.node() == o.declaration()) {
+        if (o != null && o.sortTarget().range() == null && o.sortTarget().note() == null && o.node() == o.declaration()) {
             // a site with no declared sort (a match pattern's variable): the sort of a use of it
             for (Occurrence x : occurrences) {
-                if (x.declaration() == o.node() && x.sortDefinition() != null) return x.sortDefinition();
+                if (x.declaration() == o.node() && (x.sortTarget().range() != null || x.sortTarget().note() != null)) {
+                    return x.sortTarget();
+                }
             }
         }
-        if (o != null) return o.sortDefinition();
+        if (o != null) return o.sortTarget();
         Term t = termAt(p);
-        return t == null ? null : t.sortDefinition();
+        return t == null ? SortTarget.NONE : t.sortTarget();
     }
 
     /** The ranges of every occurrence with the same declaration as o (the declaration's own included if
