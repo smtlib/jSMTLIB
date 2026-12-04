@@ -32,3 +32,6 @@ complete compScope.smt2 11 14
 open compGlobal.smt2
 # with :global-declarations, a pop keeps declarations
 complete compGlobal.smt2 6 14
+# the theory files' placeholders for literals (NUMERAL, DECIMAL, STRING) are not symbols
+complete compScope.smt2 12 14
+complete compScope.smt2 12 17

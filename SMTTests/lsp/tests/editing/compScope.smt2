@@ -9,3 +9,4 @@
 (declare-const zzLater Int)
 (reset-assertions)
 (assert (> zz 0))
+(assert (> NU DE))

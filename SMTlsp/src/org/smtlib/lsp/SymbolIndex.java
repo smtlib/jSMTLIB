@@ -346,6 +346,11 @@ public final class SymbolIndex {
         return inDocument(declaration) ? PositionUtils.toRange(declaration.pos()) : null;
     }
 
+    /** The names theory files use to give the sorts of literals; not symbols a term can use */
+    private static final java.util.Set<String> LITERAL_PLACEHOLDERS = java.util.Set.of(
+            org.smtlib.sexpr.Utils.NUMERAL, org.smtlib.sexpr.Utils.DECIMAL, org.smtlib.sexpr.Utils.STRING,
+            org.smtlib.sexpr.Utils.BINARY, org.smtlib.sexpr.Utils.HEXADECIMAL);
+
     /** Records the theory symbols in the symbol table at the end of checking: those not declared in
      *  this document */
     void addTheorySymbols(org.smtlib.SymbolTable table) {
@@ -366,6 +371,7 @@ public final class SymbolIndex {
             if (e.name.pos() == null || e.name.pos().source() == source) continue;
             for (org.smtlib.ISort s : e.sort.argSorts()) theorySort(s, sorts);
             theorySort(e.sort.resultSort(), sorts);
+            if (LITERAL_PLACEHOLDERS.contains(printer.toString(e.name))) continue;
             names.add(printer.toString(e.name));
             positions.computeIfAbsent(printer.toString(e.name), k -> new ArrayList<>()).add(e.name.pos());
         }

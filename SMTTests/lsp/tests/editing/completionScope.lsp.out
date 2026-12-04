@@ -11,7 +11,7 @@
 > complete compSorts.smt2 10 24
   Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
 > complete compSorts.smt2 10 27
-  x f k cons nil hd tl * + - / < <= = => > >= @ DECIMAL NUMERAL RNA RNE RTN RTP RTZ STRING abs and distinct div false is_int ite mod not or re.* re.+ re.++ re.all re.allchar re.comp re.diff re.inter re.none re.opt re.range re.union roundNearestTiesToAway roundNearestTiesToEven roundTowardNegative roundTowardPositive roundTowardZero select store str.++ str.< str.<= str.at str.contains str.from_code str.from_int str.in_re str.indexof str.is_digit str.len str.prefixof str.replace str.replace_all str.replace_re str.replace_re_all str.substr str.suffixof str.to_code str.to_int str.to_re to_int to_real true xor
+  x f k cons nil hd tl * + - / < <= = => > >= @ RNA RNE RTN RTP RTZ abs and distinct div false is_int ite mod not or re.* re.+ re.++ re.all re.allchar re.comp re.diff re.inter re.none re.opt re.range re.union roundNearestTiesToAway roundNearestTiesToEven roundTowardNegative roundTowardPositive roundTowardZero select store str.++ str.< str.<= str.at str.contains str.from_code str.from_int str.in_re str.indexof str.is_digit str.len str.prefixof str.replace str.replace_all str.replace_re str.replace_re_all str.substr str.suffixof str.to_code str.to_int str.to_re to_int to_real true xor
 > complete compSorts.smt2 4 47
   Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
 > complete compSorts.smt2 4 55
@@ -28,6 +28,7 @@
   5:12-5:14 error smtlib: Unknown constant symbol zz
   8:12-8:14 error smtlib: Unknown constant symbol zz
   11:12-11:14 error smtlib: Unknown constant symbol zz
+  12:12-12:14 error smtlib: Unknown constant symbol NU
 > complete compScope.smt2 5 14
   zzInner zzOuter
 > complete compScope.smt2 8 14
@@ -40,3 +41,7 @@
   6:12-6:14 error smtlib: Unknown constant symbol zz
 > complete compGlobal.smt2 6 14
   zzKept
+> complete compScope.smt2 12 14
+  (none)
+> complete compScope.smt2 12 17
+  (none)
