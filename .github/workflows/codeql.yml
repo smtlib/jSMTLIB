@@ -30,7 +30,7 @@ jobs:
     env:
       QUERIES: ${{ inputs.queries || 'security-extended' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             .github/codeql

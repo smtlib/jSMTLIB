@@ -7,10 +7,12 @@ import org.smtlib.SMT;
  *  AbstractSolver#modelResponse removes. yices2 2.7.0 answers in SMT-LIB format and rejects the flag. */
 public class Solver_yices2_2_6 extends Solver_yices2 {
 
+    /** Creates an adapter that launches the solver with the given command line. */
     public Solver_yices2_2_6(SMT.Configuration smtConfig, /*@NonNull*/ String[] command) {
         super(smtConfig, command);
     }
 
+    /** Creates an adapter that launches the given executable. */
     public Solver_yices2_2_6(SMT.Configuration smtConfig, /*@NonNull*/ String executable) {
         super(smtConfig, withModelFormat(command(smtConfig, executable)));
     }

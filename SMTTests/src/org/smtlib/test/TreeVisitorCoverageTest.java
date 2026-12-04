@@ -33,7 +33,7 @@ public class TreeVisitorCoverageTest {
      *  concatenated-commands form a normal .smt2 file uses. */
     private static final String SCRIPT =
         "(" +
-        "; a leading comment -- becomes its own ICommand.Icomment\n" +
+        "; a leading comment -- trivia of the next token, not a command\n" +
         "(set-info :smt-lib-version 2.7)\n" +
         "(set-option :produce-models true)\n" +
         "(set-info :custom-attr (a b c))\n" + // generic sexpr-valued attribute -> ISexpr.ISeq/IToken
@@ -111,6 +111,8 @@ public class TreeVisitorCoverageTest {
 
         IVisitor.TreeVisitor<Object> visitor = new IVisitor.TreeVisitor<Object>();
         script.accept(visitor);
+        // A comment command is made only in code (or by the command-line tool)
+        config.commandFactory.comment("; a comment").accept(visitor);
     }
 
     /** A list nested deeper than the Java stack (#132): every atom is still visited */

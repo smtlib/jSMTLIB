@@ -89,13 +89,15 @@ public class Script extends Pos.Printable implements IScript {
         }
         if (smtConfig.pipeline && solver instanceof AbstractSolver as) return as.executePipelined(commands);
         Iterator<ICommand> iter = commands.iterator();
+        // success, or the last command's response; a comment, which has none, changes nothing
         IResponse response = smtConfig.responseFactory.success();
         ICommand s;
         while (iter.hasNext() && !response.isError()) {
             s = iter.next();
             // TODO: should we typecheck the entire script before executing it?
             solver.setSourceLine(Utils.sourceLine(s));
-            response = solver.execute(s);
+            IResponse r = solver.execute(s);
+            if (!(s instanceof ICommand.Icomment)) response = r;
             // TODO: If we include this output, we need a way to control it via the API so OpenJML can control it
             //if (!r.isOK()) smtConfig.log.logDiag(smtConfig.defaultPrinter.toString(r));
         }

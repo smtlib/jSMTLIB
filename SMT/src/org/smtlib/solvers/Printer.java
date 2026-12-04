@@ -18,6 +18,8 @@ import org.smtlib.IExpr.IForall;
 import org.smtlib.Utils;
 
 
+/** The printer for solver input: like the standard printer, but writes a quantifier over Bool variables as a
+ *  case split. */
 public class Printer extends org.smtlib.sexpr.Printer {
 
     /** Creates a printer object that follows the given Configuration's rules. */

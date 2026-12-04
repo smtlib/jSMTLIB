@@ -137,7 +137,7 @@ public class CommandFactoryCoverageTest {
     @Test
     public void comment() throws Exception {
         ICommand.Icomment c = config.commandFactory.comment("; note");
-        Assert.assertEquals("; note", c.text());
+        Assert.assertEquals("; note\n", c.text());
         IResponse r = c.execute(solver);
         Assert.assertFalse(r.isError());
     }

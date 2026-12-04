@@ -27,6 +27,7 @@ public class C_reset extends Command implements Ireset {
         return p.checkNoArg() ? new C_reset() : null;
     }
 
+    /** The command name. */
     public static final String commandName = "reset";
     /** The command name */
     @Override

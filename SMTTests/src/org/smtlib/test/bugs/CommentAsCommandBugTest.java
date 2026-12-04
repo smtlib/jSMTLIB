@@ -11,6 +11,7 @@ import org.smtlib.ICommand;
 import org.smtlib.ISource;
 import org.smtlib.SMT;
 import org.smtlib.command.C_comment;
+import org.smtlib.sexpr.Lexer;
 import org.smtlib.sexpr.Parser;
 
 /**
@@ -20,25 +21,11 @@ import org.smtlib.sexpr.Parser;
  * {@code C_set_option}), via a {@code prefixText} field each of those five checked in its own
  * {@code execute()} -- with no stated rule for why those five and not the other 27.
  * <p>
- * Fixed by modeling a comment that appears immediately before a command as its own synthetic
- * {@link C_comment} pseudo-command, interleaved into the parsed command stream by
- * {@code Parser.parseCommand()} (using the lexer's existing lookahead -- {@code isEOD()}
- * already calls {@code peekToken()}, which populates {@code prefixCommentText} for the
- * upcoming token as a side effect, before that token is actually consumed). Every real
- * command-dispatch path just calls {@code command.execute(solver)} on whatever the parser
- * hands it, so a {@code C_comment} forwards itself to any solver uniformly, with no
- * per-command-class or per-dispatch-loop code needed -- and the old {@code prefixText}
- * field/mechanism is gone entirely.
- * <p>
- * A comment between a command's arguments is deliberately still not turned into its own
- * command and remains unforwarded, exactly as before -- but a trailing comment at the very
- * end of a script (with no following command) now is, since it turns out to fall out of the
- * same mechanism for free: {@code isEOD()} peeks the upcoming token before returning, which
- * populates {@code prefixCommentText} even when that upcoming token is the end-of-data marker
- * itself. The lexer's leading-content capturing group combines whitespace and comments
- * together, so plain whitespace with no actual comment must be (and is) excluded explicitly --
- * otherwise every command in a script would get a spurious, empty comment command in front of
- * it.
+ * Fixed by forwarding the comments before each command as a {@link C_comment}: originally the
+ * parser made one from the comment text before a command; since #92 the comments are the leading
+ * white space and comments of the command's first token, and the command-line tool makes the
+ * {@code C_comment} from them ({@code Lexer.commentsBefore}). A comment between a command's
+ * arguments, or on the same line after the command before, is not forwarded.
  * <p>
  * See <a href="https://github.com/smtlib/jSMTLIB/issues/42">issue #42</a>.
  * <p>
@@ -48,14 +35,9 @@ import org.smtlib.sexpr.Parser;
  * {@code tests/bugs/comment_as_command.tst} (using {@code --echo} via its
  * {@code "; OPTIONS:"} directive).
  * <p>
- * The two tests remaining here stay JUnit tests because they are not reachable through the
- * real driver loop at all: a trailing comment at true end-of-script is never actually fetched
- * by {@code SMT.java}'s own command loop (its {@code while (!isEOD())} check short-circuits
- * before ever calling {@code parseCommand()} once more for it, even though the parser itself
- * would hand it back if asked directly -- confirmed by testing this exact scenario against the
- * real CLI, where the trailing comment's text never appears in --echo output), and a
- * {@code C_comment} built directly via its public constructor (as opposed to parsed from real
- * script text) is only reachable via direct API use.
+ * The tests remaining here check which comments are forwarded, including those at the end of a
+ * script (which the command-line tool does not forward, since it stops at the end of input), and
+ * the printing of a {@code C_comment}.
  */
 public class CommentAsCommandBugTest {
 
@@ -67,27 +49,64 @@ public class CommentAsCommandBugTest {
         return new Parser(config, source);
     }
 
+    /** The comments forwarded before the next token after the given text */
+    private String commentsBefore(String text) throws Exception {
+        Parser p = parserFor(text);
+        while (p.peekToken().pos().charStart() < text.indexOf('!')) p.getToken();
+        return Lexer.commentsBefore(p.peekToken());
+    }
+
     @Test
-    public void trailingCommentAtEndOfScriptBecomesItsOwnCommentCommandToo() throws Exception {
+    public void commentsOnTheirOwnLinesAreForwarded() throws Exception {
+        Assert.assertEquals("; one\n  ; two\n", commentsBefore("(a) ; same line\n; one\n  ; two\n!"));
+        Assert.assertEquals("; first\n", commentsBefore("; first\n!"));
+        Assert.assertEquals("  ; first\n", commentsBefore("  ; first\n!"));
+        Assert.assertNull(commentsBefore("(a) ; same line\n  \n!"));
+        Assert.assertNull(commentsBefore("(a)\n\n  !"));
+        Assert.assertNull(commentsBefore("(a)  !"));
+    }
+
+    @Test
+    public void commentsAfterACommandsTrailingTriviaAreForwarded() throws Exception {
+        Parser p = parserFor("(check-sat) ; same line\n; one\n(exit)");
+        Assert.assertTrue(p.parseCommand() instanceof ICommand.Icheck_sat);
+        Assert.assertEquals("; one\n", Lexer.commentsBefore(p.peekToken()));
+    }
+
+    @Test
+    public void trailingCommentAtEndOfScriptPrintsWithANewline() throws Exception {
         Parser p = parserFor("(exit)\n; trailing, nothing follows");
-
-        ICommand first = p.parseCommand();
-        Assert.assertTrue(first instanceof ICommand.Iexit);
-
-        ICommand second = p.parseCommand();
-        Assert.assertTrue("expected a trailing comment to become its own comment command, got: "
-                + second, second instanceof C_comment);
-
-        ICommand third = p.parseCommand();
-        Assert.assertNull("nothing must remain after the trailing comment itself", third);
+        Assert.assertTrue(p.parseCommand() instanceof ICommand.Iexit);
+        Assert.assertNull("a comment is not parsed as a command", p.parseCommand());
+        Assert.assertTrue(p.isEOD());
+        String text = Lexer.commentsBefore(p.peekToken());
+        Assert.assertEquals("; trailing, nothing follows", text);
 
         // The source text has no trailing newline after "follows" -- write() must still
         // guarantee one, since whatever might print right after this comment must never risk
         // landing on the same line and being silently swallowed by it.
         StringWriter sw = new StringWriter();
-        org.smtlib.sexpr.Printer.write(new SMT.Configuration(), sw, second);
+        org.smtlib.sexpr.Printer.write(new SMT.Configuration(), sw, new C_comment(text));
         Assert.assertTrue("a printed comment must always end with a newline, got: " + sw,
                 sw.toString().endsWith("\n"));
+    }
+
+    @Test
+    public void commentTextGetsALeadingSemicolonAndAFinalNewline() {
+        Assert.assertEquals(";note\n", new C_comment("note").text());
+        Assert.assertEquals(";\n", new C_comment("").text());
+        Assert.assertEquals("  ; x\n", new C_comment("  ; x").text());
+        Assert.assertEquals("; x\n", new C_comment("; x\n").text());
+        Assert.assertEquals("\n  ; x\n", new C_comment("\n  ; x\n").text());
+        Assert.assertEquals("; x\r\n", new C_comment("; x\r\n").text());
+    }
+
+    @Test
+    public void laterCommentLinesGetThePreviousLinesPrefix() {
+        Assert.assertEquals(";one\n;two\n", new C_comment("one\ntwo").text());
+        Assert.assertEquals("  ;; one\n  ;two\n  ; three\n", new C_comment("  ;; one\ntwo\n  ; three").text());
+        // a blank line is left as it is, and the prefix is the last non-blank line's
+        Assert.assertEquals(" ; a\n\n ; b\r\n ;c\n", new C_comment(" ; a\n\n b\r\nc").text());
     }
 
     @Test

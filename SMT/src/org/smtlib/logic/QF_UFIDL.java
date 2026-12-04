@@ -12,8 +12,10 @@ import org.smtlib.IExpr.IIdentifier;
 import org.smtlib.IExpr.INumeral;
 import org.smtlib.IExpr.ISymbol;
 
+/** The logic QF_UFIDL: quantifier-free uninterpreted functions with integer difference logic. */
 public class QF_UFIDL extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_UFIDL(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }
@@ -32,7 +34,7 @@ public class QF_UFIDL extends Logic {
             @Override
             public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
                 ISymbol head = e.head().headSymbol();
-                if (Utils.PLUS.equals(head) || Utils.MINUS.equals(head)) {
+                if (Content.is(head, Utils.PLUS) || Content.is(head, Utils.MINUS)) {
                     List<IExpr> args = e.args();
                     if (args.size() < 2) throw restrictionError(e, "Negation is not allowed in the QF_UFIDL logic");
                     // (op t1 t2 ... tn) is (op ... (op t1 t2) ... tn) (:left-assoc)

@@ -23,10 +23,12 @@ import org.smtlib.impl.SMTExpr;
  *  having to restate "permit everything" explicitly. */
 public abstract class Logic extends SMTExpr.Logic implements ILanguage {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public Logic(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }
 
+    /** Reports an error if the expression contains a quantifier. */
     public void noQuantifiers(IExpr expression) throws IVisitor.VisitorException {
         IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
             @Override
@@ -41,11 +43,12 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         expression.accept(visitor);
     }
 
+    /** Reports an error if the expression uses exponentiation ({@code **}). */
     public void noExponentiation(IExpr expression) throws IVisitor.VisitorException {
         IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
             @Override
             public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
-                if (Utils.EXP.equals(e.head()))
+                if (Content.is(e.head(), Utils.EXP))
                     throw new IVisitor.VisitorException(e.pos(), "The exponentiation operator ** is not allowed in the " + logicName + " logic");
                 return super.visit(e);
             }
@@ -53,6 +56,8 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         expression.accept(visitor);
     }
 
+    /** Reports an error for a declaration of a function with arguments and no definition; constants are
+     *  allowed. */
     public void noFunctions(IExpr.IIdentifier id, List<ISort> argSorts, ISort resultSort, /*@Nullable*/IExpr definition) throws IVisitor.VisitorException {
         // May declare constants, but not functions without definitions
         if (argSorts.size() != 0 && definition == null) 
@@ -60,6 +65,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
 
     }
 
+    /** Reports an error for a declaration of a new sort; sort abbreviations are allowed. */
     public void noSorts(IIdentifier id, List<ISort.IParameter> params, ISort expr) throws IVisitor.VisitorException {
         if (expr == null) throw new IVisitor.VisitorException(id.pos(),"New sorts are not allowed in this logic");
     }
@@ -74,8 +80,8 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
     }
 
     /** Creates the sort expression {@code name(params...)}, e.g. {@code sortApp("Array", intSort, intSort)}
-     *  for {@code (Array Int Int)}. Used to build canonical sorts for structural comparison
-     *  (via {@link ISort#equalsNoExpand}), rather than comparing printed text. */
+     *  for {@code (Array Int Int)}. Used to build the allowed sorts that {@link #sameSort(ISort, ISort)}
+     *  compares against, rather than comparing printed text. */
     protected ISort sortApp(String name, ISort... params) {
         return smtConfig.sortFactory.createSortExpression(smtConfig.exprFactory.symbol(name), params);
     }
@@ -96,7 +102,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         ISort s = sort.expand();
         if (!(s instanceof ISort.IApplication)) return;
         ISort.IApplication app = (ISort.IApplication) s;
-        if (Utils.ARRAY.equals(app.family().headSymbol()) && !hasSortParameter(app) && !allowedArraySort(app)) {
+        if (Content.is(app.family().headSymbol(), Utils.ARRAY) && !hasSortParameter(app) && !allowedArraySort(app)) {
             throw new IVisitor.VisitorException(pos, "Array sorts must be " + allowedArraySorts() + " in this logic");
         }
         for (ISort param : app.parameters()) {
@@ -143,7 +149,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         if (!(s instanceof ISort.IApplication) || !(allowed instanceof ISort.IApplication)) return false;
         ISort.IApplication a = (ISort.IApplication) s;
         ISort.IApplication b = (ISort.IApplication) allowed;
-        if (!a.family().equals(b.family()) || a.parameters().size() != b.parameters().size()) return false;
+        if (!Content.same(a.family(), b.family()) || a.parameters().size() != b.parameters().size()) return false;
         for (int i = 0; i < a.parameters().size(); i++) {
             if (!sameSort(a.parameters().get(i), b.parameters().get(i))) return false;
         }
@@ -159,15 +165,16 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
     /** Whether sort, with abbreviations expanded, is a (_ BitVec n) sort */
     protected static boolean isBitVecSort(ISort sort) {
         ISort s = sort.expand();
-        return (s instanceof ISort.IApplication) && Utils.BITVEC_SYM.equals(((ISort.IApplication) s).family().headSymbol());
+        return (s instanceof ISort.IApplication) && Content.is(((ISort.IApplication) s).family().headSymbol(), Utils.BITVEC_SYM);
     }
 
 
+    /** True if the expression is an integer constant: a numeral or a negated numeral. */
     public boolean isInteger(IExpr expr) {
         if (expr instanceof IExpr.INumeral) return true;
         if (!(expr instanceof IExpr.IFcnExpr)) return false;
         IExpr.IFcnExpr f = (IExpr.IFcnExpr)expr;
-        if (Utils.MINUS.equals(f.head()) && f.args().size() == 1) {
+        if (Content.is(f.head(), Utils.MINUS) && f.args().size() == 1) {
             expr = f.args().get(0);
             if (expr instanceof IExpr.INumeral) return true;
             return false;
@@ -175,6 +182,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         return false;
     }
 
+    /** True if the expression is a free constant, i.e. a symbol. */
     public boolean isFreeConstant(IExpr expr) {
         return (expr instanceof ISymbol);
 //        if (!(expr instanceof IExpr.IFcnExpr)) return false;
@@ -192,18 +200,20 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         return result;
     }
 
+    /** True if the expression is linear integer arithmetic: products have at most one factor that is not an
+     *  integer constant, and div, mod and abs are absent. */
     public boolean isLinearInteger(IExpr expr) {
         try {
             IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
                 @Override
                 public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
                     IQualifiedIdentifier fcn = e.head();
-                    if (Utils.MULT.equals(fcn)) {
+                    if (Content.is(fcn, Utils.MULT)) {
                         List<IExpr> factors = nonCoefficients(e, Logic.this::isInteger);
                         if (factors.size() > 1 || (factors.size() == 1 && !isFreeConstant(factors.get(0))))
                             throw new IVisitor.VisitorException(null, "nonlinear");
                         return null;
-                    } else if (Utils.DIV.equals(fcn) || Utils.MOD.equals(fcn) || Utils.ABS.equals(fcn)) {
+                    } else if (Content.is(fcn, Utils.DIV) || Content.is(fcn, Utils.MOD) || Content.is(fcn, Utils.ABS)) {
                         throw new IVisitor.VisitorException(null, "nonlinear");
                     }
                     return super.visit(e);
@@ -216,18 +226,20 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         }
     }
 
+    /** True if the expression is linear real arithmetic: products have at most one factor that is not a real
+     *  constant, and divisions are by constants. */
     public boolean isLinearReal(IExpr expr) {
         try {
             IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
                 @Override
                 public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
                     IQualifiedIdentifier fcn = e.head();
-                    if (Utils.MULT.equals(fcn)) {
+                    if (Content.is(fcn, Utils.MULT)) {
                         List<IExpr> factors = nonCoefficients(e, Logic.this::isRealConst);
                         if (factors.size() > 1 || (factors.size() == 1 && !isFreeConstant(factors.get(0))))
                             throw new IVisitor.VisitorException(null, "nonlinear");
                         return null;
-                    } else if (Utils.SLASH.equals(fcn)) {
+                    } else if (Content.is(fcn, Utils.SLASH)) {
                         if (!nonCoefficients(e, Logic.this::isRealConst).isEmpty())
                             throw new IVisitor.VisitorException(null, "nonlinear");
                         return null;
@@ -242,15 +254,17 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         }
     }
 
+    /** True if the expression is a real constant: a numeral, a decimal, a negated real constant, or an
+     *  integer divided by a nonzero numeral. */
     public boolean isRealConst(IExpr expr) {
         if (expr instanceof IExpr.INumeral) return true;
         if (expr instanceof IExpr.IDecimal) return true;
         if (!(expr instanceof IExpr.IFcnExpr)) return false;
         IExpr.IFcnExpr f = (IExpr.IFcnExpr)expr;
-        if (Utils.MINUS.equals(f.head()) && f.args().size() == 1) {
+        if (Content.is(f.head(), Utils.MINUS) && f.args().size() == 1) {
             return isRealConst(f.args().get(0));
         }
-        if (Utils.SLASH.equals(f.head()) && f.args().size() == 2) {
+        if (Content.is(f.head(), Utils.SLASH) && f.args().size() == 2) {
             return isInteger(f.args().get(0)) && (f.args().get(1) instanceof IExpr.INumeral)
                 && ((IExpr.INumeral)f.args().get(1)).intValue() != 0;
         }

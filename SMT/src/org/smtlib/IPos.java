@@ -19,6 +19,14 @@ public interface IPos {
         /** Setting the textual position*/
         void setPos(/*@Nullable*//*@ReadOnly*/IPos pos);
 
+        /** For a node parsed with SMT.Configuration.sourceTokens set, its own lexical tokens (the
+         *  parenthesis, keyword and other tokens of its syntax that no child node owns) and its child
+         *  nodes that own tokens, in source order; null for a node not built that way (#92). A leaf
+         *  atom is itself a token and has none. */
+        default /*@Nullable*/ java.util.List<Object> sourceElements() { return null; }
+
+        /** Sets the value of sourceElements(); ignored by a class that does not keep them */
+        default void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) {}
     }
 
     /** Returns the source object containing the characters */

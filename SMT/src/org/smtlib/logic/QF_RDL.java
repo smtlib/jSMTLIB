@@ -1,5 +1,7 @@
 package org.smtlib.logic;
 
+import org.smtlib.Content;
+
 import org.smtlib.SMT;
 
 import java.util.Collection;
@@ -20,6 +22,7 @@ import org.smtlib.IExpr.ISymbol;
  *  d or (- d) as c is an error; --relax accepts it with a warning. */
 public class QF_RDL extends DifferenceLogic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_RDL(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }
@@ -33,7 +36,7 @@ public class QF_RDL extends DifferenceLogic {
             if (rhs instanceof ISymbol) return;
             throw restrictionError(e, "rhs must be a symbol if the lhs is a symbol");
         }
-        if (!(lhs instanceof IExpr.IFcnExpr) || !Utils.MINUS.equals(((IExpr.IFcnExpr)lhs).head())) {
+        if (!(lhs instanceof IExpr.IFcnExpr) || !Content.is(((IExpr.IFcnExpr)lhs).head(), Utils.MINUS)) {
             throw restrictionError(e, "lhs must be a symbol or a difference");
         }
         if (isDifferenceOfSymbols(lhs)) {
@@ -54,7 +57,7 @@ public class QF_RDL extends DifferenceLogic {
         IExpr d = c;
         if (d instanceof IExpr.IFcnExpr) {
             IExpr.IFcnExpr f = (IExpr.IFcnExpr) d;
-            if (!Utils.MINUS.equals(f.head()) || f.args().size() != 1) return false;
+            if (!Content.is(f.head(), Utils.MINUS) || f.args().size() != 1) return false;
             d = f.args().get(0);
         }
         if (!(d instanceof IExpr.IDecimal)) return false;
@@ -67,7 +70,7 @@ public class QF_RDL extends DifferenceLogic {
     private boolean isQuotient(IExpr e) {
         if (!(e instanceof IExpr.IFcnExpr)) return false;
         IExpr.IFcnExpr f = (IExpr.IFcnExpr) e;
-        return Utils.SLASH.equals(f.head()) && f.args().size() == 2 && isInteger(f.args().get(0))
+        return Content.is(f.head(), Utils.SLASH) && f.args().size() == 2 && isInteger(f.args().get(0))
                 && f.args().get(1) instanceof INumeral && ((INumeral)f.args().get(1)).value().signum() != 0;
     }
 
@@ -82,11 +85,11 @@ public class QF_RDL extends DifferenceLogic {
     private static int repeatedSumLength(IExpr e) {
         if (!(e instanceof IExpr.IFcnExpr)) return 0;
         IExpr.IFcnExpr f = (IExpr.IFcnExpr) e;
-        if (!Utils.PLUS.equals(f.head())) return 0;
+        if (!Content.is(f.head(), Utils.PLUS)) return 0;
         IExpr first = f.args().get(0);
         if (!(first instanceof ISymbol)) return 0;
         for (IExpr a : f.args()) {
-            if (!first.equals(a)) return 0;
+            if (!Content.is(a, (ISymbol) first)) return 0;
         }
         return f.args().size();
     }

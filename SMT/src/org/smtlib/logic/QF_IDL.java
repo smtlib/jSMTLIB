@@ -1,5 +1,7 @@
 package org.smtlib.logic;
 
+import org.smtlib.Content;
+
 import org.smtlib.SMT;
 
 import java.util.Collection;
@@ -18,6 +20,7 @@ import org.smtlib.IExpr.ISymbol;
  *  free constants of sort Int and n a numeral. */
 public class QF_IDL extends DifferenceLogic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_IDL(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }
@@ -31,7 +34,7 @@ public class QF_IDL extends DifferenceLogic {
             if (rhs instanceof ISymbol) return;
             throw restrictionError(e, "rhs must be a symbol if the lhs is a symbol");
         }
-        if (!(lhs instanceof IExpr.IFcnExpr) || !Utils.MINUS.equals(((IExpr.IFcnExpr)lhs).head())) {
+        if (!(lhs instanceof IExpr.IFcnExpr) || !Content.is(((IExpr.IFcnExpr)lhs).head(), Utils.MINUS)) {
             throw restrictionError(e, "lhs must be a symbol or a difference");
         }
         if (!isDifferenceOfSymbols(lhs)) {

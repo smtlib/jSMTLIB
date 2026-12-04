@@ -11,6 +11,7 @@ import org.smtlib.*;
 import org.smtlib.ICommand.*;
 import org.smtlib.IExpr.*;
 import org.smtlib.SMT.Configuration.SMTLIB;
+import org.smtlib.impl.Response;
 
 /** This class is a Solver implementation that simply type-checks formulae and checks that
  * commands are used correctly; it does not do any proving.
@@ -89,7 +90,7 @@ public class Solver_test implements ISolver {
     }
 
     private boolean isGlobal() {
-        return smtConfig.utils.isOption(Utils.GLOBAL_DECLARATIONS) && Utils.TRUE.equals(options.get(Utils.GLOBAL_DECLARATIONS));
+        return smtConfig.utils.isOption(Utils.GLOBAL_DECLARATIONS) && Content.is(options.get(Utils.GLOBAL_DECLARATIONS), Utils.TRUE);
     }
 
     /** Puts the default option values in options, except for options a later SMT-LIB version introduced,
@@ -221,7 +222,7 @@ public class Solver_test implements ISolver {
             return smtConfig.responseFactory.error("The logic must be set before a get-assertions command is issued");
         }
         // FIXME - do we really want to call get-option here? it involves going to the solver?
-        if (!smtConfig.relax && !Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.produceAssertionsKey(smtConfig))))) {
+        if (!smtConfig.relax && !Content.is(get_option(smtConfig.exprFactory.keyword(Utils.produceAssertionsKey(smtConfig))), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-assertions command is only valid if " + Utils.produceAssertionsKey(smtConfig) + " has been enabled");
         }
         List<IExpr> combined = new LinkedList<IExpr>();
@@ -262,8 +263,8 @@ public class Solver_test implements ISolver {
      * depend on the check-sat result) without a real proving solver. */
     private IResponse statusResult() {
         IAttributeValue status = infos.get(Utils.STATUS.value());
-        if (smtConfig.responseFactory.sat().equals(status)) return smtConfig.responseFactory.sat();
-        if (smtConfig.responseFactory.unsat().equals(status)) return smtConfig.responseFactory.unsat();
+        if (Content.is(status, Response.SAT)) return smtConfig.responseFactory.sat();
+        if (Content.is(status, Response.UNSAT)) return smtConfig.responseFactory.unsat();
         return smtConfig.responseFactory.unknown();
     }
 
@@ -288,10 +289,10 @@ public class Solver_test implements ISolver {
             List<IResponse> errs = TypeChecker.checkTerm(symTable, term);
             if (!errs.isEmpty()) return errs.get(0);
         }
-        if (!Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_MODELS)))) {
+        if (!Content.is(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_MODELS)), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-value command is only valid if :produce-models has been enabled");
         }
-        if (!smtConfig.responseFactory.sat().equals(checkSatStatus) && !smtConfig.responseFactory.unknown().equals(checkSatStatus)) {
+        if (smtConfig.responseFactory.sat() != checkSatStatus && smtConfig.responseFactory.unknown() != checkSatStatus) {
             return smtConfig.responseFactory.error("A get-value command is valid only after check-sat has returned sat or unknown");
         }
         return smtConfig.responseFactory.unsupported();
@@ -299,10 +300,10 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_assignment() {
-        if (!Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_ASSIGNMENTS)))) {
+        if (!Content.is(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_ASSIGNMENTS)), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-assignment command is only valid if :produce-assignments has been enabled");
         }
-        if (!smtConfig.responseFactory.sat().equals(checkSatStatus) && !smtConfig.responseFactory.unknown().equals(checkSatStatus)) {
+        if (smtConfig.responseFactory.sat() != checkSatStatus && smtConfig.responseFactory.unknown() != checkSatStatus) {
             return smtConfig.responseFactory.error("The get-assignment command is only valid immediately after check-sat returned sat or unknown");
         }
         return smtConfig.responseFactory.unsupported();
@@ -310,10 +311,10 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_proof() {
-        if (!Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_PROOFS)))) {
+        if (!Content.is(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_PROOFS)), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-proof command is only valid if :produce-proofs has been enabled");
         }
-        if (!smtConfig.responseFactory.unsat().equals(checkSatStatus)) {
+        if (smtConfig.responseFactory.unsat() != checkSatStatus) {
             return smtConfig.responseFactory.error("The get-proof command is only valid immediately after check-sat returned unsat");
         }
         return smtConfig.responseFactory.unsupported();
@@ -321,10 +322,10 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_model() {
-        if (!Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_MODELS)))) {
+        if (!Content.is(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_MODELS)), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-model command is only valid if :produce-models has been enabled");
         }
-        if (!smtConfig.responseFactory.sat().equals(checkSatStatus) && !smtConfig.responseFactory.unknown().equals(checkSatStatus)) {
+        if (smtConfig.responseFactory.sat() != checkSatStatus && smtConfig.responseFactory.unknown() != checkSatStatus) {
             return smtConfig.responseFactory.error("The get-model command is only valid immediately after check-sat returned sat or unknown");
         }
         return smtConfig.responseFactory.unsupported();
@@ -332,10 +333,10 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_unsat_assumptions() {
-        if (!Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_UNSAT_ASSUMPTIONS)))) {
+        if (!Content.is(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_UNSAT_ASSUMPTIONS)), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-unsat-assumptions command is only valid if :produce-unsat-assumptions has been enabled");
         }
-        if (!smtConfig.responseFactory.unsat().equals(checkSatStatus)) {
+        if (smtConfig.responseFactory.unsat() != checkSatStatus) {
             return smtConfig.responseFactory.error("The get-unsat-assumptions command is only valid immediately after check-sat-assuming returned unsat");
         }
         return smtConfig.responseFactory.unsupported();
@@ -343,10 +344,10 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_unsat_core() {
-        if (!Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_UNSAT_CORES)))) {
+        if (!Content.is(get_option(smtConfig.exprFactory.keyword(Utils.PRODUCE_UNSAT_CORES)), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-unsat-core command is only valid if :produce-unsat-cores has been enabled");
         }
-        if (!smtConfig.responseFactory.unsat().equals(checkSatStatus)) {
+        if (smtConfig.responseFactory.unsat() != checkSatStatus) {
             return smtConfig.responseFactory.error("The get-unsat-core command is only valid immediately after check-sat returned unsat");
         }
         return smtConfig.responseFactory.unsupported();
@@ -415,7 +416,7 @@ public class Solver_test implements ISolver {
         // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
         if (smtConfig.utils.isRemovedOption(option)) return smtConfig.responseFactory.unsupported();
         if (Utils.PRINT_SUCCESS.equals(option)) {
-            if (!(Utils.TRUE.equals(value) || Utils.FALSE.equals(value))) {
+            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
                 // C_set_option.parse() already rejects this eagerly for any text-driven
                 // script (see its checkOptionType()) -- but this method is also reachable
                 // directly via smtConfig.commandFactory.set_option(key,value), which
@@ -423,7 +424,7 @@ public class Solver_test implements ISolver {
                 // value was already validated (see issue #41).
                 return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
             } else {
-                smtConfig.nosuccess = Utils.FALSE.equals(value);
+                smtConfig.nosuccess = Content.is(value, Utils.FALSE);
             }
         }
         // --relax allows a start-mode-only option to be set after set-logic
@@ -470,7 +471,7 @@ public class Solver_test implements ISolver {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
         if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
-        if (!Utils.setInfoKeywords.contains(key)) {
+        if (!Utils.setInfoKeywords.contains(key.value())) {
             smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
         }
         infos.put(key.value(),value);
@@ -481,23 +482,23 @@ public class Solver_test implements ISolver {
     public IResponse get_info(IKeyword key) { // FIXME - only strictly supported infoflags
         IKeyword option = key;
         IAttributeValue lit;
-        if (Utils.ERROR_BEHAVIOR.equals(option)) {
+        if (Content.same(Utils.ERROR_BEHAVIOR, option)) {
             lit = smtConfig.exprFactory.symbol(Utils.CONTINUED_EXECUTION);
-        } else if (Utils.NAME.equals(option)) {
+        } else if (Content.same(Utils.NAME, option)) {
             lit = smtConfig.exprFactory.unquotedString(org.smtlib.Utils.TEST_SOLVER);
-        } else if (Utils.AUTHORS.equals(option)) {
+        } else if (Content.same(Utils.AUTHORS, option)) {
             lit = smtConfig.exprFactory.unquotedString(Utils.AUTHORS_VALUE);
-        } else if (Utils.VERSION.equals(option)) {
+        } else if (Content.same(Utils.VERSION, option)) {
             lit = smtConfig.exprFactory.unquotedString(Version.version());
 
-        } else if (Utils.REASON_UNKNOWN.equals(option)) {
+        } else if (Content.same(Utils.REASON_UNKNOWN, option)) {
             return smtConfig.responseFactory.unsupported();
-        } else if (Utils.ALL_STATISTICS.equals(option)) {
+        } else if (Content.same(Utils.ALL_STATISTICS, option)) {
             if (checkSatStatus == null) {
                 return smtConfig.responseFactory.error("The get-info :all-statistics command is only valid after check-sat has been called");
             }
             return smtConfig.responseFactory.unsupported();
-        } else if (Utils.ASSERTION_STACK_LEVELS.equals(option)) {
+        } else if (Content.same(Utils.ASSERTION_STACK_LEVELS, option)) {
             // assertionSetStack always has one base frame (added by start()/reset()), plus
             // one additional frame per unmatched push -- so size-1 is the push depth.
             lit = smtConfig.exprFactory.numeral(assertionSetStack.size() - 1);
@@ -511,6 +512,7 @@ public class Solver_test implements ISolver {
         return smtConfig.responseFactory.get_info_response(attr);
     }
 
+    /** The text used for an identifier. */
     protected String encode(IIdentifier id) {
         return id.toString(); // FIXME composite definitions; encode the String?
     }

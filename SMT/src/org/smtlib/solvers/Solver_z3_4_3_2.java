@@ -23,6 +23,7 @@ public class Solver_z3_4_3_2 extends Solver_z3_4_3 {
     @Override
     protected String name() { return "z3-4.3.2"; }
 
+    /** Creates an adapter that launches the given executable. */
     public Solver_z3_4_3_2(Configuration smtConfig, String executable) {
         super(smtConfig, executable);
     }

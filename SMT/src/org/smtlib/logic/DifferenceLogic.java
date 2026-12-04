@@ -1,5 +1,7 @@
 package org.smtlib.logic;
 
+import org.smtlib.Content;
+
 import java.util.Collection;
 
 import org.smtlib.IExpr;
@@ -17,6 +19,7 @@ import org.smtlib.IExpr.ISymbol;
  *  the shape of each arithmetic atom. */
 public abstract class DifferenceLogic extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public DifferenceLogic(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }
@@ -34,16 +37,16 @@ public abstract class DifferenceLogic extends Logic {
             @Override
             public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
                 IQualifiedIdentifier fcn = e.head();
-                boolean eq = Utils.EQ.equals(fcn) || Utils.DISTINCT.equals(fcn);
+                boolean eq = Content.is(fcn, Utils.EQ) || Content.is(fcn, Utils.DISTINCT);
                 // Core connectives, including ite, = and distinct over Bool: check the operands
-                if (Utils.AND.equals(fcn) || Utils.OR.equals(fcn) || Utils.NOT.equals(fcn)
-                        || Utils.IMPLIES.equals(fcn) || Utils.XOR.equals(fcn)
-                        || (Utils.ITE.equals(fcn) && isBool(e))
+                if (Content.is(fcn, Utils.AND) || Content.is(fcn, Utils.OR) || Content.is(fcn, Utils.NOT)
+                        || Content.is(fcn, Utils.IMPLIES) || Content.is(fcn, Utils.XOR)
+                        || (Content.is(fcn, Utils.ITE) && isBool(e))
                         || (eq && isBool(e.args().get(0)))) {
                     return super.visit(e);
                 }
-                if (e.args().size() == 2 && (eq || Utils.GE.equals(fcn) || Utils.GT.equals(fcn)
-                        || Utils.LT.equals(fcn) || Utils.LE.equals(fcn))) {
+                if (e.args().size() == 2 && (eq || Content.is(fcn, Utils.GE) || Content.is(fcn, Utils.GT)
+                        || Content.is(fcn, Utils.LT) || Content.is(fcn, Utils.LE))) {
                     checkAtom(e, e.args().get(0), e.args().get(1));
                     return null;
                 }
@@ -62,7 +65,7 @@ public abstract class DifferenceLogic extends Logic {
     protected static boolean isDifferenceOfSymbols(IExpr e) {
         if (!(e instanceof IExpr.IFcnExpr)) return false;
         IExpr.IFcnExpr f = (IExpr.IFcnExpr) e;
-        return Utils.MINUS.equals(f.head()) && f.args().size() == 2
+        return Content.is(f.head(), Utils.MINUS) && f.args().size() == 2
                 && f.args().get(0) instanceof ISymbol && f.args().get(1) instanceof ISymbol;
     }
 }

@@ -35,14 +35,11 @@ import org.smtlib.IPos.IPosable;
  */
 public interface ISort extends INode, IPosable {
 
-    /** Structural equality after expansion of abbreviations (an alias and its literal
-     *  expansion are equal), but without any substitution of free parameters. The general-
-     *  purpose equality method -- use this unless a caller specifically needs a
-     *  narrower comparison below.
-     *  @see #equalsNoExpand(ISort) */
+    /** Whether the receiver and the argument are the same sort: structural comparison after expansion of
+     *  abbreviations (an alias and its literal expansion are the same), but without any substitution of free
+     *  parameters. ({@code equals} is identity, as for all nodes.) */
     //@ pure
-    @Override
-    boolean equals(Object o);
+    boolean sameSort(ISort sort);
 
     /** Returns true if the receiver designates the Bool pre-defined Sort. */
     //@ pure
@@ -55,17 +52,6 @@ public interface ISort extends INode, IPosable {
     /** Returns a new sort with any parameters substituted */
     //@ pure
     ISort substitute(java.util.Map<IParameter,ISort> map);
-
-    /** Raw structural comparison, deliberately without abbreviation expansion or parameter
-     *  substitution -- so a user-defined alias and its expansion, which {@link
-     *  #equals(Object)} treats as equal, are NOT equal here. Used internally as {@link
-     *  #equals(Object)}'s own building block (expand both sides first, then compare
-     *  structurally with this), and directly by any caller that specifically wants the
-     *  literal, as-declared shape rather than the expanded one, e.g. {@code
-     *  Logic.checkArraySort()}, which checks an array sort's declared shape against a fixed
-     *  set of allowed sorts without expanding through an alias first. */
-    //@ pure
-    boolean equalsNoExpand(ISort sort);
 
     /** A super-interface for definitions of new sort ids.
      */
@@ -169,11 +155,6 @@ public interface ISort extends INode, IPosable {
         @Override
         ISort expand();
 
-        @Override
-        boolean equals(/*@Nullable*/Object o);
-
-        @Override
-        boolean equalsNoExpand(ISort sort);
     }
 
     /** The interface for a sort parameter, as used in sort abbreviations
@@ -183,11 +164,10 @@ public interface ISort extends INode, IPosable {
         /** The symbol that names the parameter */
         ISymbol symbol();
 
-        @Override
-        boolean equals(/*@Nullable*/Object o);
-
-        @Override
-        boolean equalsNoExpand(ISort sort);
+        /** The parameter declared, for a use of one (#231); a declared parameter itself. Two parameter sorts are
+         *  the same sort exactly when their declared parameters are the same object, so maps from parameters key
+         *  on this. */
+        IParameter declared();
     }
 
     /** An interface to represent the Sort of a function; this is
@@ -196,13 +176,17 @@ public interface ISort extends INode, IPosable {
      * ids uniformly with the sorts of other ids.  // FIXME - perhaps we can get around this - IFcnSort
      */
     static public interface IFcnSort extends ISort {
+        /** The result sort. */
         ISort resultSort();
+        /** The argument sorts, in order. */
         ISort[] argSorts();
     }
 
     /** The interface for a datatype declaration (used in declare-datatype and declare-datatypes). */
     static public interface IDatatype extends INode, IPosable {
+        /** The datatype's constructors. */
         List<IConstructor> constructors();
+        /** The sort parameters of a parametric (par) datatype, or null if it is not parametric. */
         /*@ nullable */ List<ISymbol> symbols();
         //@ pure
         @Override

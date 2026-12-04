@@ -26,6 +26,7 @@ public class C_declare_datatype extends Command implements Ideclare_datatype {
     /** The sort declaration (symbol + arity derived from datatype body) */
     protected ISortDeclaration sortDeclaration;
 
+    /** The datatype body: its constructors and any sort parameters. */
     protected ISort.IDatatype datatype;
 
     /** The command name */

@@ -439,6 +439,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         return null;
     }
 
+    /** A printer that prints a script's commands one per line, numbered. */
     public static class WithLines extends Printer {
 
         /** Creates a printer object that follows the given Configuration's rules. */
@@ -494,6 +495,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** Functional interface for the argument-printing lambda passed to {@link #printCommand}. */
     @FunctionalInterface
     protected interface PrintArgs {
+        /** Prints the arguments. */
         void run() throws IVisitor.VisitorException;
     }
 
@@ -674,17 +676,15 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
      *  moved here instead, so printing for every command, including this one, lives in
      *  exactly one place: Printer's own typed {@code visit()} methods).
      *  <p>
-     *  Text parsed from a real script is always already well-formed this way (every line,
+     *  Text taken from a real script is always already well-formed this way (every line,
      *  including a multi-line block's continuation lines, already carries its own leading
      *  {@code ;} in the source, so it prints back out verbatim, byte for byte) -- but text
      *  supplied directly via the public API might have an embedded newline with no {@code
      *  ;} on the continuation line, which would silently end the comment there and let the
      *  continuation be re-parsed as code. So each line is checked, and given its own {@code
-     *  ;} if it doesn't already have one and isn't just blank. A comment parsed immediately
-     *  before a real command always already ends with a newline in the captured source
-     *  text (a {@code ;} comment can't share a line with whatever follows it, so there's
-     *  necessarily at least one newline swept into the capture) -- but a trailing comment
-     *  at true end-of-file, or text supplied directly via the public API, might not.
+     *  ;} if it doesn't already have one and isn't just blank. Comments taken from before
+     *  a command always already end with a newline (a {@code ;} comment can't share a line
+     *  with whatever follows it) -- but text supplied directly via the public API might not.
      *  Printing without a final newline would risk whatever gets printed right after
      *  landing on the same line and being silently swallowed by this comment (since {@code
      *  ;} consumes to end of line), so one is always guaranteed here regardless. */
@@ -1048,6 +1048,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** Prints one element of a list */
     @FunctionalInterface
     protected interface ElementPrinter<T> {
+        /** Prints one element. */
         void print(T element) throws IVisitor.VisitorException;
     }
 
@@ -1064,6 +1065,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         append(")");
     }
 
+    /** Prints the elements of an array as a list; see {@link #list(Iterable, ElementPrinter)}. */
     protected <T> void list(T[] elements, ElementPrinter<T> printer) throws IVisitor.VisitorException {
         list(java.util.Arrays.asList(elements), printer);
     }

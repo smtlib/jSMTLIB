@@ -7,16 +7,17 @@ import org.junit.Assert;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.Timeout;
+import org.smtlib.Content;
 import org.smtlib.IExpr;
 import org.smtlib.IExpr.IIdentifier;
 import org.smtlib.SMT;
 
 /**
  * The Strings theory's (_ char H) constants: leading zeros in H don't change the code point, so
- * (_ char #x41) and (_ char #x041) are equal identifiers with equal hash codes, although their hex
+ * (_ char #x41) and (_ char #x041) are the same identifier, with the same Content.name, although their hex
  * literals differ. Other indexed identifiers compare their indices as written.
  * <p>
- * A JUnit test because it checks equals/hashCode, which no script output observes.
+ * A JUnit test because it checks Content.same/Content.name, which no script output observes.
  */
 public class CharIdentifierEqualityTest {
 
@@ -37,9 +38,10 @@ public class CharIdentifierEqualityTest {
         IIdentifier a = hexId("char", "41");
         for (String digits : new String[] {"041", "0041", "00041"}) {
             IIdentifier b = hexId("char", digits);
-            Assert.assertEquals(digits, a, b);
-            Assert.assertEquals(digits, b, a);
-            Assert.assertEquals(digits, a.hashCode(), b.hashCode());
+            Assert.assertTrue(digits, Content.same(a, b));
+            Assert.assertTrue(digits, Content.same(b, a));
+            Assert.assertEquals(digits, Content.name(a), Content.name(b));
+            Assert.assertEquals(digits, Content.name(a).hashCode(), Content.name(b).hashCode());
         }
     }
 
@@ -47,26 +49,26 @@ public class CharIdentifierEqualityTest {
     public void caseDoesntMatter() {
         IIdentifier a = hexId("char", "2b");
         IIdentifier b = hexId("char", "2B");
-        Assert.assertEquals(a, b);
-        Assert.assertEquals(a.hashCode(), b.hashCode());
+        Assert.assertTrue(Content.same(a, b));
+        Assert.assertEquals(Content.name(a), Content.name(b));
     }
 
     @Test
     public void differentCodePointsDiffer() {
-        Assert.assertNotEquals(hexId("char", "41"), hexId("char", "42"));
+        Assert.assertFalse(Content.same(hexId("char", "41"), hexId("char", "42")));
     }
 
     @Test
     public void hexAndNumeralIndicesDiffer() {
         IIdentifier hex = hexId("char", "41");
         IIdentifier num = id("char", config.exprFactory.numeral(65));
-        Assert.assertNotEquals(hex, num);
-        Assert.assertNotEquals(num, hex);
+        Assert.assertFalse(Content.same(hex, num));
+        Assert.assertFalse(Content.same(num, hex));
     }
 
     @Test
     public void otherHeadsDiffer() {
-        Assert.assertNotEquals(hexId("char", "41"), hexId("chr", "41"));
-        Assert.assertNotEquals(hexId("chr", "41"), hexId("char", "41"));
+        Assert.assertFalse(Content.same(hexId("char", "41"), hexId("chr", "41")));
+        Assert.assertFalse(Content.same(hexId("chr", "41"), hexId("char", "41")));
     }
 }

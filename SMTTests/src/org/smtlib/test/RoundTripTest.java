@@ -18,8 +18,7 @@ import org.smtlib.ISource;
 import org.smtlib.SMT;
 
 /**
- * Parses every command in roundtrip.smt2 -- including comments, each of which parses as its
- * own {@code C_comment} pseudo-command (issue #42) -- writes each back via {@code
+ * Parses every command in roundtrip.smt2, writes each back via {@code
  * org.smtlib.sexpr.Printer}, and asserts that the written text exactly reproduces the source
  * text actually consumed for it (per the command's own {@code pos()}), modulo leading/trailing
  * whitespace and runs of non-EOL whitespace collapsed to one space -- not modulo comments, or

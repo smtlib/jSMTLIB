@@ -11,8 +11,10 @@ import org.smtlib.ILanguage;
 import org.smtlib.ISort;
 import org.smtlib.IVisitor;
 
+/** The logic QF_UF: quantifier-free uninterpreted functions and sorts. */
 public class QF_UF extends Logic implements ILanguage {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_UF(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

@@ -24,7 +24,7 @@ public class LogicTheoryFactoryTest {
         ILogic logic = f.logic(f.symbol("MyLogic"), List.of(note));
         Assert.assertEquals("MyLogic", logic.logicName().value());
         Assert.assertEquals(List.of(note), logic.attributeList());
-        Assert.assertSame(note, logic.attributes().get(f.keyword(":notes")));
+        Assert.assertSame(note, logic.attributes().get(":notes"));
         Assert.assertEquals("(logic MyLogic :notes \"a logic\")", config.defaultPrinter.toString(logic));
     }
 

@@ -175,9 +175,13 @@ public class SMT {
         public /*@Nullable*/ SMTLIB smtlib = null;
         /** Enumeration of the supported SMT-LIB versions, in declaration order from oldest to newest. */
         public static enum SMTLIB {
+            /** SMT-LIB version 2.0. */
             V20("V2.0"),
+            /** SMT-LIB version 2.5. */
             V25("V2.5"),
+            /** SMT-LIB version 2.6. */
             V26("V2.6"),
+            /** SMT-LIB version 2.7. */
             V27("V2.7");
             /** The canonical string identifier for this version (e.g. {@code "V2.6"}). */
             public String id;
@@ -278,7 +282,7 @@ public class SMT {
         public /*@Nullable*/ IResponse applySetOptions(ISolver solver) {
             for (int k = 0; k < setOptions.size(); k++) {
                 IResponse r = setOptions.get(k).execute(solver);
-                if (responseFactory.unsupported().equals(r)) {
+                if (responseFactory.unsupported() == r) {
                     log.logDiag("#" + solvername + " does not support --set-option '" + setOptionTexts.get(k) + "'");
                 } else if (r.isError()) {
                     return responseFactory.error("The solver rejected --set-option '" + setOptionTexts.get(k) + "': "
@@ -344,6 +348,7 @@ public class SMT {
          * implements the command.
          */
         public String[] commandExtensionPrefixes = { "org.smtlib.command.C_","org.smtlib.ext.C_"};
+        /** The prefixes used for command classes when {@code relax} is off: standard commands only. */
         public String[] strictCommandExtensionPrefixes = { "org.smtlib.command.C_" };
 
         /** The path on which to find logic and theory definitions */
@@ -427,6 +432,19 @@ public class SMT {
         /** Encodes an aspect of current parser state so that we know what kind of prompt to use. */
         public boolean topLevel = true;
 
+        /** If true, the parser gives each node of a parsed command its own tokens and child nodes, and
+         *  keeps input that does not parse in an ErrorCommand, so the input can be reprinted exactly
+         *  (sexpr.SourcePrinter, #92); each token's leading white space and comments are kept either way */
+        public boolean sourceTokens = true;
+
+        /** Reports a properties file that exists but could not be read; reading goes on without it */
+        private void reportPropertiesError(String path, Exception e) {
+            String reason = String.valueOf(e.getMessage());
+            // A FileNotFoundException's message starts with the file's (platform-separator) path
+            if (reason.replace('\\', '/').startsWith(path)) reason = reason.substring(path.length()).trim();
+            log.logDiag("Error reading properties file " + path + ": " + reason);
+        }
+
         /** Reads and returns the properties file for the application, merging in this order
          *  (each later source overriding matching keys from earlier ones):
          *  1. The Utils.PROPS_FILE resource embedded inside the jar this code is actually
@@ -441,14 +459,6 @@ public class SMT {
          *  3. Utils.PROPS_FILE in the user's home directory.
          *  4. Utils.PROPS_FILE in the current working directory.
          */
-        /** Reports a properties file that exists but could not be read; reading goes on without it */
-        private void reportPropertiesError(String path, Exception e) {
-            String reason = String.valueOf(e.getMessage());
-            // A FileNotFoundException's message starts with the file's (platform-separator) path
-            if (reason.replace('\\', '/').startsWith(path)) reason = reason.substring(path.length()).trim();
-            log.logDiag("Error reading properties file " + path + ": " + reason);
-        }
-
         public Properties readProperties() {
             Properties p = new Properties();
             File f;
@@ -784,6 +794,7 @@ public class SMT {
         if (s instanceof AbstractSolver a) a.interrupt();
     }
 
+    /** The solver currently in use, or null if none. */
     protected /*@Nullable*/ ISolver solver = null;
 
     /** Forcibly stops the active solver, if any. Safe to call when no solver is running. */
@@ -851,23 +862,42 @@ public class SMT {
         void abortLine() throws IOException;
     }
 
-    /** The commands a parser reads */
+    /** The commands a parser reads; a command with comments before it is preceded by a C_comment
+     *  holding them, which is forwarded to the solver and echoed (#42) */
     private final class ParsedCommands implements CommandSource {
         private final IParser p;
+        /** The token whose comments were last looked for */
+        private /*@Nullable*/ org.smtlib.sexpr.ILexToken commented;
+        /** Whether the command last returned is such a C_comment, which has no errors of its own */
+        private boolean comment;
         ParsedCommands(IParser p) {
             this.p = p;
         }
         @Override public ICommand next() throws IOException, ParserException {
+            org.smtlib.sexpr.ILexToken t = p.peekToken();
+            if (t != commented) {
+                commented = t;
+                String text = org.smtlib.sexpr.Lexer.commentsBefore(t);
+                if (text != null) {
+                    org.smtlib.command.C_comment c = new org.smtlib.command.C_comment(text);
+                    // Its leading trivia is what precedes the comments (see Lexer.commentsBefore)
+                    int end = t.pos().charStart();
+                    c.setPos(new org.smtlib.sexpr.Lexer.TokenPos(t.triviaStart(), end - text.length(), end, t.pos().source()));
+                    comment = true;
+                    return c;
+                }
+            }
+            comment = false;
             return p.parseCommand();
         }
         @Override public boolean atEnd() throws IOException, ParserException {
             return SMT.this.atEnd(p);
         }
         @Override public boolean hasError() {
-            return p.commandHasError();
+            return !comment && p.commandHasError();
         }
         @Override public boolean hasLexicalError() {
-            return p.commandHasLexicalError();
+            return !comment && p.commandHasLexicalError();
         }
         @Override public IResponse lastError() {
             return p.lastError();
@@ -993,7 +1023,7 @@ public class SMT {
                     }
                     else if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Command to execute: " +  command);
                     boolean isSmtlibVersionInfo = command instanceof ICommand.Iset_info
-                            && Utils.SMTLIB_VERSION.equals(((ICommand.Iset_info) command).infoflag());
+                            && Content.same(Utils.SMTLIB_VERSION, ((ICommand.Iset_info) command).infoflag());
                     if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
                         result = smtConfig.responseFactory.error(
                             command.pos(),
@@ -1167,7 +1197,6 @@ public class SMT {
         smtConfig.log.discardHeld();
     }
 
-    /** Parses the command-line, setting any option in the given configuration argument. */
     /** Keeps the first error message logged (used while parsing --set-option arguments) */
     private static class ErrorCapture implements Log.IListener {
         /*@Nullable*/ String first = null;
@@ -1180,6 +1209,8 @@ public class SMT {
         @Override public void indent(String chars) {}
     }
 
+    /** Parses the command line, setting options in {@code options}; returns 0 to go on, -1 after --help or
+     *  --version (nothing more to do), 1 on an error. */
     public int processCommandLine(String[] args, SMT.Configuration options) {
         //smtConfig.log.logDiag("#Start processing command-line");
         // Handle smtConfig
@@ -1735,6 +1766,7 @@ public class SMT {
     public static class InternalException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
+        /** Creates an exception with the given message. */
         public InternalException(String msg) {
             super(msg);
         }
@@ -1742,6 +1774,7 @@ public class SMT {
 
     /** This class is a prompter used when more data is needed from a data source */
     public static class Prompter implements CharSequenceInfinite.IPrompter {
+        /** The configuration whose settings determine the prompt. */
         public SMT.Configuration smtConfig;
 
         /** Creates a prompter object - the object knows how to prompt for input based on current settings and state */

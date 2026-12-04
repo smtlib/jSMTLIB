@@ -46,20 +46,30 @@ public class Pos implements IPos {
     public static class Posable implements IPosable {
         /** Creates an object with no position */
         public Posable() {}
+        /** The source position, or null if unknown. */
         protected /*@Nullable*/ IPos pos;
         @Override
         public IPos pos() { return pos; }
         @Override
         public void setPos(IPos pos) { this.pos = pos; }
 
-        // Defined here (rather than on INode) because Java forbids interface default methods from overriding
-        // Object methods. Identity semantics is the correct default for AST nodes: 
-        // internal maps always key on the same parsed object instance. Classes requiring structural equality
-        // (Numeral, Symbol, Keyword, etc.) override these explicitly.
+        /** The node's own tokens and child nodes, in source order (see IPosable.sourceElements) */
+        protected /*@Nullable*/ java.util.List<Object> sourceElements;
         @Override
-        public boolean equals(Object o) { return this == o; }
+        public /*@Nullable*/ java.util.List<Object> sourceElements() { return sourceElements; }
         @Override
-        public int hashCode() { return System.identityHashCode(this); }
+        public void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) { sourceElements = elements; }
+
+        /* Node equality is identity (#187), and these are final so that every node keeps it. Content equality
+         * would need choices that differ by use: whether position, tokens and trivia count, whether |a| is a,
+         * whether 1.0 is 1.00, whether a sort alias is its definition. So content comparisons are named methods
+         * instead: org.smtlib.Content (Content.name(id) as a map or set key) and ISort.sameSort. A collection of
+         * nodes therefore compares them by identity. These are here rather than on INode because an interface
+         * default method cannot override an Object method. */
+        @Override
+        public final boolean equals(Object o) { return this == o; }
+        @Override
+        public final int hashCode() { return System.identityHashCode(this); }
     }
 
     /** A Posable that also implements INode, with toString() delegating to Printer.
@@ -89,6 +99,7 @@ public class Pos implements IPos {
     public static abstract class AbstractExpr extends Printable implements IExpr {
         /** Constructor for subclasses */
         protected AbstractExpr() {}
+        /** The sort assigned by the type checker, or null if not yet checked. */
         protected /*@Nullable*/ ISort sort;
         @Override
         public /*@Nullable*/ ISort sort() { return sort; }

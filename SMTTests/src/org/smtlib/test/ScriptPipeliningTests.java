@@ -171,6 +171,37 @@ public class ScriptPipeliningTests {
         checkScript("z3-4.3", "z3-4.3.1");
     }
 
+    /** A comment built in code without a ';' or a final newline does not swallow the next command; a
+     *  comment does not change the script's result, which is success for a script empty or all comments */
+    private static void checkComments(boolean pipeline) throws Exception {
+        SMT.Configuration config = config();
+        config.pipeline = pipeline;
+        ISolver solver = start(config, "z3-4.16.0", "z3-4.16.0");
+        try {
+            ICommand.IFactory f = config.commandFactory;
+            List<ICommand> commands = new ArrayList<>(parse(config, "(set-logic ALL)\n(declare-fun x () Int)\n"));
+            commands.add(f.comment("note"));
+            commands.addAll(parse(config, "(assert (> x 0))\n(check-sat)\n"));
+            commands.add(f.comment("; last"));
+            Assert.assertEquals(config.responseFactory.sat(), f.script(null, commands).execute(solver));
+            Assert.assertEquals(config.responseFactory.success(), f.script(null, new ArrayList<>()).execute(solver));
+            Assert.assertEquals(config.responseFactory.success(),
+                    f.script(null, new ArrayList<>(List.of(f.comment("a"), f.comment("b")))).execute(solver));
+        } finally {
+            solver.exit();
+        }
+    }
+
+    @Test
+    public void z3Comments() throws Exception {
+        checkComments(false);
+    }
+
+    @Test
+    public void z3CommentsPipelined() throws Exception {
+        checkComments(true);
+    }
+
     @Test
     public void z3Error() throws Exception {
         checkError("z3-4.16.0", "z3-4.16.0", true);

@@ -5,6 +5,7 @@
  */
 package org.smtlib.impl;
 
+
 import java.util.*;
 
 import org.smtlib.IExpr.IIdentifier;
@@ -19,12 +20,20 @@ public abstract class Sort extends Pos.Printable implements ISort {
     /** Constructor for subclasses */
     protected Sort() {}
 
+    /** Whether the receiver, already expanded, has the same structure as sort, also already expanded:
+     *  the building block of {@link #sameSort}, which expands both sides first. Only an Application
+     *  differs from sameSort here. */
+    boolean sameSortNoExpand(ISort sort) { return sameSort(sort); }
+
+    /** a.sameSortNoExpand(b), for sorts known to be implemented here */
+    static boolean sameNoExpand(ISort a, ISort b) { return ((Sort)a).sameSortNoExpand(b); }
+
     /** Returns true iff the receiver is a Sort expression designating the pre-defined Bool sort */
     @Override
     public boolean isBool() {
         if (this == Bool) return true;
         ISort e = expand(); // an alias, possibly of an alias, of Bool
-        return (e instanceof IApplication) && Bool.family().equals(((IApplication)e).family());
+        return (e instanceof IApplication) && Content.same(Bool.family(), ((IApplication)e).family());
     }
 
     /** Returns the pre-defined Bool sort */
@@ -38,7 +47,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
     /** A cached instance of the pre-defined Bool sort */
     static final private Sort.Application Bool = new Sort.Application(new Symbol(BOOL), new LinkedList<ISort>());
     static {
-        // Application.equals()/expand() require definition() to be set (as symTable-driven
+        // Application.sameSort()/expand() require definition() to be set (as symTable-driven
         // sort resolution normally does via Family.eval()); without this, comparing this
         // singleton against a distinct (non-identical) Bool instance NPEs inside expand().
         Bool.definition(new Sort.Family(new Symbol(BOOL), new Numeral(0), null));
@@ -46,8 +55,11 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
     /** Represents a new sort symbol, with a given identifier and arity */
     static public class Family extends Pos.Printable implements IFamily {
+        /** The sort's name. */
         protected IIdentifier identifier;
+        /** The number of sort parameters. */
         protected INumeral arity;
+        /** The attributes, or null if none. */
         protected List<IExpr.IAttribute<?>> attributes;
         /** Creates a sort family with the given identifier, arity, and attributes (null or empty if none). */
         public Family(IIdentifier identifier, INumeral arity, /*@Nullable*/ List<IExpr.IAttribute<?>> attributes) {
@@ -78,21 +90,6 @@ public abstract class Sort extends Pos.Printable implements ISort {
         }
 
         @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IFamily)) return false;
-            // By name and arity: one scope declares a sort name at most once, so families that
-            // match yet differ come only from different scopes (e.g. redeclared after a pop)
-            IFamily f = (IFamily)o;
-            return identifier().equals(f.identifier()) && intArity() == f.intArity();
-        }
-
-        @Override
-        public int hashCode() {
-            return identifier.hashCode();
-        }
-
-        @Override
         public </*@Nullable*/T> /*@Nullable*/T accept(IVisitor</*@Nullable*/T> v) throws IVisitor.VisitorException {
             return v.visit(this);
         }
@@ -101,8 +98,11 @@ public abstract class Sort extends Pos.Printable implements ISort {
     /** Implements a Sort abbreviation (parameterized definition, possibly with no parameters) */
     static public class Abbreviation extends Pos.Printable implements IAbbreviation {
 
+        /** The abbreviation's name. */
         protected IIdentifier identifier;
+        /** The parameters, in order. */
         protected List<IParameter> parameters;
+        /** The sort the abbreviation stands for. */
         protected ISort sortExpression;
 
         /** Creates a sort abbreviation with the given identifier, parameter list, and defining expression. */
@@ -141,21 +141,6 @@ public abstract class Sort extends Pos.Printable implements ISort {
         }
 
         @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IAbbreviation)) return false;
-            IAbbreviation a = (IAbbreviation)o;
-            return identifier().equals(a.identifier())
-                    && parameters().equals(a.parameters())
-                    && sortExpression().equals(a.sortExpression());
-        }
-
-        @Override
-        public int hashCode() {
-            return java.util.Objects.hash(identifier(), parameters(), sortExpression());
-        }
-
-        @Override
         public </*@Nullable*/T> /*@Nullable*/T accept(IVisitor</*@Nullable*/T> v) throws IVisitor.VisitorException {
             return v.visit(this);
         }
@@ -165,7 +150,9 @@ public abstract class Sort extends Pos.Printable implements ISort {
      * corresponding number of sort arguments 
      */
     static public class Application extends Sort implements IApplication {
+        /** The sort family's name. */
         protected IIdentifier sortID;
+        /** The sort arguments, in order. */
         protected List<ISort> sortParameters;
 
         /** Reference to definition; filled in during type-checking */
@@ -222,12 +209,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
             // creates a duplicate object in Family.eval
 
             if (expanded == null) {
-                boolean changed = false;
                 ISort ss = this;
-                for (ISort param: parameters()) {
-                    ISort p = param.expand();
-                    if (p != param) changed = true;
-                }
                 while (ss instanceof Application) {
                     Application app = (Application)ss;
                     // A flat application of a 2-ary :right-assoc family, e.g. (-> A B C), is
@@ -248,12 +230,15 @@ public abstract class Sort extends Pos.Printable implements ISort {
                             step.definition(fam);
                             result = step;
                         }
-                        return result;
+                        return result.expand();
                     }
-                    if (app.definition() instanceof IFamily) return ss;
+                    if (app.definition() instanceof IFamily) {
+                        ss = app.withExpandedParameters();
+                        break;
+                    }
                     // Not yet resolved by the type checker: nothing to expand it by, and nothing
                     // to cache, since a definition may still be attached (#141)
-                    if (app.definition() == null) return ss;
+                    if (app.definition() == null) return app.withExpandedParameters();
                     // app, not this: for an alias of an alias, ss is now the inner alias
                     ss = app.definition().eval(app.parameters());
                 }
@@ -262,47 +247,43 @@ public abstract class Sort extends Pos.Printable implements ISort {
             return expanded;
         }
 
-        @Override
-        public boolean equals(Object sort) {
-            if (this == sort) return true;
-            if (!(sort instanceof ISort)) return false;
-            return expand().equalsNoExpand( ((ISort)sort).expand());
+        /** This application, or, if expanding its parameters changes any, a copy with them expanded */
+        private Application withExpandedParameters() {
+            List<ISort> params = new LinkedList<ISort>();
+            boolean changed = false;
+            for (ISort p: sortParameters) {
+                ISort e = p.expand();
+                params.add(e);
+                changed |= e != p;
+            }
+            if (!changed) return this;
+            Application e = new Application(sortID, params);
+            e.definition(definition);
+            return e;
         }
 
         @Override
-        public boolean equalsNoExpand(ISort sort) {
+        public boolean sameSort(ISort sort) {
+            if (this == sort) return true;
+            return sameNoExpand(expand(), sort.expand());
+        }
+
+        @Override
+        boolean sameSortNoExpand(ISort sort) {
             if (this == sort) return true;
             if (!(sort instanceof IApplication)) return false;
             IApplication esort = (IApplication)sort;
-            if (esort.family().equals(this.family())) {
+            if (Content.same(esort.family(), this.family())) {
                 // Different arities (an ill-sorted application, such as (Array Int)) are not equal
                 if (esort.parameters().size() != this.parameters().size()) return false;
                 int i = 0;
                 for (ISort p: this.parameters()) {
-                    if (!p.equalsNoExpand(esort.param(i++))) return false;
+                    if (!sameNoExpand(p, esort.param(i++))) return false;
                 }
                 return true;
             } else {
                 return false;
             }
-        }
-
-        @Override
-        public int hashCode() {
-            // Must mirror equals(), which expands abbreviations before comparing (a
-            // user-defined alias and its literal expansion are .equals()) -- computing
-            // this directly from the unexpanded sortID/sortParameters instead violates the
-            // equals/hashCode contract for exactly that case. expand() returns this
-            // unchanged (identity) once there's nothing left to expand (e.g. an ordinary,
-            // non-abbreviation family), which is the base case below; expand()'s own
-            // caching keeps the recursion cheap.
-            ISort e = expand();
-            if (e != this) return e.hashCode();
-            int hash = sortID.hashCode();
-            for (ISort s: sortParameters) {
-                hash += s.hashCode();
-            }
-            return hash;
         }
 
         @Override
@@ -332,8 +313,11 @@ public abstract class Sort extends Pos.Printable implements ISort {
      * commands and in theory definitions.
      */
     static public class FcnSort extends Sort implements IFcnSort {
+        /** An empty argument list. */
         static protected final ISort[] noargs = new ISort[0];
+        /** The result sort. */
         protected ISort resultSort;
+        /** The argument sorts, in order. */
         protected ISort[] argSorts;
 
         /** Creates a function sort with the given argument sorts and result sort. */
@@ -358,38 +342,16 @@ public abstract class Sort extends Pos.Printable implements ISort {
         public ISort[] argSorts() { return argSorts; }
 
         @Override
-        public boolean equals(Object o) {
+        public boolean sameSort(ISort o) {
             if (this == o) return true;
             if (!(o instanceof IFcnSort)) return false;
             IFcnSort fs = (IFcnSort)o;
-            if (!(fs.resultSort().equals(resultSort))) return false;
+            if (!fs.resultSort().sameSort(resultSort)) return false;
             if (fs.argSorts().length != argSorts.length) return false;
             for (int i=0; i<argSorts.length; ++i) {
-                if (!(fs.argSorts()[i].equals(argSorts[i]))) return false;
+                if (!fs.argSorts()[i].sameSort(argSorts[i])) return false;
             }
             return true;
-        }
-
-        @Override
-        public boolean equalsNoExpand(ISort sort) {
-            if (this == sort) return true;
-            if (!(sort instanceof IFcnSort)) return false;
-            IFcnSort fs = (IFcnSort)sort;
-            if (!(fs.resultSort().equals(resultSort))) return false;
-            if (fs.argSorts().length != argSorts.length) return false;
-            for (int i=0; i<argSorts.length; ++i) {
-                if (!(fs.argSorts()[i].equalsNoExpand(argSorts[i]))) return false;
-            }
-            return true;
-        }
-
-        @Override
-        public int hashCode() {
-            int hash = resultSort.hashCode();
-            for (ISort s: argSorts) {
-                hash += s.hashCode();
-            }
-            return hash;
         }
 
         @Override
@@ -411,6 +373,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
     /** Represents a Sort parameter, such as in either the parameter list or the expression of a Sort abbreviation */
     static public final class Parameter extends Sort implements IParameter {
+        /** The parameter's name. */
         protected IExpr.ISymbol symbol;
 
         /** Creates a sort parameter for the given symbol name. */
@@ -432,25 +395,13 @@ public abstract class Sort extends Pos.Printable implements ISort {
         public ISort expand() { return this; } // TODO: Fix this?
 
         @Override
-        public boolean equals(Object o) {
-            // Parameters are equal only under object equality (a use of this parameter counts as it)
-            // Two parameters with the same name in different scopes are not equal
-            return this == declared(o);
-        }
+        public Parameter declared() { return this; }
 
+        /** The same sort only as the same parameter (or a use of it): two parameters with the same name in
+         *  different scopes are different sorts */
         @Override
-        public boolean equalsNoExpand(ISort sort) {
-            return this == declared(sort);
-        }
-
-        /** The parameter that o uses, if o is a use of one (#231); else o */
-        static Object declared(Object o) {
-            return o instanceof ParameterUse u ? u.declared : o;
-        }
-
-        @Override
-        public int hashCode() {
-            return System.identityHashCode(this);
+        public boolean sameSort(ISort sort) {
+            return sort instanceof IParameter p && this == p.declared();
         }
 
         @Override
@@ -477,7 +428,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
     }
 
     /** A use of a sort parameter (#231): it has the symbol written at the use, and so the use's position,
-     *  linked to the parameter's own symbol; in every other respect (equality, hashing, substitution) it is
+     *  linked to the parameter's own symbol; in every other respect (sort comparison, substitution) it is
      *  the parameter it uses */
     static public final class ParameterUse extends Sort implements IParameter {
         final Parameter declared;
@@ -491,7 +442,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
             symbol.setDeclaration(declared.symbol());
         }
 
-        /** The parameter used */
+        @Override
         public Parameter declared() { return declared; }
 
         @Override
@@ -507,18 +458,8 @@ public abstract class Sort extends Pos.Printable implements ISort {
         public ISort expand() { return this; }
 
         @Override
-        public boolean equals(Object o) {
-            return declared == Parameter.declared(o);
-        }
-
-        @Override
-        public boolean equalsNoExpand(ISort sort) {
-            return declared == Parameter.declared(sort);
-        }
-
-        @Override
-        public int hashCode() {
-            return System.identityHashCode(declared);
+        public boolean sameSort(ISort sort) {
+            return declared.sameSort(sort);
         }
 
         @Override
@@ -538,7 +479,9 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
     /** A placeholder sort definition used when a sort declaration is ill-formed, to suppress cascading errors. */
     static public final class ErrorDefinition extends Pos.Printable implements ISort.IErrorDefinition {
+        /** The identifier whose declaration was ill-formed. */
         protected IIdentifier id;
+        /** The error message. */
         protected String error;
 
         /** Creates an error placeholder for the given identifier, source position, and error message. */

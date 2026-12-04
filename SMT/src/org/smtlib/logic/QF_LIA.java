@@ -9,8 +9,10 @@ import org.smtlib.IVisitor;
 import org.smtlib.IExpr.IAttribute;
 import org.smtlib.IExpr.ISymbol;
 
+/** The logic QF_LIA: quantifier-free linear integer arithmetic. */
 public class QF_LIA extends LIA {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_LIA(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

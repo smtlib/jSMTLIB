@@ -21,7 +21,18 @@ import org.smtlib.SMT;
 public final class ScriptText {
 
     /** The kinds of token */
-    public enum Kind { LP, RP, ATOM, ERROR, EOD }
+    public enum Kind {
+        /** A left parenthesis */
+        LP,
+        /** A right parenthesis */
+        RP,
+        /** Any other well-formed token */
+        ATOM,
+        /** A lexical error */
+        ERROR,
+        /** The end of the input */
+        EOD
+    }
 
     /**
      * A token: its kind, its text, where it starts, and the trivia before it (from the end of the

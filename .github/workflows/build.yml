@@ -2,15 +2,16 @@ name: Build jSMTLIB
 
 ## This workflow builds and creates a new jSMTLIB release.
 ## The release number is taken from the SMT/version.txt file.
-## The workflow clones the jSMTLIB repo and the OpenJML Solvers repo, builds jSMTLIB.jar,
-## runs the test suite, and uploads jSMTLIB.jar to a draft GitHub release.
+## The workflow clones the jSMTLIB repo and the OpenJML Solvers repo, builds jSMTLIB.jar and
+## the javadoc, runs the test suite, and uploads the jars to a draft GitHub release.
 ## If a published release with the current version already exists, the workflow fails.
 ## If an existing draft release with that version exists, the workflow reuses it.
 ## The build manager must review, edit release notes, and manually publish the release.
+## Publishing it puts its javadoc on the website (publish-docs.yml).
 ##
 ## Branch behaviour:
 ##   dev    — build + test only
-##   master — build + test + create draft release + upload jSMTLIB.jar
+##   master — build + test + create draft release + upload jSMTLIB.jar, -sources.jar, -javadoc.jar
 ##
 ## Run manually with coverage=by-test (on dev; on master it also makes the draft release) for
 ## per-test coverage on every platform and an analysis of all platforms as one suite: coverage,
@@ -52,7 +53,7 @@ jobs:
 
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         sparse-checkout: 'SMT/version.txt'
 
@@ -89,13 +90,13 @@ jobs:
 
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         sparse-checkout: ./.github
         path: ACTIONS
 
     - name: Set up JDK 21
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@v6
       with:
         java-version: '21'
         distribution: 'temurin'
@@ -108,6 +109,9 @@ jobs:
     - name: Build jSMTLIB
       uses: ./ACTIONS/.github/actions/jsmtlib-build/
 
+    - name: Generate javadoc
+      uses: ./ACTIONS/.github/actions/jsmtlib-javadoc/
+
     ## Also downloads the LSP's jars from Maven Central (SMTlsp/fetch-jars) on every run
     - name: Build and test the language server
       run: make -C jSMTLIB/SMTTests/lsp
@@ -119,6 +123,7 @@ jobs:
         path: |
           jSMTLIB.jar
           jSMTLIB-sources.jar
+          jSMTLIB-javadoc.jar
         overwrite: true
         retention-days: 1
 
@@ -155,13 +160,13 @@ jobs:
 
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         sparse-checkout: ./.github
         path: ACTIONS
 
     - name: Set up JDK 21
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@v6
       with:
         java-version: '21'
         distribution: 'temurin'
@@ -223,13 +228,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         sparse-checkout: ./.github
         path: ACTIONS
 
     - name: Set up JDK 21
-      uses: actions/setup-java@v5
+      uses: actions/setup-java@v6
       with:
         java-version: '21'
         distribution: 'temurin'
@@ -271,52 +276,6 @@ jobs:
         if-no-files-found: warn
         retention-days: 30
 
-  ## Generate javadoc and publish to the gh-pages site under api/ (master only)
-  javadoc:
-    if: github.ref_name == 'master'
-    needs: [ prepare, test ]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-
-    steps:
-    - name: Checkout repo
-      uses: actions/checkout@v6
-      with:
-        sparse-checkout: ./.github
-        path: ACTIONS
-
-    - name: Set up JDK 21
-      uses: actions/setup-java@v5
-      with:
-        java-version: '21'
-        distribution: 'temurin'
-
-    - name: Checkout jSMTLIB
-      uses: ./ACTIONS/.github/actions/jsmtlib-checkout/
-      with:
-        branch: ${{ env.BRANCH }}
-
-    - name: Generate javadoc
-      uses: ./ACTIONS/.github/actions/jsmtlib-javadoc/
-
-    - name: Deploy to gh-pages
-      run: |
-        ver=${{ needs.prepare.outputs.version }}
-        git clone --branch gh-pages \
-          https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/smtlib/jSMTLIB.git gh-pages-dir
-        rm -rf gh-pages-dir/api
-        cp -r jSMTLIB/SMT/doc gh-pages-dir/api
-        cd gh-pages-dir
-        git config user.name "github-actions[bot]"
-        git config user.email "github-actions[bot]@users.noreply.github.com"
-        if ! grep -q 'HREF="api/"' index.html; then
-          sed -i 's|<LI><A HREF="jSMTLIBUserGuide.pdf">|<LI><A HREF="api/">API documentation for the jSMTLIB library.</A>\n<LI><A HREF="jSMTLIBUserGuide.pdf">|' index.html
-        fi
-        git add api/ index.html
-        git diff --cached --quiet || git commit -m "Update API docs for version $ver"
-        git push
-
   ## Upload the release artifact into the GitHub draft release (master only)
   upload:
     if: github.ref_name == 'master'
@@ -342,6 +301,6 @@ jobs:
           echo "ERROR: release $ver is published — refusing to overwrite assets"
           exit 1
         fi
-        gh release upload "$ver" jSMTLIB.jar jSMTLIB-sources.jar --clobber
+        gh release upload "$ver" jSMTLIB.jar jSMTLIB-sources.jar jSMTLIB-javadoc.jar --clobber
         ## The draft's target is the commit just built; publishing creates the tag there
         gh release edit "$ver" --target "${{ github.sha }}"

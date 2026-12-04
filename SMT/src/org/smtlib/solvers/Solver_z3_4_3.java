@@ -75,8 +75,11 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     // SolverProcess's paren-balance response-completion heuristic the same way
     // Solver_z3_recent's own identical WARNING=false comment already documents for that
     // adapter -- z3-4.3 never got the same fix.
+    /** The command line on Windows; element 0 is replaced by the executable. */
     protected String cmds_win[] = new String[]{ "", "/smt2","/in","SMTLIB2_COMPLIANT=true","WARNING=false"};//,"/rs:42"};
+    /** The command line on macOS; element 0 is replaced by the executable. */
     protected String cmds_mac[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
+    /** The command line on Linux and other Unix systems; element 0 is replaced by the executable. */
     protected String cmds_unix[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
 
     /** The parser that parses responses from the solver */
@@ -173,6 +176,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         }
     }
 
+    /** Sends the given text to the solver as is and returns its parsed response. */
     public IResponse sendCommand(String cmd) {
         if (endedByTimeLimit) return smtConfig.responseFactory.timeout();
         try {
@@ -523,7 +527,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         IKeyword sent = Utils.PRODUCE_ASSERTIONS.equals(option) ? smtConfig.exprFactory.keyword(Utils.INTERACTIVE_MODE) : key;
         IResponse r = super.get_option(sent);
         IAttributeValue standardDefault = smtConfig.utils.defaults.get(option);
-        if (standardDefault != null && smtConfig.responseFactory.unsupported().equals(r)) return standardDefault;
+        if (standardDefault != null && smtConfig.responseFactory.unsupported() == r) return standardDefault;
         return r;
     }
 
@@ -542,7 +546,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         try {
             String response = sendRaw(cmd);
             if (smtConfig.testing) response = normalizeForTesting(response, key);
-            if (Utils.REASON_UNKNOWN.equals(key)) response = quoteReasonWords(response);
+            if (Content.same(Utils.REASON_UNKNOWN, key)) response = quoteReasonWords(response);
             return parse(Shape.VALUE, cmd, response);
         } catch (IOException e) {
             return sendFailure("Error writing to solver: " + cmd, e);
@@ -573,7 +577,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  (non-standard) default of true; z3 4.3 itself reports get-model when no model is available */
     @Override
     public IResponse get_model() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_MODELS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_MODELS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-model command is only valid if :produce-models has been enabled");
         }
         IResponse status = checkStatus();
@@ -662,7 +666,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  checks here only give the same messages as the other adapters */
     @Override 
     public IResponse get_proof() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_PROOFS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_PROOFS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-proof command is only valid if :produce-proofs has been enabled");
         }
         if (checkStatus() != smtConfig.responseFactory.unsat()) {
@@ -679,7 +683,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  available; the checks here only give the same messages as the other adapters */
     @Override 
     public IResponse get_unsat_core() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_UNSAT_CORES))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_UNSAT_CORES), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-unsat-core command is only valid if :produce-unsat-cores has been enabled");
         }
         if (checkStatus() != smtConfig.responseFactory.unsat()) {
@@ -703,7 +707,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  SMT-LIB makes an error */
     @Override 
     public IResponse get_assignment() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_ASSIGNMENTS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_ASSIGNMENTS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-assignment command is only valid if :produce-assignments has been enabled");
         }
         IResponse status = checkStatus();
@@ -720,11 +724,11 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** See get_model: z3 4.3 defaults :produce-models to true */
     @Override 
     public IResponse get_value(IExpr... terms) {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_MODELS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_MODELS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-value command is only valid if :produce-models has been enabled");
         }
         IResponse status = checkStatus();
-        if (!smtConfig.responseFactory.sat().equals(status) && !smtConfig.responseFactory.unknown().equals(status)) {
+        if (smtConfig.responseFactory.sat() != status && smtConfig.responseFactory.unknown() != status) {
             return smtConfig.responseFactory.error("A get-value command is valid only after check-sat has returned sat or unknown");
         }
         try {
@@ -741,8 +745,10 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         }
     }
 
+    /** Writes expressions as z3 4.3 accepts them: n-ary {@code -} is written left-associated. */
     public class Translator extends Printer {
 
+        /** Creates a translator writing to {@code w}. */
         public Translator(Writer w) { super(Solver_z3_4_3.this.smtConfig, w); }
 
         @Override
@@ -763,6 +769,8 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
 
         //@ requires iter.hasNext();
         //@ requires length > 0;
+        /** Writes the application of {@code fcnname} to the next {@code length} arguments, nested to the
+         *  left. */
         protected <T extends IExpr> void leftassoc(String fcnname, int length, Iterator<T> iter ) throws IVisitor.VisitorException {
             if (length == 1) {
                 iter.next().accept(this);

@@ -92,8 +92,11 @@ public class Solver_cvc5 extends AbstractSolver implements ISolver {
     // (or hit pre-existing, unrelated .skip.cvc5-1.3.2 cases) with the flag gone,
     // including every quantifier-touching test in the suite -- no hang, no timeout, no
     // behavior change observed.
+    /** The command line on Windows; element 0 is replaced by the executable. */
     protected String cmds_win[] = new String[]{ "", "--lang","smt","--interactive","--incremental","--quiet","--print-success","--strict-parsing"};
+    /** The command line on macOS; element 0 is replaced by the executable. */
     protected String cmds_mac[] = new String[]{ "", "--lang","smt","--interactive","--incremental","--quiet","--print-success","--strict-parsing"};
+    /** The command line on Linux and other Unix systems; element 0 is replaced by the executable. */
     protected String cmds_unix[] = new String[]{ "", "--lang","smt","--interactive","--incremental","--quiet","--print-success","--strict-parsing"};
 
     /** Creates an instance of the solver */
@@ -157,7 +160,7 @@ public class Solver_cvc5 extends AbstractSolver implements ISolver {
     protected IResponse set_option_impl(IExpr.IKeyword key, IAttributeValue value) {
         IResponse r = super.set_option_impl(key, value);
         if ((Utils.PRODUCE_ASSERTIONS.equals(key.value()) || Utils.INTERACTIVE_MODE.equals(key.value())) && !r.isError()) {
-            produceAssertions = Utils.TRUE.equals(value);
+            produceAssertions = Content.is(value, Utils.TRUE);
         }
         return r;
     }

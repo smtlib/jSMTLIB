@@ -195,6 +195,7 @@ public interface IParser extends ILexer {
     /** Functional interface for a lambda that parses one element from a Parser. */
     @FunctionalInterface
     public interface ElementParser<T> {
+        /** Parses and returns one element. */
         T parse() throws IOException, ParserException;
     }
 

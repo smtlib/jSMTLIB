@@ -54,9 +54,12 @@ import org.smtlib.sexpr.Parser;
  */
 public class AbstractSolver implements ISolver {
 
+    /** True when running on Windows. */
     protected static boolean isWindows = System.getProperty("os.name").contains("Wind");
+    /** True when running on macOS. */
     protected static boolean isMac = System.getProperty("os.name").contains("Mac");
 
+    /** The {@code :print-success} keyword. */
     final protected IKeyword printSuccess;
 
 
@@ -267,6 +270,7 @@ public class AbstractSolver implements ISolver {
     }
 
 
+    /** Creates a solver with a default configuration. */
     public AbstractSolver() {
         try {
             SMT.Configuration c = new SMT.Configuration();
@@ -276,6 +280,7 @@ public class AbstractSolver implements ISolver {
         }
     }
 
+    /** The response to a successful command: empty if {@code smtConfig.nosuccess} is set, otherwise success. */
     public IResponse successOrEmpty(SMT.Configuration smtConfig) {
         return smtConfig.nosuccess ? smtConfig.responseFactory.empty() : smtConfig.responseFactory.success();
     }
@@ -283,17 +288,17 @@ public class AbstractSolver implements ISolver {
 
     /** Answers a set-option of :print-success locally (it is never sent), else returns null */
     public IResponse checkPrintSuccess(SMT.Configuration smtConfig,IKeyword key, IAttributeValue value) {
-        if (key.equals(printSuccess)) {
+        if (Content.same(key, printSuccess)) {
             // C_set_option.parse() already rejects this eagerly for any text-driven
             // script -- but this method is also reachable directly via
             // smtConfig.commandFactory.set_option(key,value), which bypasses that
             // parse-time check entirely (see issue #41), so a value that isn't literally
             // true/false can't just be assumed to be "false" the way the previous
             // !value.toString().equals("true") check silently did.
-            if (!(Utils.TRUE.equals(value) || Utils.FALSE.equals(value))) {
+            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
                 return smtConfig.responseFactory.error(value.pos(), "The value of the " + key.value() + " option must be 'true' or 'false'");
             }
-            smtConfig.nosuccess = Utils.FALSE.equals(value);
+            smtConfig.nosuccess = Content.is(value, Utils.FALSE);
             return successOrEmpty(smtConfig);
         }
         return null;
@@ -581,6 +586,7 @@ public class AbstractSolver implements ISolver {
             this.scrub = scrub;
         }
 
+        /** True once the response to the command has been read. */
         public boolean isReady() { return response != null; }
 
         /** The response read for the command, or null if not yet read */
@@ -661,9 +667,15 @@ public class AbstractSolver implements ISolver {
      *  {@link SMT.Configuration#pipeline} is set. */
     public IResponse executePipelined(List<ICommand> commands) {
         List<Pending> sent = new java.util.ArrayList<>();
+        // success, or the last command's response; a comment, which has none, changes nothing
         IResponse response = smtConfig.responseFactory.success();
         for (ICommand c: commands) {
             setSourceLine(Utils.sourceLine(c));
+            if (c instanceof Icomment) {
+                // sent in order, with no response to wait for
+                execute(c);
+                continue;
+            }
             if (pipelines(c) && !(c instanceof Icheck_sat) && !(c instanceof Icheck_sat_assuming)) {
                 response = sendPipelined(c);
                 if (response instanceof Pending p) {
@@ -1288,12 +1300,10 @@ public class AbstractSolver implements ISolver {
         return sendCommand(smtConfig.commandFactory.echo(arg));
     }
 
-    /** Forwards a standalone comment (its own C_comment pseudo-command -- see issue #42) to
-     *  the solver process, uniformly for every solver adapter: a comment is legal SMT-LIB input
-     *  (any conforming solver must silently ignore it), and the solver's log then shows the
-     *  script's comments. It has no response to wait for. A trailing, same-line comment never
-     *  reaches here -- it's captured as Command.trailingText instead (see Parser.parseCommand())
-     *  and is never sent to a solver. */
+    /** Forwards a comment (a C_comment, e.g. one the command-line tool makes from the comments before a
+     *  parsed command, #42) to the solver process, uniformly for every solver adapter: a comment is
+     *  legal SMT-LIB input (any conforming solver must silently ignore it), and the solver's log then
+     *  shows the script's comments. It has no response to wait for. */
     @Override public void comment(String comment) {
         try {
             solverProcess.sendNoListen(comment);
@@ -1490,8 +1500,30 @@ public class AbstractSolver implements ISolver {
      *  does a set-logic that a solver accepts after a check (SMT-LIB makes that an error, but
      *  --relax may allow it) */
     public enum StackChange {
-        DECLARE_FUN, DECLARE_SORT, DECLARE_SORT_PARAMETER, DECLARE_DATATYPE, DEFINE_FUN, DEFINE_FUN_REC,
-        DEFINE_SORT, ASSERT, PUSH, POP, RESET_ASSERTIONS, SET_LOGIC
+        /** declare-fun or declare-const */
+        DECLARE_FUN,
+        /** declare-sort */
+        DECLARE_SORT,
+        /** declare-sort-parameter */
+        DECLARE_SORT_PARAMETER,
+        /** declare-datatype or declare-datatypes */
+        DECLARE_DATATYPE,
+        /** define-fun or define-const */
+        DEFINE_FUN,
+        /** define-fun-rec or define-funs-rec */
+        DEFINE_FUN_REC,
+        /** define-sort */
+        DEFINE_SORT,
+        /** assert */
+        ASSERT,
+        /** push */
+        PUSH,
+        /** pop */
+        POP,
+        /** reset-assertions */
+        RESET_ASSERTIONS,
+        /** set-logic */
+        SET_LOGIC
     }
 
     /** The kinds of command the solver accepted since the last check command, among those whose
@@ -1546,14 +1578,14 @@ public class AbstractSolver implements ISolver {
     protected boolean inSatMode() {
         if (endedByTimeLimit) return false;
         IResponse status = checkStatus();
-        return smtConfig.responseFactory.sat().equals(status) || smtConfig.responseFactory.unknown().equals(status);
+        return smtConfig.responseFactory.sat() == status || smtConfig.responseFactory.unknown() == status;
     }
 
     /** Whether the most recent check command was answered unsat, with the assertion stack unchanged
      *  since: SMT-LIB's unsat mode (false once the whole-run time limit has ended the solver) */
     protected boolean inUnsatMode() {
         if (endedByTimeLimit) return false;
-        return smtConfig.responseFactory.unsat().equals(checkStatus());
+        return smtConfig.responseFactory.unsat() == checkStatus();
     }
 
     /** Returns an error response if, since a check command, the solver has accepted a command of one of
@@ -1580,8 +1612,8 @@ public class AbstractSolver implements ISolver {
         }
         // If asking failed (e.g. the solver has exited), report that rather than claim the option is off
         if (value != null && value.isError()) return value;
-        if (smtConfig.responseFactory.timeout().equals(value)) return value; // the solver's whole-run limit ended it
-        if (!Utils.TRUE.equals(value)) {
+        if (smtConfig.responseFactory.timeout() == value) return value; // the solver's whole-run limit ended it
+        if (!Content.is(value, Utils.TRUE)) {
             return smtConfig.responseFactory.error("The " + commandName + " command is only valid if " + option + " has been enabled");
         }
         return null;
@@ -1590,7 +1622,7 @@ public class AbstractSolver implements ISolver {
     /** Returns an error response unless {@link #checkStatus()} is sat or unknown, else null. */
     protected /*@Nullable*/ IResponse requireSatOrUnknown(String commandName) {
         IResponse status = checkStatus();
-        if (!smtConfig.responseFactory.sat().equals(status) && !smtConfig.responseFactory.unknown().equals(status)) {
+        if (smtConfig.responseFactory.sat() != status && smtConfig.responseFactory.unknown() != status) {
             return smtConfig.responseFactory.error("The " + commandName + " command is only valid immediately after check-sat returned sat or unknown");
         }
         return null;
@@ -1598,7 +1630,7 @@ public class AbstractSolver implements ISolver {
 
     /** Returns an error response unless {@link #checkStatus()} is unsat, else null. */
     protected /*@Nullable*/ IResponse requireUnsat(String commandName, String afterWhat) {
-        if (!smtConfig.responseFactory.unsat().equals(checkStatus())) {
+        if (smtConfig.responseFactory.unsat() != checkStatus()) {
             return smtConfig.responseFactory.error("The " + commandName + " command is only valid immediately after " + afterWhat + " returned unsat");
         }
         return null;
@@ -1805,7 +1837,7 @@ public class AbstractSolver implements ISolver {
         // :print-success is answered client-side (see set_option()); the solver process
         // itself is always left at :print-success true, so asking it directly would
         // always report true regardless of the script's own nosuccess state.
-        if (option.equals(printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        if (Content.same(option, printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         // :regular-output-channel and :diagnostic-output-channel are likewise answered
         // client-side once set (see set_option()): that method only redirects jSMTLIB's own
         // log streams and never forwards the command to the solver process, so forwarding
