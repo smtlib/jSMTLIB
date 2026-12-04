@@ -24,7 +24,7 @@ import org.smtlib.SMT;
  *  without it, through the command-line tool and through the library's IScript.execute, for each
  *  solver in SMT_TEST_SOLVERS that pipelines. The output must be the same, and pipelining must take at most
  *  half the time (about a fifteenth was measured on macOS, so the bound leaves room for a loaded machine),
- *  except for alt-ergo (see timed()). The timings are printed when the speedup is
+ *  except for alt-ergo (see timed()). The timings are printed when a timed solver's speedup is
  *  under REPORTED_SPEEDUP, or always if the environment variable SMT_TEST_VERBOSE_TIMING is set. */
 @RunWith(ParameterizedWithNames.class)
 public class PipelinePerformanceTests {
@@ -34,14 +34,15 @@ public class PipelinePerformanceTests {
     /** Declarations in the script, each followed by an assertion */
     private static final int DECLARATIONS = 1000;
 
-    /** Speedups below this are printed even without SMT_TEST_VERBOSE_TIMING */
-    private static final int REPORTED_SPEEDUP = 40;
+    /** Speedups below this are printed even without SMT_TEST_VERBOSE_TIMING: under the usual speedup on
+     *  macOS arm64 (13x to 22x through the command line, 29x and up through IScript.execute) */
+    private static final int REPORTED_SPEEDUP = 10;
 
     private static final boolean VERBOSE_TIMING = System.getenv("SMT_TEST_VERBOSE_TIMING") != null;
 
-    /** Prints the timing of the script through the given path, if verbose or the speedup is small */
+    /** Prints the timing of the script through the given path, if verbose or a timed solver's speedup is small */
     private void reportTiming(String path, long pipelinedMillis, long syncMillis) {
-        if (VERBOSE_TIMING || REPORTED_SPEEDUP * pipelinedMillis > syncMillis) {
+        if (VERBOSE_TIMING || (timed() && REPORTED_SPEEDUP * pipelinedMillis > syncMillis)) {
             System.out.println("Pipelining " + (2 * DECLARATIONS + 2) + " commands with " + solvername
                     + " (" + path + "): " + pipelinedMillis + " ms instead of " + syncMillis + " ms");
         }

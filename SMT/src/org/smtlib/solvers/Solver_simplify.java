@@ -308,8 +308,11 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-fun-rec command is issued");
         }
-        List<IResponse> list = TypeChecker.checkFcnRec(symTable, isGlobal(), cmd.symbol(),
+        // checked only for its errors: the command is unsupported, so it defines nothing (#247)
+        symTable.push();
+        List<IResponse> list = TypeChecker.checkFcnRec(symTable, false, cmd.symbol(),
                 cmd.parameters(), cmd.resultSort(), cmd.expression());
+        symTable.pop();
         if (!list.isEmpty()) return list.get(0);
         return smtConfig.responseFactory.unsupported();
     }
@@ -320,8 +323,11 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a define-funs-rec command is issued");
         }
-        List<IResponse> list = TypeChecker.checkFcnsRec(symTable, isGlobal(),
+        // checked only for its errors: the command is unsupported, so it defines nothing (#247)
+        symTable.push();
+        List<IResponse> list = TypeChecker.checkFcnsRec(symTable, false,
                 cmd.declarations(), cmd.bodies());
+        symTable.pop();
         if (!list.isEmpty()) return list.get(0);
         return smtConfig.responseFactory.unsupported();
     }
@@ -541,7 +547,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (option.value().equals(Utils.PRODUCE_MODELS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_PROOFS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_UNSAT_CORES)) return smtConfig.responseFactory.unsupported();
-//        if (option.value().equals(":expand-definitions") && smtConfig.atLeastVersion(SMTLIB.V25)) return smtConfig.responseFactory.unsupported();
+        // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
+        if (smtConfig.utils.isRemovedOption(option.value())) return smtConfig.responseFactory.unsupported();
 
         return setOptionLocal(option,value);
     }
@@ -762,6 +769,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a " + cmd.commandName() + " command is issued");
         }
         String encodedName = encode(cmd.symbol());
+        // the definition and its body's :named labels share one scope, which endCommandScope ends (#244, #246)
+        symTable.push();
         List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.parameters(),cmd.resultSort(),cmd.expression());
         if (list.isEmpty()) {
             ISort args[] = new ISort[cmd.parameters().size()];
@@ -772,13 +781,16 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
             entry.definition = cmd.expression();
-            if (symTable.add(entry, isGlobal(), false)) {
+            if (symTable.add(entry, false, false)) {
+                symTable.endCommandScope(true, isGlobal());
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
+                symTable.endCommandScope(false, isGlobal());
                 return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
+            symTable.endCommandScope(false, isGlobal());
             return list.get(0);
         }
     }
@@ -935,9 +947,9 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         String invalid = Utils.invalidSetInfoValue(key, value);
         if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (!Utils.setInfoKeywords.contains(key)) {
-            smtConfig.log.logDiag("WARNING: " + smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
+            smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
         }
-        options.put(key.value(),value);
+        // nothing reads set-info values here; they are not options (#233)
         return smtConfig.responseFactory.success();
     }
 

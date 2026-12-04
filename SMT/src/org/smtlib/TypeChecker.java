@@ -184,7 +184,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             // After the type check, which links the abbreviations in expr to their definitions
             if (f.result.isEmpty()) symTable.logicInUse.checkSortDeclaration(id,params,expr);
         } catch (IVisitor.VisitorException e) {
-            f.error(id.pos(),"Error while checking sort abbreviation: " + e.getMessage());
+            // expr is null for declare-sort (and declare-sort-parameter), which is not an abbreviation
+            f.error(id.pos(), expr == null ? e.getMessage() : "Error while checking sort abbreviation: " + e.getMessage());
         } catch (Exception e) {
             f.error(id.pos(),"INTERNAL ERROR: Exception while checking a sort abbreviation: " + e);
         } finally {
@@ -247,6 +248,9 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return symTable.smtConfig.sortFactory.createFcnSort(newsorts, newresult);
     }
 
+    /** Type-checks a definition's body against its parameters and result sort. The body's :named labels
+     *  (SMT-LIB 2.7, 4.1.6) are added to the symbol table's top scope if there are no errors, so a caller
+     *  that must commit or discard the whole command pushes a scope around this call. */
     public static List<IResponse> checkFcn(SymbolTable symTable, IIdentifier id, List<IDeclaration> params, ISort result, IExpr expr) {
         TypeChecker f = new TypeChecker(symTable);
         symTable.push();
@@ -254,11 +258,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             for (IDeclaration p : params) {
                 f.shadowsLogic(p.parameter(), false);
                 if (p.sort().accept(f) != null) {
-                    ISort.IFcnSort fs = symTable.smtConfig.sortFactory.createFcnSort(new ISort[0],p.sort());
-                    // a parameter of a definition is a variable, of a sort that may be a sort parameter, not
-                    // a polymorphic constant: an empty parameter list says so (#178)
-                    SymbolTable.Entry entry = new SymbolTable.Entry(p.parameter(),fs,null,java.util.List.of());
-                    symTable.add(entry, false, true);
+                    // a bound variable, as in a quantifier, so a :named term using it is not closed (#244)
+                    f.currentScope.put(p.parameter(), new Variable(p.parameter(), p.sort(), null, false));
                 }
             }
             if (f.result.isEmpty()) {
@@ -285,7 +286,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         } catch (Exception e) {
             f.error(expr.pos(),"INTERNAL ERROR: Exception while checking a function definition: " + e);
         } finally {
-            symTable.pop();
+            symTable.endCommandScope(f.result.isEmpty(), false);
         }
         return f.result;
 
@@ -326,6 +327,15 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
      * checks each body expression.  On success all entries' definitions are set. */
     public static List<IResponse> checkFcnsRec(SymbolTable symTable,
             boolean global, List<IFunctionDeclaration> decls, List<IExpr> bodies) {
+        // the functions and the bodies' :named labels share one scope, which endCommandScope ends (#244, #246)
+        symTable.push();
+        List<IResponse> errors = checkFcnsRecInScope(symTable, decls, bodies);
+        symTable.endCommandScope(errors.isEmpty(), global);
+        return errors;
+    }
+
+    private static List<IResponse> checkFcnsRecInScope(SymbolTable symTable,
+            List<IFunctionDeclaration> decls, List<IExpr> bodies) {
         List<SymbolTable.Entry> entries = new LinkedList<>();
         for (IFunctionDeclaration decl : decls) {
             if (symTable.lookup(decl.parameters().size(), decl.symbol()) != null) {
@@ -341,7 +351,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             for (int i = 0; i < decl.parameters().size(); i++) argSorts[i] = decl.parameters().get(i).sort();
             ISort.IFcnSort fcnSort = symTable.smtConfig.sortFactory.createFcnSort(argSorts, decl.sort());
             SymbolTable.Entry entry = new SymbolTable.Entry(decl.symbol(), fcnSort, null, null);
-            symTable.add(entry, global);
+            symTable.add(entry, false);
             entries.add(entry);
         }
         for (int i = 0; i < decls.size(); i++) {
@@ -406,13 +416,12 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             } catch (IVisitor.VisitorException e) {
                 f.error(e.pos(), e.getMessage());
             }
-            if (f.result.isEmpty()) symTable.merge(global);
         } catch (IVisitor.VisitorException e) {
             f.error(e.pos(), "Visitor Exception: " + e.getMessage());
         } catch (Exception e) {
             f.error(expr.pos(),"INTERNAL ERROR: Exception while checking an assertion: " + e);
         } finally {
-            if (!f.result.isEmpty()) symTable.pop();
+            symTable.endCommandScope(f.result.isEmpty(), global);
         }
         return f.result;
     }
@@ -848,7 +857,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 + ", or use (lambda (" + vars + ") " + app + "))";
     }
 
-    /** Checks an application of a bit-vector or floating-point function against its signatures
+    /** Checks an application of a function against its signatures
      *  (TheorySignatures), in this order: version, argument count, the sort of each argument,
      *  matching sorts, indices, the `as` qualifier's sort (asSort, if not null); returns the result
      *  sort, or null after reporting an error */
@@ -1122,16 +1131,21 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     }
                     ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(new ISort[0],resultSort);
                     SymbolTable.Entry entry = new SymbolTable.Entry((ISymbol)v,fcnSort,null,null);
-                    if (!symTable.add(entry, false, false)) { 
+                    entry.label = true;
+                    ISymbol open = frame.open != null ? frame.open : smtConfig.relax ? null : frame.letBound;
+                    // only a well-sorted, closed term's label is added: it may outlive a failed command (#246)
+                    boolean duplicate = open == null && resultSort != null ? !symTable.add(entry, false, false)
+                            : symTable.lookup((ISymbol)v) != null;
+                    if (duplicate) {
                         result.add(smtConfig.responseFactory.error(v.pos(),"Symbol " + v.toString() + " is already defined"));
                         errors = true;
                     }
-                    ISymbol open = frame.open != null ? frame.open : smtConfig.relax ? null : frame.letBound;
                     if (open != null) {
                         result.add(smtConfig.responseFactory.error(open.pos(),"The expression being named is not closed - this symbol is a variable: " + smtConfig.defaultPrinter.toString(open)));
                         errors = true;
                     } else if (frame.letBound != null) {
-                        smtConfig.log.logDiag("WARNING: The expression being named is not closed - this symbol is a let-bound variable: "
+                        smtConfig.log.logWarning(frame.letBound.pos(),
+                                "The expression being named is not closed - this symbol is a let-bound variable: "
                                 + smtConfig.defaultPrinter.toString(frame.letBound));
                     }
                 } else if (name.equals(":pattern")) {

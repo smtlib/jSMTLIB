@@ -119,6 +119,8 @@ public final class SymbolTable {
         public /*@Nullable*/ List<ISort.IParameter> parameters;
         /** The definition of the symbol, if any */
         public /*@Nullable*/ IExpr definition;
+        /** Whether this entry is a :named label */
+        public boolean label;
     }
 
     /** An iterator over all of the Symbols in the symbol scope stack from the top-most scope
@@ -254,6 +256,22 @@ public final class SymbolTable {
                 // We have already checked that there is no shadowing
                 add(entry, global);
             }
+        }
+    }
+
+    /** Ends the scope a command's definitions were made in (pushed when the command began): merges it
+     *  (into the background scope if global) if the command succeeded; otherwise discards it, keeping
+     *  its :named labels only if {@link SMT.Configuration#failedCommandDefinesLabels} (#246). */
+    public void endCommandScope(boolean succeeded, boolean global) {
+        if (succeeded) {
+            merge(global);
+            return;
+        }
+        Map<IIdentifier,List<Entry>> discarded = names;
+        pop();
+        if (!smtConfig.failedCommandDefinesLabels) return;
+        for (List<Entry> ee: discarded.values()) {
+            for (Entry entry: ee) if (entry.label) add(entry, global);
         }
     }
 
@@ -710,7 +728,9 @@ public final class SymbolTable {
             try {
                 bindings = unify(entry.sort.resultSort(), resultSort, bindings);
             } catch (NoMatch nm) {
-                // lookup() reports the result sort mismatch
+                throw new NoMatch(smtConfig.defaultPrinter.toString(entry.name) + " has result sort "
+                        + smtConfig.defaultPrinter.toString(entry.sort.resultSort().substitute(bindings))
+                        + ", expected " + smtConfig.defaultPrinter.toString(resultSort) + " (from the `as` qualifier)");
             }
         }
         ISort result = entry.sort.resultSort().substitute(bindings);
@@ -912,7 +932,8 @@ public final class SymbolTable {
             }
             return bindings;
         }
-        if (declared instanceof ISort.IApplication) {
+        // A nullary sort (e.g. Int) is a sort, not a family: compared by equality below
+        if (declared instanceof ISort.IApplication && !((ISort.IApplication) declared).parameters().isEmpty()) {
             ISort.IApplication da = (ISort.IApplication) declared;
             if (!(actual instanceof ISort.IApplication) || !da.family().equals(((ISort.IApplication)actual).family())) {
                 throw new NoMatch("has sort " + smtConfig.defaultPrinter.toString(actual)

@@ -6,7 +6,7 @@
 > signature sig.smt2 3 15
   * (f Int Bool) Int  [argument 1]
 > open sigTheory.smt2
-  2:12-2:14 error smtlib: Invalid token: 3
+  2:9-2:14 error smtlib: Unexpected end of data while parsing a sequence of expressions
 > signature sigTheory.smt2 2 13
   * (- Int) Int  [argument 1]
     (- Int Int) Int
