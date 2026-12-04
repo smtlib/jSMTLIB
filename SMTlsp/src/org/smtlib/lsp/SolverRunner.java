@@ -69,7 +69,7 @@ public final class SolverRunner {
         c.text = text;
         c.files = new ArrayList<>(List.of(uri));
         runText = text;
-        smt.keepSolver = keep;
+        smt.keepSolverRunning = keep;
         int exitCode;
         try {
             exitCode = smt.exec();
@@ -95,7 +95,7 @@ public final class SolverRunner {
         smt.smtConfig.log.addListener(collector);
         int exitCode;
         try {
-            exitCode = smt.continueWith(commands);
+            exitCode = smt.submit(commands);
         } catch (RuntimeException | StackOverflowError e) {
             ServerLog.serverLog("internal error in a query to " + solver + ": " + e);
             collector.entries.add(new Entry(-1, "error", "jSMTLIB internal error: " + e));
