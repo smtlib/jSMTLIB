@@ -61,4 +61,12 @@ public class PosLineTests {
         Assert.assertEquals(12, streamed("(check-sat)\n").lineBeginning(12));
         Assert.assertEquals(eol, streamed("(check-sat)\n").textLine(12));
     }
+
+    /** An end-of-input error spans the position just past the end; lines are counted up to the end */
+    @Test
+    public void pastEndOfStreamedInput() {
+        Assert.assertEquals(1, streamed("(set-logic QF_L ").lineNumber(17));
+        Assert.assertEquals(2, streamed("(set-logic QF_UF)\n(").lineNumber(20));
+        Assert.assertEquals(18, streamed("(set-logic QF_UF)\n(").lineBeginning(20));
+    }
 }

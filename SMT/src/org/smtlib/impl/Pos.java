@@ -235,6 +235,8 @@ public class Pos implements IPos {
 
         @Override
         public int lineNumber(int pos) {
+            // a position past the end (as an end-of-input error's span ends) is on the last line
+            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(pos)) pos = chars().length();
             int line = 1;
             int i = 0;
             if (pos >= countedTo) {
