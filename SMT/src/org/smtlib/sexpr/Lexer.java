@@ -328,9 +328,17 @@ public class Lexer implements ILexer {
     }
 
     private class LexError extends org.smtlib.impl.SMTExpr.Error implements ILexToken, ISexpr.IToken<String> {
-        public LexError(String n) { super(n); }
+        /** Where the error is, if a character within the token; else null */
+        private final /*@Nullable*/ IPos errorPos;
+
+        public LexError(String n) { this(n, null); }
+
+        /** An error token whose error is at errorPos, within the token */
+        public LexError(String n, /*@Nullable*/ IPos errorPos) { super(n); this.errorPos = errorPos; }
 
         @Override public String kind() { return "error"; }
+
+        @Override public IPos errorPos() { return errorPos != null ? errorPos : pos(); }
 
         @Override
         public boolean isOK() { return false; }
@@ -485,7 +493,8 @@ public class Lexer implements ILexer {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c >= 128) {
-                return setPos(new LexError("Invalid character: ASCII(decimal) = " + (int)c), pos(start + i, start + i + 1));
+                return setPos(new LexError("Invalid character: ASCII(decimal) = " + (int)c, pos(start + i, start + i + 1)),
+                        tokenPos(start, start + text.length()));
             }
         }
         return null;
@@ -506,7 +515,8 @@ public class Lexer implements ILexer {
     public ILexToken getToken() throws IOException, ParserException {
         ILexToken token = nextToken != null ? nextToken : scanToken();
         nextToken = null;
-        if (sourceEntries != null) sourceEntries.add(token);
+        // The end of input is not recorded: it is not part of any command, and it holds the trailing trivia
+        if (sourceEntries != null && !token.isEOD()) sourceEntries.add(token);
         if (token.isLP()) ++depth;
         else if (token.isRP()) --depth;
         return token;
@@ -646,7 +656,7 @@ public class Lexer implements ILexer {
                                     matched = csr.subSequence(begin,end).toString();
                                     pos = tokenPos(begin,end);
                                     token = invalid == null ? setPos(new LexStringLiteral(smtConfig,matched,true),pos)
-                                            : setPos(new LexError(invalid),invalidPos);
+                                            : setPos(new LexError(invalid,invalidPos),pos);
                                     break;
                                 }
                             } else {
@@ -678,7 +688,7 @@ public class Lexer implements ILexer {
                                 matched = csr.subSequence(begin,end).toString();
                                 pos = tokenPos(begin,end);
                                 token = invalid == null ? setPos(new LexStringLiteral(smtConfig,matched,true),pos)
-                                        : setPos(new LexError(invalid),invalidPos);
+                                        : setPos(new LexError(invalid,invalidPos),pos);
                                 break;
                             } else {
                                 if (c >= ' ' && c <= '~') continue;
@@ -734,6 +744,8 @@ public class Lexer implements ILexer {
                 // FIXME - decide whether to throw exceptions or emit error messages and error tokens
                 throw new SyntaxException(token.pos(),("Invalid string: " + matched));
             } else if ((matched = matcher.group(k=19)) != null) {
+                // The control-X is consumed, so it is recorded as an error token, to be reprinted (#92)
+                if (sourceEntries != null) sourceEntries.add(setPos(new LexError("Input aborted"), tokenPos(matcher.start(k),matcher.end(k))));
                 matcher.region(end,csr.length());
                 throw new AbortInputException();
             } else if ((matched = matcher.group(k=20)) != null) {

@@ -16,6 +16,7 @@ import org.smtlib.IVisitor;
 import org.smtlib.SMT;
 import org.smtlib.command.C_assert;
 import org.smtlib.command.C_comment;
+import org.smtlib.sexpr.ErrorCommand;
 import org.smtlib.sexpr.ILexToken;
 import org.smtlib.sexpr.Parser;
 import org.smtlib.sexpr.Printer;
@@ -150,5 +151,75 @@ public class SourceTokensTests {
         } catch (IVisitor.VisitorException e) {
             Assert.assertTrue(e.getMessage(), e.getMessage().startsWith("A token without source"));
         }
+    }
+
+    /** Each call of parseCommand: the source text of its ErrorCommand (or "-") and of its command (or "-") */
+    private static List<String> calls(SMT.Configuration config, String text) throws Exception {
+        config.log.clearListeners();
+        Parser p = new Parser(config, config.smtFactory.createSource(text, null));
+        List<String> calls = new ArrayList<>();
+        while (true) {
+            ICommand c = p.parseCommand();
+            ErrorCommand e = p.errorCommand();
+            if (c == null && e == null && p.isEOD()) break;
+            calls.add((e == null ? "-" : SourcePrinter.write(config, e)) + " | " + (c == null ? "-" : SourcePrinter.write(config, c)));
+        }
+        return calls;
+    }
+
+    @Test
+    public void failedCommandIsAnErrorCommand() throws Exception {
+        Assert.assertEquals(List.of("(assert (f x) junk) | -", "- | (check-sat)"),
+                calls(config(true), "(assert (f x) junk) (check-sat)"));
+        Assert.assertEquals(List.of("(frob 1 (2)) | -", "- | (check-sat)"),
+                calls(config(true), "(frob 1 (2)) (check-sat)"));
+    }
+
+    @Test
+    public void strayTokensAreAnErrorCommand() throws Exception {
+        Assert.assertEquals(List.of("foo ; c\n  bar | -", "- | (check-sat)"),
+                calls(config(true), "foo ; c\n  bar (check-sat)"));
+    }
+
+    @Test
+    public void unterminatedCommandIsAnErrorCommandWithoutTheEnd() throws Exception {
+        String text = "(assert (and x  ; c\n";
+        Assert.assertEquals(List.of("(assert (and x | -"), calls(config(true), text));
+        SourceTokens.Parsed p = SourceTokens.parse(config(true), text);
+        Assert.assertEquals(text, SourceTokens.reprint(config(true), p));
+    }
+
+    @Test
+    public void abortedInputPrecedesTheNextCommand() throws Exception {
+        String text = "(push\n\u0018\n(push 1)";
+        Assert.assertEquals(List.of("(push\n\u0018 | (push 1)"), calls(config(true), text));
+    }
+
+    @Test
+    public void noErrorCommandWithoutSourceTokens() throws Exception {
+        Assert.assertEquals(List.of("- | -", "- | (check-sat)"), calls(config(false), "(assert (f x) junk) (check-sat)"));
+    }
+
+    @Test
+    public void errorCommandHasNoCanonicalFormAndDoesNotExecute() throws Exception {
+        SMT.Configuration config = config(true);
+        Parser p = new Parser(config, config.smtFactory.createSource("(assert junk junk)", null));
+        config.log.clearListeners();
+        Assert.assertNull(p.parseCommand());
+        ErrorCommand e = p.errorCommand();
+        Assert.assertTrue(Printer.write(config, e), Printer.write(config, e).startsWith("<<ERROR"));
+        Assert.assertTrue(e.execute(new org.smtlib.solvers.Solver_test(config, (String) null)).isError());
+        Assert.assertEquals("(assert junk junk)", e.toString());
+    }
+
+    @Test
+    public void invalidCharacterTokenSpansItsTextButReportsTheCharacter() throws Exception {
+        SMT.Configuration config = config(true);
+        Parser p = new Parser(config, config.smtFactory.createSource(" \"a\u0001b\"", null));
+        ILexToken t = p.getToken();
+        Assert.assertTrue(t.isError());
+        Assert.assertEquals("\"a\u0001b\"| ", t.sourceText() + "|" + t.leadingTrivia());
+        Assert.assertEquals(3, t.errorPos().charStart());
+        Assert.assertEquals(4, t.errorPos().charEnd());
     }
 }

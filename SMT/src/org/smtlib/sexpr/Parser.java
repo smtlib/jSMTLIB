@@ -174,12 +174,14 @@ public class Parser extends Lexer implements IParser {
         commandHasError = false;
         commandHasLexicalError = false;
         Command command = null;
+        errorCommand = null;
+        // Recorded across retries after an abort, so the aborted input goes into errorCommand
+        sourceEntries = smtConfig.sourceTokens ? new java.util.ArrayList<>() : null;
         try {
             while (true) { // The while loop is just so that AbortInputException can cause a retry
                 // After an error, the rest of the command is skipped, back to this depth: through the
                 // command's closing parenthesis, however deeply nested the error is (#238)
                 int commandDepth = depth;
-                sourceEntries = smtConfig.sourceTokens ? new java.util.ArrayList<>() : null;
                 try {
                     ILexToken rp = null;
                     boolean atEnd = isEOD();
@@ -353,9 +355,41 @@ public class Parser extends Lexer implements IParser {
             smtConfig.log.logError(lastError);
         } finally {
             smtConfig.topLevel = savedTopLevel;
+            if (sourceEntries != null) errorCommand = errorCommand(sourceEntries);
             sourceEntries = null;
         }
         return command;
+    }
+
+    /** The input the last call of parseCommand consumed that is not in the command it returned,
+     *  which precedes that command (all of the consumed input if it returned null), when
+     *  SMT.Configuration.sourceTokens is set; else null (#92, #116) */
+    private /*@Nullable*/ ErrorCommand errorCommand;
+
+    /** The input the last call of parseCommand consumed that is not in the command it returned: a
+     *  command that failed to parse, stray tokens, or input aborted by control-X. It precedes that
+     *  command (and is all of the consumed input if parseCommand returned null). Null if there is
+     *  none, or if SMT.Configuration.sourceTokens is not set (#92, #116) */
+    public /*@Nullable*/ ErrorCommand errorCommand() {
+        return errorCommand;
+    }
+
+    /** An ErrorCommand holding the recorded entries that are not commands, or null if there are none */
+    private static /*@Nullable*/ ErrorCommand errorCommand(List<Object> entries) {
+        List<Object> skipped = new ArrayList<>(entries.size());
+        for (Object e : entries) if (!(e instanceof ICommand)) skipped.add(e);
+        if (skipped.isEmpty()) return null;
+        IPos first = position(skipped.get(0));
+        IPos last = position(skipped.get(skipped.size() - 1));
+        ErrorCommand c = new ErrorCommand();
+        c.setPos(new Pos(first.charStart(), last.charEnd(), first.source()));
+        c.setSourceElements(List.copyOf(skipped));
+        return c;
+    }
+
+    /** The position of a recorded token or node */
+    private static IPos position(Object entry) {
+        return entry instanceof ILexToken t ? t.pos() : ((IPos.IPosable)entry).pos();
     }
 
     /** A helper check, called by command-specific parse methods in which the commands have no arguments */
@@ -407,7 +441,7 @@ public class Parser extends Lexer implements IParser {
                 smtConfig.topLevel = saved;
             }
         } 
-        if (t.isError()) throw new ParserException(t.pos(), lexMessage(t));
+        if (t.isError()) throw new ParserException(t.errorPos(), lexMessage(t));
         if (!(t instanceof ISexpr)) {
             throw new ParserException(t.pos(),"Token is not an S-expression token: " + t.getClass());
         }
@@ -443,7 +477,7 @@ public class Parser extends Lexer implements IParser {
                 seq = new Sexpr.Seq();
                 lp = token;
             } else if (token.isError()) {
-                throw new ParserException(token.pos(), lexMessage(token));
+                throw new ParserException(token.errorPos(), lexMessage(token));
             } else if (token instanceof ISexpr) {
                 seq.sexprs().add((ISexpr)token);
             } else {
@@ -554,7 +588,7 @@ public class Parser extends Lexer implements IParser {
         //        ( ( as ...
         if (!isLP()) {
             ILexToken token = getToken();
-            if (token instanceof SMTExpr.Error) throw new ParserException(token.pos(), lexMessage(token));
+            if (token instanceof SMTExpr.Error) throw new ParserException(token.errorPos(), lexMessage(token));
             if (token instanceof IExpr) return (IExpr)token; // FIXME - do we need to check that this is just a literal or symbol
             throw error(token.pos(), "Expected an expression here");
         }
@@ -749,7 +783,7 @@ public class Parser extends Lexer implements IParser {
             token = getToken();
             return (Symbol)token;
         }
-        if (token instanceof SMTExpr.Error) throw new ParserException(token.pos(), lexMessage(token));
+        if (token instanceof SMTExpr.Error) throw new ParserException(token.errorPos(), lexMessage(token));
         if (msg != null) throw error(token, msg);
         throw new ParserException(token.pos(), null);
     }
@@ -934,7 +968,7 @@ public class Parser extends Lexer implements IParser {
             }
             ILexToken t = getToken();
             if (t.isError()) {
-                throw new ParserException(t.pos(), lexMessage(t));
+                throw new ParserException(t.errorPos(), lexMessage(t));
             }
             if (t instanceof IKeyword) {
                 throw new ParserException(t.pos(), "Expected an attribute value here, instead of a " + t.kind());
@@ -978,7 +1012,7 @@ public class Parser extends Lexer implements IParser {
         } else {
             if (!isLP()) {
                 ILexToken t = getToken();
-                if (t.isError()) throw new ParserException(t.pos(), lexMessage(t));
+                if (t.isError()) throw new ParserException(t.errorPos(), lexMessage(t));
                 checkNotReserved(t);
                 if (t instanceof IAttributeValue) {
                     IAttributeValue v = (IAttributeValue)t;
@@ -1260,7 +1294,7 @@ public class Parser extends Lexer implements IParser {
     /** Creates a ParserException from the given token and message; callers should throw the result.
      *  If the token is a lexical error token, the exception carries the lexer's message instead. */
     public ParserException error(ILexToken token, String msg) {
-        if (token.isError()) return new ParserException(token.pos(), lexMessage(token));
+        if (token.isError()) return new ParserException(token.errorPos(), lexMessage(token));
         return new ParserException(token.pos(), msg.replace("#", token.kind()));
     }
 

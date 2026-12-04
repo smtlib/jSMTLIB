@@ -19,7 +19,8 @@ final class SourceTokens {
 
     private SourceTokens() {}
 
-    /** The commands of a parsed script, with whether any error was reported, and the parser at its end */
+    /** The commands of a parsed script, including the ErrorCommands for input that did not parse, in
+     *  source order; whether any error was reported; and the parser at its end */
     record Parsed(List<ICommand> commands, boolean hasError, Parser parser) {}
 
     /** Parses text command by command with the given configuration, reporting errors to nobody */
@@ -33,6 +34,7 @@ final class SourceTokens {
         ICommand c;
         while (true) {
             c = parser.parseCommand();
+            if (parser.errorCommand() != null) commands.add(parser.errorCommand());
             if (parser.commandHasError()) hasError = true;
             if (c == null) {
                 if (parser.isEOD()) break;

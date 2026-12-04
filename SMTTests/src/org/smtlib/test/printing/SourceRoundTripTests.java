@@ -7,7 +7,6 @@ import java.util.Collection;
 import java.util.List;
 
 import org.junit.Assert;
-import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized.Parameters;
@@ -21,10 +20,10 @@ import org.smtlib.sexpr.Printer;
 import org.smtlib.sexpr.SourcePrinter;
 
 /**
- * Every script of the printing corpus (see ScriptTextPropertyTests) that parses without error reprints
+ * Every script of the printing corpus (see ScriptTextPropertyTests) reprints
  * exactly from its parse tree (#92); and every node that owns tokens prints as the source text of its
- * position, as does every token in it printed alone. Scripts with errors are skipped (as assumption failures)
- * until error nodes keep skipped tokens. Without source tokens, every parsed command prints as Printer prints it.
+ * position, as does every token in it printed alone; input that did not parse is in ErrorCommands. Without
+ * source tokens, every parsed command prints as Printer prints it.
  */
 @RunWith(ParameterizedWithNames.class)
 public class SourceRoundTripTests {
@@ -45,7 +44,6 @@ public class SourceRoundTripTests {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
         SourceTokens.Parsed parsed = SourceTokens.parse(config, text);
-        Assume.assumeFalse("parse error", parsed.hasError());
         // Input ends at an end-of-input character (control-D), if any
         IPos end = parsed.parser().peekToken().pos();
         String input = text.substring(0, Math.min(text.length(), end.charStart() + parsed.parser().peekToken().sourceText().length()));

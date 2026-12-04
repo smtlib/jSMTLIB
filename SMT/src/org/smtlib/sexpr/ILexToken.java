@@ -23,6 +23,9 @@ public interface ILexToken {
     /** Returns true if this token signals the end of the input. */
     default boolean isEOD() { return false; }
 
+    /** Where an error token's error is: the token itself, or a character within it */
+    default /*@Nullable*/ IPos errorPos() { return pos(); }
+
     /** Where this token's leading white space and comments begin in its source: its own start if they
      *  were not kept (see SMT.Configuration.sourceTokens), or -1 if it has no position */
     default int triviaStart() {
