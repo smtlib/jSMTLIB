@@ -3,6 +3,6 @@ success
 success
 (:authors "David R. Cok")
 success
-(:version "0.18.0")
+(:version "0.19.0")
 success
 (:error-behavior continued-execution)
