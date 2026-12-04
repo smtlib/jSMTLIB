@@ -1,0 +1,64 @@
+> requires z3-4.16.0
+> settings {"jsmtlib":{"args":["--solver","z3-4.16.0","--set-option",":produce-models true","--set-option",":produce-unsat-cores true"]}}
+> open model.smt2
+  (no diagnostics)
+> command jsmtlib.session model.smt2
+  null
+> command jsmtlib.model model.smt2
+  error -32602: The document has no session (run it first): file:///lsp-tests/model.smt2
+> run model.smt2
+  solver z3-4.16.0, exit 0, status sat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response success
+  6 response success
+  7 response success
+  8 response sat
+> command jsmtlib.session model.smt2
+  {"solver":"z3-4.16.0","answer":"sat","line":7,"stale":false}
+> command jsmtlib.model model.smt2
+  {"solver":"z3-4.16.0","line":7,"stale":false,"entries":[{"name":"x","parameters":[],"sort":"Int","value":"1","range":{"start":{"line":1,"character":15},"end":{"line":1,"character":16}}},{"name":"y","parameters":[],"sort":"Int","value":"2","range":{"start":{"line":2,"character":13},"end":{"line":2,"character":14}}},{"name":"f","parameters":[{"name":"x!0","sort":"Int"}],"sort":"Int","value":"5","range":{"start":{"line":3,"character":13},"end":{"line":3,"character":14}}}]}
+> command jsmtlib.getValues model.smt2 {"terms":["(+ x y)","(f x)","(g x)"]}
+  {"values":[{"term":"(+ x y)","value":"3"},{"term":"(f x)","value":"5"},{"term":"(g x)","error":"line 1 column 17: unknown constant g (Int) "}]}
+> command jsmtlib.unsatCore model.smt2
+  error -32602: The session's last answer is sat, not unsat
+> command jsmtlib.nextModel model.smt2
+  {"solver":"z3-4.16.0","answer":"sat","line":7,"stale":false}
+> lenses model.smt2
+  8:1-8:12 sat (z3-4.16.0)  Run z3-4.16.0
+  8:1-8:12 Show model [command="(get-model)"]
+> command jsmtlib.nextModel model.smt2
+  {"solver":"z3-4.16.0","answer":"unsat","line":7,"stale":false}
+> command jsmtlib.model model.smt2
+  error -32602: The session's last answer is unsat, not sat
+> open core.smt2
+  (no diagnostics)
+> run core.smt2
+  solver z3-4.16.0, exit 0, status unsat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response success
+  6 response success
+  7 response unsat
+  8 response (:name "Z3")
+> command jsmtlib.unsatCore core.smt2
+  {"solver":"z3-4.16.0","line":6,"stale":false,"kind":"names","core":[{"name":"pos","range":{"start":{"line":2,"character":8},"end":{"line":2,"character":30}},"assertion":{"start":{"line":2,"character":0},"end":{"line":2,"character":31}}},{"name":"neg","range":{"start":{"line":5,"character":8},"end":{"line":5,"character":30}},"assertion":{"start":{"line":5,"character":0},"end":{"line":5,"character":31}}}],"named":[{"name":"pos","range":{"start":{"line":2,"character":8},"end":{"line":2,"character":30}},"assertion":{"start":{"line":2,"character":0},"end":{"line":2,"character":31}}},{"name":"small","range":{"start":{"line":3,"character":8},"end":{"line":3,"character":33}},"assertion":{"start":{"line":3,"character":0},"end":{"line":3,"character":34}}},{"name":"neg","range":{"start":{"line":5,"character":8},"end":{"line":5,"character":30}},"assertion":{"start":{"line":5,"character":0},"end":{"line":5,"character":31}}}]}
+> command jsmtlib.coreScript core.smt2
+  {"text":"(set-logic QF_LIA)\n(declare-fun x () Int)\n(assert (! (> x 0) :named pos))\n; not in the core: (assert (! (< x 10) :named small))\n(assert (>= x (- 5)))\n(assert (! (< x 0) :named neg))\n(check-sat)\n"}
+> command jsmtlib.model core.smt2
+  error -32602: The session's last answer is unsat, not sat
+> open assuming.smt2
+  (no diagnostics)
+> run assuming.smt2 ["--set-option",":produce-unsat-assumptions true"]
+  solver z3-4.16.0, exit 0, status unsat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response unsat
+> command jsmtlib.unsatCore assuming.smt2
+  {"solver":"z3-4.16.0","line":4,"stale":false,"kind":"assumptions","core":[{"name":"p","range":{"start":{"line":4,"character":21},"end":{"line":4,"character":22}},"assertion":{"start":{"line":4,"character":0},"end":{"line":4,"character":32}}},{"name":"(not q)","range":{"start":{"line":4,"character":23},"end":{"line":4,"character":30}},"assertion":{"start":{"line":4,"character":0},"end":{"line":4,"character":32}}}],"named":[]}

@@ -140,6 +140,9 @@ public class SMTWorkspaceService implements WorkspaceService {
         if (RunReport.DESCRIBE_OPTIONS.equals(command)) {
             return CompletableFuture.completedFuture(configuration.describeOptions());
         }
+        if (Solvers.LIST.equals(command)) {
+            return CompletableFuture.completedFuture(Solvers.list(configuration));
+        }
         if (RunReport.RUN_BATCH.equals(command)) {
             if (arg == null) return invalid(command + " expects an argument { \"uris\": [...] } or { \"folder\": ... }");
             return textDocumentService.runs().runBatch(arg, params.getWorkDoneToken());
@@ -162,6 +165,31 @@ public class SMTWorkspaceService implements WorkspaceService {
                 }
                 case RunReport.CANCEL_RUN:
                     return CompletableFuture.completedFuture(textDocumentService.runs().cancelRun(uri));
+                case Explore.SESSION:
+                    return textDocumentService.explore().session(uri);
+                case Explore.MODEL:
+                    return textDocumentService.explore().model(uri);
+                case Explore.GET_VALUES: {
+                    List<String> terms = new java.util.ArrayList<>();
+                    if (arg.get("terms") instanceof com.google.gson.JsonArray a) {
+                        for (var e : a) {
+                            if (e instanceof JsonPrimitive t && t.isString()) terms.add(t.getAsString());
+                        }
+                    }
+                    if (terms.isEmpty()) return invalid(command + " expects \"terms\": a non-empty array of terms");
+                    return textDocumentService.explore().getValues(uri, terms);
+                }
+                case Explore.NEXT_MODEL:
+                    return textDocumentService.explore().nextModel(uri);
+                case Explore.UNSAT_CORE:
+                    return textDocumentService.explore().unsatCore(uri);
+                case Explore.CORE_SCRIPT:
+                    return textDocumentService.explore().coreScript(uri);
+                case Solvers.COMPARE: {
+                    Runs runs = textDocumentService.runs();
+                    return Solvers.compare(uri, arg, configuration, textDocumentService, runs.client(),
+                            runs.progressCreate(), params.getWorkDoneToken(), runs.executor());
+                }
                 default:
                     return invalid("Unknown command: " + command);
             }

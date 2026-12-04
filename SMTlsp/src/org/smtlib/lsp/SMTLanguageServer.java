@@ -75,13 +75,18 @@ public class SMTLanguageServer implements LanguageServer, LanguageClientAware {
         textDocumentService.setPull(pull, pull && ws != null && ws.getDiagnostics() != null
                 && Boolean.TRUE.equals(ws.getDiagnostics().getRefreshSupport()));
         caps.setCodeLensProvider(new CodeLensOptions(false));
+        caps.setInlayHintProvider(Boolean.TRUE);
+        caps.setCodeActionProvider(new CodeActionOptions(List.of(CodeActionKind.RefactorRewrite, CodeActionKind.Source)));
         caps.setExecuteCommandProvider(new ExecuteCommandOptions(
                 List.of(RunReport.RUN_SOLVER, RunReport.CANCEL_RUN, RunReport.RUN_BATCH, RunReport.DESCRIBE_OPTIONS,
-                        RunReport.QUERY)));
+                        RunReport.QUERY, Explore.SESSION, Explore.MODEL, Explore.GET_VALUES, Explore.NEXT_MODEL,
+                        Explore.UNSAT_CORE, Explore.CORE_SCRIPT, Solvers.LIST, Solvers.COMPARE)));
 
         var workspace = params.getCapabilities() == null ? null : params.getCapabilities().getWorkspace();
         textDocumentService.runs().setCodeLensRefresh(workspace != null && workspace.getCodeLens() != null
                 && Boolean.TRUE.equals(workspace.getCodeLens().getRefreshSupport()));
+        textDocumentService.runs().setInlayHintRefresh(workspace != null && workspace.getInlayHint() != null
+                && Boolean.TRUE.equals(workspace.getInlayHint().getRefreshSupport()));
         var window = params.getCapabilities() == null ? null : params.getCapabilities().getWindow();
         textDocumentService.runs().setProgressCreate(window != null
                 && Boolean.TRUE.equals(window.getWorkDoneProgress()));

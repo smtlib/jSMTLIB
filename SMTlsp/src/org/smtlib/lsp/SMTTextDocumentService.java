@@ -54,17 +54,24 @@ public final class SMTTextDocumentService implements TextDocumentService {
     /** The latest text of each open document */
     private final ConcurrentHashMap<String, String> texts = new ConcurrentHashMap<>();
     private final Runs runs;
+    private final Explore explore;
 
     private volatile LanguageClient client;
 
     public SMTTextDocumentService(ServerConfiguration configuration) {
         this.configuration = configuration;
         this.runs = new Runs(configuration, this);
+        this.explore = new Explore(this, runs.executor());
     }
 
     public void connect(LanguageClient client) {
         this.client = client;
         runs.connect(client);
+    }
+
+    /** Exploring the results of the documents' sessions */
+    Explore explore() {
+        return explore;
     }
 
     /** The solver runs of the documents */
@@ -75,6 +82,22 @@ public final class SMTTextDocumentService implements TextDocumentService {
     /** The latest text of the open document, or null if it is not open */
     String text(String uri) {
         return texts.get(uri);
+    }
+
+    /** The document as last parsed, or null if it is not open */
+    ParsedDocument parsed(String uri) {
+        return documents.get(uri);
+    }
+
+    /** The text parsed as the document's (unchecked), under the configuration */
+    ParsedDocument parse(String uri, String text) {
+        ParsedDocument doc = documents.get(uri);
+        if (doc != null && doc.text().equals(text)) return doc;
+        try {
+            return DocumentParser.parse(uri, text, configuration.args(List.of()), List.of());
+        } catch (ServerConfiguration.ConfigurationException e) {
+            throw new IllegalStateException(e);   // the configuration was checked when it was set
+        }
     }
 
     /** The number of check-sat commands in the document's text */
@@ -522,6 +545,111 @@ public final class SMTTextDocumentService implements TextDocumentService {
     }
 
     // -----------------------------------------------------------------------
+    // Inlay hints and code actions
+    // -----------------------------------------------------------------------
+
+    /** After a sat answer that still applies, each declared constant's value in the model, after its
+     *  declaration */
+    @Override
+    public CompletableFuture<List<InlayHint>> inlayHint(InlayHintParams params) {
+        String uri = params.getTextDocument().getUri();
+        ParsedDocument doc = documents.get(uri);
+        SolverRunner session = runs.session(uri);
+        if (doc == null || session == null || !"sat".equals(session.lastAnswer())
+                || !doc.text().startsWith(session.runText())) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        return CompletableFuture.supplyAsync(() -> {
+            List<InlayHint> hints = new ArrayList<>();
+            org.smtlib.IPrinter printer = new org.smtlib.SMT().smtConfig.defaultPrinter;
+            try {
+                for (ICommand cmd : doc.commands()) {
+                    org.smtlib.IExpr.ISymbol sym = cmd instanceof ICommand.Ideclare_const c ? c.symbol()
+                            : cmd instanceof ICommand.Ideclare_fun f && f.argSorts().isEmpty() ? f.symbol() : null;
+                    if (sym == null || cmd.pos() == null) continue;
+                    Range r = PositionUtils.toRange(cmd.pos());
+                    if (!overlaps(r, params.getRange())) continue;
+                    String value = explore.constantValue(session, printer.toString(sym));
+                    if (value == null) continue;
+                    InlayHint h = new InlayHint(r.getEnd(), Either.forLeft("= " + value));
+                    h.setPaddingLeft(true);
+                    hints.add(h);
+                }
+            } catch (RuntimeException e) {
+                return List.<InlayHint>of();   // no model (e.g. :produce-models not set): no hints
+            }
+            return hints;
+        }, runs.executor());
+    }
+
+    private static boolean overlaps(Range a, Range b) {
+        return b == null || !(before(a.getEnd(), b.getStart()) || before(b.getEnd(), a.getStart()));
+    }
+
+    private static boolean before(Position p, Position q) {
+        return p.getLine() < q.getLine() || (p.getLine() == q.getLine() && p.getCharacter() < q.getCharacter());
+    }
+
+    /** Naming assertions, so that they can appear in an unsat core: the one at the range, or all */
+    @Override
+    public CompletableFuture<List<Either<Command, CodeAction>>> codeAction(CodeActionParams params) {
+        String uri = params.getTextDocument().getUri();
+        ParsedDocument doc = documents.get(uri);
+        List<Either<Command, CodeAction>> actions = new ArrayList<>();
+        if (doc == null) return CompletableFuture.completedFuture(actions);
+        List<ICommand.Iassert> unnamed = new ArrayList<>();
+        for (ICommand cmd : doc.commands()) {
+            if (cmd instanceof ICommand.Iassert a && a.pos() != null && a.expr().pos() != null && !isNamed(a.expr())) {
+                unnamed.add(a);
+            }
+        }
+        if (unnamed.isEmpty()) return CompletableFuture.completedFuture(actions);
+        java.util.Set<String> used = new java.util.HashSet<>(
+                java.util.Arrays.asList(doc.text().split("[\\s()|]+")));
+        List<String> only = params.getContext() == null ? null : params.getContext().getOnly();
+        boolean wantRewrite = only == null || only.stream().anyMatch(k -> CodeActionKind.RefactorRewrite.startsWith(k));
+        boolean wantSource = only == null || only.stream().anyMatch(k -> CodeActionKind.Source.startsWith(k));
+        for (ICommand.Iassert a : unnamed) {
+            if (!wantRewrite || !overlaps(PositionUtils.toRange(a.pos()), params.getRange())) continue;
+            List<TextEdit> edits = nameEdits(doc, a, java.util.Set.copyOf(used), new java.util.HashSet<>());
+            CodeAction ca = new CodeAction("Name this assertion");
+            ca.setKind(CodeActionKind.RefactorRewrite);
+            ca.setEdit(new WorkspaceEdit(Map.of(uri, edits)));
+            actions.add(Either.forRight(ca));
+        }
+        if (wantSource) {
+            List<TextEdit> edits = new ArrayList<>();
+            java.util.Set<String> taken = new java.util.HashSet<>();
+            for (ICommand.Iassert a : unnamed) edits.addAll(nameEdits(doc, a, used, taken));
+            CodeAction ca = new CodeAction("Name all assertions (for unsat cores)");
+            ca.setKind(CodeActionKind.Source);
+            ca.setEdit(new WorkspaceEdit(Map.of(uri, edits)));
+            actions.add(Either.forRight(ca));
+        }
+        return CompletableFuture.completedFuture(actions);
+    }
+
+    /** Whether the term is (! t ... :named n ...) */
+    private static boolean isNamed(org.smtlib.IExpr e) {
+        if (!(e instanceof org.smtlib.IExpr.IAttributedExpr ae)) return false;
+        for (var attr : ae.attributes()) {
+            if (":named".equals(attr.keyword().value())) return true;
+        }
+        return false;
+    }
+
+    /** The edits wrapping the assertion's term as (! term :named aN), N its 1-based line, made unique */
+    private static List<TextEdit> nameEdits(ParsedDocument doc, ICommand.Iassert a, java.util.Set<String> used,
+            java.util.Set<String> taken) {
+        Range r = PositionUtils.toRange(a.expr().pos());
+        String base = "a" + (r.getStart().getLine() + 1);
+        String name = base;
+        for (int k = 2; used.contains(name) || taken.contains(name); k++) name = base + "_" + k;
+        taken.add(name);
+        return List.of(new TextEdit(new Range(r.getStart(), r.getStart()), "(! "),
+                new TextEdit(new Range(r.getEnd(), r.getEnd()), " :named " + name + ")"));
+    }
+
     // Code lenses
     // -----------------------------------------------------------------------
 

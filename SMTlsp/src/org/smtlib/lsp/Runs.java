@@ -62,6 +62,7 @@ final class Runs {
     private volatile LanguageClient client;
     private volatile boolean codeLensRefresh = false;
     private volatile boolean progressCreate = false;
+    private volatile boolean inlayHintRefresh = false;
 
     Runs(ServerConfiguration configuration, SMTTextDocumentService documents) {
         this.configuration = configuration;
@@ -77,9 +78,35 @@ final class Runs {
         codeLensRefresh = supported;
     }
 
+    /** Whether the client accepts workspace/inlayHint/refresh */
+    void setInlayHintRefresh(boolean supported) {
+        inlayHintRefresh = supported;
+    }
+
     /** Whether the client accepts window/workDoneProgress/create */
     void setProgressCreate(boolean supported) {
         progressCreate = supported;
+    }
+
+    /** Runs tasks of the server's runs and queries */
+    ExecutorService executor() {
+        return executor;
+    }
+
+    /** The client, once connected */
+    LanguageClient client() {
+        return client;
+    }
+
+    /** Whether the client accepts window/workDoneProgress/create */
+    boolean progressCreate() {
+        return progressCreate;
+    }
+
+    /** Sets (or, with null, removes) what cancelling the progress token stops */
+    void onCancel(String key, Runnable cancel) {
+        if (cancel == null) cancels.remove(key);
+        else cancels.put(key, cancel);
     }
 
     /** The result of the last run of the document, if it has not changed since */
@@ -271,9 +298,11 @@ final class Runs {
                 RunReport.summary(result)));
     }
 
-    private void refreshCodeLenses() {
+    /** Asks the client to fetch the code lenses and inlay hints again (a run or query changed the answers) */
+    void refreshCodeLenses() {
         LanguageClient c = client;
         if (c != null && codeLensRefresh) c.refreshCodeLenses();
+        if (c != null && inlayHintRefresh) c.refreshInlayHints();
     }
 
     // -----------------------------------------------------------------------

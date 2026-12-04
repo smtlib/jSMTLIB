@@ -178,6 +178,11 @@ public class GoldenTest extends ProtocolTestBase {
                 didChange(uri(w[0]), 2, read(w[1]));
                 printDiagnostics(w[0]);
             }
+            case "edit" -> {
+                // as change, without waiting for the recheck
+                String[] w = rest.split("\\s+");
+                didChange(uri(w[0]), 2, read(w[1]));
+            }
             case "diagnostics" -> printDiagnostics(rest);
             case "close" -> {
                 didClose(uri(rest));
@@ -437,6 +442,21 @@ public class GoldenTest extends ProtocolTestBase {
                     out.append('\n');
                 }
             }
+            case "command", "compare" -> {
+                // command <name> <f> [<json>]; compare <f> <json>: jsmtlib.compareSolvers
+                String[] w = rest.split("\\s+", command.equals("command") ? 3 : 2);
+                String name = command.equals("command") ? w[0] : "jsmtlib.compareSolvers";
+                int k = command.equals("command") ? 1 : 0;
+                JsonObject arg = w.length > k + 1
+                        ? com.google.gson.JsonParser.parseString(w[k + 1]).getAsJsonObject() : new JsonObject();
+                arg.addProperty("uri", uri(w[k]));
+                int id = client.sendRequest("workspace/executeCommand",
+                        "{\"command\":\"" + name + "\",\"arguments\":[" + arg + "]}");
+                JsonObject resp = client.responseTo(id, RUN_TIMEOUT, TimeUnit.SECONDS);
+                assertNotNull("no response to " + name + "; stderr:\n" + stderr(), resp);
+                if (command.equals("command")) printResponse(resp);
+                else printCompare(resp);
+            }
             case "request" -> {
                 String[] w = rest.split("\\s+", 2);
                 int id = client.sendRequest(w[0], w.length > 1 ? w[1] : null);
@@ -494,6 +514,40 @@ public class GoldenTest extends ProtocolTestBase {
                 if (f.getKey().equals("uri") || f.getKey().equals("milliseconds")) continue;
                 out.append(' ').append(f.getKey()).append('=')
                    .append(f.getValue().isJsonNull() ? "null" : f.getValue().getAsString());
+            }
+            out.append('\n');
+        }
+    }
+
+    /** A comparison: per solver its outcome, with its answers by 1-based line and its number of errors (not
+     *  its time, nor the errors' text, which names paths) */
+    private void printCompare(JsonObject resp) {
+        if (resp.has("error")) {
+            printError(resp.getAsJsonObject("error"));
+            return;
+        }
+        JsonObject r = resp.getAsJsonObject("result");
+        if (r.get("cancelled").getAsBoolean()) out.append("  cancelled\n");
+        for (JsonElement e : r.getAsJsonArray("results")) {
+            JsonObject d = e.getAsJsonObject();
+            out.append("  ").append(d.get("solver").getAsString());
+            for (var f : d.entrySet()) {
+                switch (f.getKey()) {
+                    case "solver", "milliseconds" -> { }
+                    case "answers" -> {
+                        out.append(" answers=");
+                        String sep = "";
+                        for (JsonElement a : f.getValue().getAsJsonArray()) {
+                            JsonObject ao = a.getAsJsonObject();
+                            out.append(sep).append(ao.get("line").getAsInt() + 1).append(':')
+                               .append(ao.get("answer").getAsString());
+                            sep = ",";
+                        }
+                    }
+                    case "errors" -> out.append(" errors=").append(f.getValue().getAsJsonArray().size());
+                    default -> out.append(' ').append(f.getKey()).append('=')
+                            .append(f.getValue().isJsonNull() ? "null" : f.getValue().getAsString());
+                }
             }
             out.append('\n');
         }
