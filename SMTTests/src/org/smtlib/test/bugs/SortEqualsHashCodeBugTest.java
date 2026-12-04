@@ -16,37 +16,20 @@ import org.smtlib.ISort.IFamily;
 import org.smtlib.SMT;
 
 /**
- * Pins down impl/Sort.java's {@code Application.equals()} (around line 246) vs.
- * {@code hashCode()} (around line 339): {@code equals()} expands sort abbreviations before
- * comparing ({@code expand().equalsNoExpand(...)}), so a user-defined alias and its literal
- * expansion are equal -- but {@code hashCode()} is computed directly from the unexpanded
- * sort ID and parameters. A textbook equals/hashCode contract violation: two objects that are
- * {@code .equals()} need not have the same {@code .hashCode()}.
+ * A user-defined alias and its expansion are the same sort ({@code sameSort} expands abbreviations before
+ * comparing), in both directions. Originally (#70) this pinned down that {@code Application.hashCode()}
+ * mirrored the expanding {@code equals()}; since #187 node equality is identity, and the content comparison
+ * is {@code sameSort}.
  * <p>
- * Built directly via the sort factory (an abbreviation "MyAlias" for a 0-ary family "Base",
- * both self-contained -- {@code IApplication.expand()} only requires {@code definition()} to
- * have been set, not a full symbol table/type-checking pass), rather than through
- * define-sort/declare-fun and a real parse.
- * <p>
- * Not currently exploited (no existing {@code HashSet<ISort>}/{@code HashMap<ISort,...>} was
- * found in the codebase), but would have silently broken the moment any future caller put
- * {@code ISort} objects in a hash-based collection for deduplication or caching.
- * <p>
- * Fixed by having {@code hashCode()} expand first too (delegating to the expanded sort's own
- * {@code hashCode()} whenever {@code expand()} returns something other than {@code this}),
- * mirroring {@code equals()}'s own expansion exactly.
- * <p>
- * See <a href="https://github.com/smtlib/jSMTLIB/issues/70">issue #70</a>.
- * <p>
- * Stays a JUnit test: it asserts directly on {@code hashCode()} of an internal data
- * structure, not on anything a script test's stdout/stderr comparison observes.
+ * Built directly via the sort factory (an abbreviation "MyAlias" for a 0-ary family "Base"), rather than
+ * through define-sort and a real parse.
  */
 public class SortEqualsHashCodeBugTest {
 
     @Rule public Timeout timeout = new Timeout(1, TimeUnit.MINUTES);
 
     @Test
-    public void aliasAndItsExpansionHaveEqualHashCodes() throws Exception {
+    public void aliasAndItsExpansionAreTheSameSort() throws Exception {
         SMT.Configuration config = new SMT.Configuration();
         ISymbol baseName = config.exprFactory.symbol("Base");
         INumeral zero = config.exprFactory.numeral(0L);
@@ -63,9 +46,7 @@ public class SortEqualsHashCodeBugTest {
         IApplication aliasApp = config.sortFactory.createSortExpression(aliasName, new ISort[0]);
         aliasApp.definition(aliasAbbrev);
 
-        // The alias and its expansion are equal...
-        Assert.assertEquals(baseApp, aliasApp);
-        // ...so, per the equals/hashCode contract, they must have equal hash codes too.
-        Assert.assertEquals(baseApp.hashCode(), aliasApp.hashCode());
+        Assert.assertTrue(baseApp.sameSort(aliasApp));
+        Assert.assertTrue(aliasApp.sameSort(baseApp));
     }
 }

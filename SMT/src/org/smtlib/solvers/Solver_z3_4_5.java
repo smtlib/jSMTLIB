@@ -76,7 +76,7 @@ public class Solver_z3_4_5 extends Solver_z3_recent {
      *  That case is answered here with the error it carries; after an unknown, z3 answers properly. */
     @Override
     public IResponse get_info(IExpr.IKeyword key) {
-        if (":reason-unknown".equals(key.value()) && !smtConfig.responseFactory.unknown().equals(checkStatus())) {
+        if (":reason-unknown".equals(key.value()) && smtConfig.responseFactory.unknown() != checkStatus()) {
             return smtConfig.responseFactory.error("state of the most recent check-sat command is not known");
         }
         return super.get_info(key);

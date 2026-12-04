@@ -246,7 +246,7 @@ public class Utils {
     static public final ISymbol FALSE = new SMTExpr.Symbol("false".intern());
 
     // The following are canonical ISymbol constants for operator/family names that are
-    // compared structurally (via ISymbol.equals(), never via .toString()) at dispatch
+    // compared by value (via Content.is/Content.same, never via .toString()) at dispatch
     // sites in TypeChecker and the logic/*.java classes. Compare the actual ISymbol
     // expression against these constants, not a String extracted from it.
     // Furthermore, these symbols may have different sorts in different contexts,
@@ -407,15 +407,9 @@ public class Utils {
     final public Map<String, IAttributeValue> defaults = new HashMap<String, IAttributeValue>();
 
 
-    /** The keywords of the standard get-info attributes. */
-    static final public HashSet<IKeyword> infoKeywords = new HashSet<IKeyword>();
-    static {
-        for (IKeyword k : new IKeyword[] { NAME, AUTHORS, VERSION, ERROR_BEHAVIOR,
-                REASON_UNKNOWN, ALL_STATISTICS, ASSERTION_STACK_LEVELS }) {
-            infoKeywords.add(k);
-        }
-
-    }
+    /** The keywords (their values) of the standard get-info attributes. */
+    static final public Set<String> infoKeywords = Set.of(NAME.value(), AUTHORS.value(), VERSION.value(),
+            ERROR_BEHAVIOR.value(), REASON_UNKNOWN.value(), ALL_STATISTICS.value(), ASSERTION_STACK_LEVELS.value());
 
     /** The reason value is not a valid value for the standard set-info attribute key,
      *  or null if it is valid or key is not a standard set-info attribute */
@@ -443,13 +437,8 @@ public class Utils {
         return ok ? null : "The value of " + k + " must be " + expected;
     }
 
-    /** The attributes the standard defines for set-info (any other is allowed, but not standard) */
-    static final public HashSet<IKeyword> setInfoKeywords = new HashSet<IKeyword>();
-    static {
-        for (String k : new String[] { ":smt-lib-version", ":source", ":category", ":license", ":status" }) {
-            setInfoKeywords.add(new org.smtlib.impl.SMTExpr.Keyword(k));
-        }
-    }
+    /** The keywords (their values) the standard defines for set-info (any other is allowed, but not standard) */
+    static final public Set<String> setInfoKeywords = Set.of(":smt-lib-version", ":source", ":category", ":license", ":status");
 
     // /** The values for info characteristics as used for the test solver */
     // public final static Map<String,IAttributeValue> stringInfo = new
@@ -1138,9 +1127,9 @@ public class Utils {
             ISort.IDefinition def = symtab.lookupSort(sym);
             if (def == null || def.intArity() != 0) return null;
             // A par-declared parameter (e.g. A, B in (par (A B) ...)) must be returned as-is,
-            // not wrapped in a fresh sort application: IParameter.equals() is identity-based,
-            // so later substitution/unification needs this to be the very same object that
-            // was bound for this parameter, not a new node that merely refers to it.
+            // not wrapped in a fresh sort application: parameters are compared by the identity of
+            // the declared parameter (IParameter.declared()), so later substitution/unification
+            // needs this to be that object, not a new node that merely refers to it.
             if (def instanceof ISort.IParameter) return (ISort.IParameter) def;
             ISort.IApplication sort = smtConfig.sortFactory.createSortExpression(def.identifier());
             sort.definition(def);

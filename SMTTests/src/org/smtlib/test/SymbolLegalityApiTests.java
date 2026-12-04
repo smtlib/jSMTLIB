@@ -192,27 +192,16 @@ public class SymbolLegalityApiTests {
                 new org.smtlib.command.C_get_info(f.keyword(":")))));
     }
 
-    /** Applications of the same family with different numbers of arguments are not equal (e.g.
+    /** Applications of the same family with different numbers of arguments are not the same sort (e.g.
      *  the ill-sorted (Array Int), which only the API, or text with an arity error, produces) */
     @Test
     public void sortsWithDifferentArityNotEqual() {
         ISort i = config.sortFactory.createSortExpression(f.symbol("Int"));
         ISort a1 = config.sortFactory.createSortExpression(f.symbol("Array"), i);
         ISort a2 = config.sortFactory.createSortExpression(f.symbol("Array"), i, i);
-        Assert.assertFalse(a1.equals(a2));
-        Assert.assertFalse(a2.equals(a1));
-        Assert.assertFalse(a1.equalsNoExpand(a2));
-        Assert.assertFalse(a2.equalsNoExpand(a1));
-        Assert.assertTrue(a2.equals(config.sortFactory.createSortExpression(f.symbol("Array"), i, i)));
-    }
-
-    /** Sort families (e.g. U declared, popped and redeclared) are equal only with equal arities */
-    @Test
-    public void familiesWithDifferentArityNotEqual() {
-        ISort.IFamily u0 = config.sortFactory.createSortFamily(f.symbol("U"), f.numeral(0), null);
-        ISort.IFamily u1 = config.sortFactory.createSortFamily(f.symbol("U"), f.numeral(1), null);
-        Assert.assertFalse(u0.equals(u1));
-        Assert.assertTrue(u0.equals(config.sortFactory.createSortFamily(f.symbol("U"), f.numeral(0), null)));
+        Assert.assertFalse(a1.sameSort(a2));
+        Assert.assertFalse(a2.sameSort(a1));
+        Assert.assertTrue(a2.sameSort(config.sortFactory.createSortExpression(f.symbol("Array"), i, i)));
     }
 
     @Test

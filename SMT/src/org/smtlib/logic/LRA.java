@@ -1,5 +1,7 @@
 package org.smtlib.logic;
 
+import org.smtlib.Content;
+
 import org.smtlib.SMT;
 
 import java.util.Collection;
@@ -26,11 +28,11 @@ public class LRA extends Logic {
         if (expr instanceof IExpr.IDecimal) return true;
         if (!(expr instanceof IExpr.IFcnExpr)) return false;
         IExpr.IFcnExpr f = (IExpr.IFcnExpr)expr;
-        if (Utils.MINUS.equals(f.head()) && f.args().size() == 1) {
+        if (Content.is(f.head(), Utils.MINUS) && f.args().size() == 1) {
             IExpr arg = f.args().get(0);
             return arg instanceof IExpr.INumeral || arg instanceof IExpr.IDecimal;
         }
-        if (Utils.SLASH.equals(f.head()) && f.args().size() == 2) {
+        if (Content.is(f.head(), Utils.SLASH) && f.args().size() == 2) {
             expr = f.args().get(0);
             if (!isInteger(expr)) return false;
             expr = f.args().get(1);
@@ -49,11 +51,11 @@ public class LRA extends Logic {
             @Override
             public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
                 IQualifiedIdentifier fcn = e.head();
-                if (Utils.MULT.equals(fcn)) {
+                if (Content.is(fcn, Utils.MULT)) {
                     List<IExpr> factors = nonCoefficients(e, LRA.this::isConst);
                     if (factors.size() > 1) throw restrictionError(e, "The expression must be linear");
                     for (IExpr f : factors) f.accept(this);
-                } else if (Utils.SLASH.equals(fcn)) {
+                } else if (Content.is(fcn, Utils.SLASH)) {
                     if (!nonCoefficients(e, LRA.this::isConst).isEmpty()) {
                         throw restrictionError(e, "The expression must be linear");
                     }

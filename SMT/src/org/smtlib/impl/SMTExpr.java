@@ -55,17 +55,6 @@ public abstract class SMTExpr implements IExpr {
         @Override
         public int intValue() { return number; }
 
-        /** Equal to any INumeral with the same numeric value */
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof INumeral)) return false;
-            return ((INumeral)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
-
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
     }
@@ -88,17 +77,6 @@ public abstract class SMTExpr implements IExpr {
             super(quoted ? smtConfig.utils.unescape(value) : value);
         }
 
-        /** Equal to any IStringLiteral with the same string value */
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IStringLiteral)) return false;
-            return ((IStringLiteral)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
-
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
 
@@ -111,17 +89,6 @@ public abstract class SMTExpr implements IExpr {
         public Decimal(BigDecimal v) {
             super(v);
         }
-
-        /** Equal to any IDecimal with the same BigDecimal value */
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IDecimal)) return false;
-            return ((IDecimal)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -143,17 +110,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public String kind() { return "keyword"; }
-
-        /** Equal to any IKeyword designating the same abstract keyword. */
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IKeyword)) return false;
-            return ((IKeyword)o).value().equals(value);
-        }
-
-        @Override
-        public int hashCode() { return value.hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -181,21 +137,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public ISort qualifier() { return qualifier; }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IAsIdentifier)) return false;
-            IAsIdentifier p = (IAsIdentifier)o;
-            return this.head().equals(p.head()) &&
-                    this.qualifier().equals(p.qualifier());
-        }
-
-        @Override
-        public int hashCode() {
-            int hash = (head().hashCode() << 4) ^ qualifier().hashCode();
-            return hash;
-        }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -228,38 +169,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public List<IIndex> indices() { return indices; }
-
-        /** The code point of a (_ char H) identifier, or null if this is not one. Leading zeros in H don't
-         *  matter, so (_ char #x41) and (_ char #x041) are equal although their hex literals differ. */
-        static private /*@Nullable*/ BigInteger charCode(IParameterizedIdentifier p) {
-            if (!Utils.CHAR.equals(p.head()) || p.indices().size() != 1) return null;
-            IIndex idx = p.indices().get(0);
-            return idx instanceof IHexLiteral ? ((IHexLiteral)idx).intValue() : null;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IParameterizedIdentifier)) return false;
-            IParameterizedIdentifier p = (IParameterizedIdentifier)o;
-            if (!this.head().equals(p.head())) return false;
-            BigInteger code = charCode(this);
-            if (code != null) return code.equals(charCode(p));
-            if (this.indices().size() != p.indices().size()) return false;
-            for (int i = 0; i < this.indices().size(); i++) {
-                if (!this.indices().get(i).equals(p.indices().get(i))) return false;
-            }
-            return true;
-        }
-
-        @Override
-        public int hashCode() {
-            int hash = head().hashCode();
-            BigInteger code = charCode(this);
-            if (code != null) return (hash << 1) + code.hashCode();
-            for (IIndex idx : indices) hash = (hash << 1) + idx.hashCode();
-            return hash;
-        }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -299,16 +208,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public ISymbol headSymbol() { return this; }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof ISymbol)) return false;
-            return ((ISymbol)o).value().equals(value());
-        }
-
-        @Override
-        public int hashCode() { return value().hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException {
@@ -370,17 +269,6 @@ public abstract class SMTExpr implements IExpr {
         public int length() { return length; }
 
         @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IBinaryLiteral)) return false;
-            IBinaryLiteral b = (IBinaryLiteral)o;
-            return b.length() == length && b.intValue().equals(intValue);
-        }
-
-        @Override
-        public int hashCode() { return 31*length + intValue.hashCode(); }
-
-        @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
     }
 
@@ -403,17 +291,6 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public int length() { return length; }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof IHexLiteral)) return false;
-            IHexLiteral h = (IHexLiteral)o;
-            return h.length() == length && h.intValue().equals(intValue);
-        }
-
-        @Override
-        public int hashCode() { return 31*length + intValue.hashCode(); }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -747,7 +624,7 @@ public abstract class SMTExpr implements IExpr {
         protected ISymbol logicName;
 
         /** The logic's attributes — last occurrence wins for duplicate keywords */
-        protected Map<IKeyword,IAttribute<?>> attributes = new HashMap<IKeyword,IAttribute<?>>();
+        protected Map<String,IAttribute<?>> attributes = new HashMap<String,IAttribute<?>>();
 
         /** All logic attributes in source order, preserving duplicates */
         protected List<IAttribute<?>> attributesList = new ArrayList<>();
@@ -758,7 +635,7 @@ public abstract class SMTExpr implements IExpr {
             this.logicName = name;
             this.attributesList.addAll(attributes);
             for (IAttribute<?> attr: attributes) {
-                this.attributes.put(attr.keyword(),attr);
+                this.attributes.put(attr.keyword().value(),attr);
             }
         }
 
@@ -766,9 +643,9 @@ public abstract class SMTExpr implements IExpr {
         @Override
         public ISymbol logicName() { return logicName; }
 
-        /** The attributes, as a Map, keyed by the keyword in the attribute */
+        /** The attributes, as a Map, keyed by the value of the attribute's keyword */
         @Override
-        public Map<IKeyword,IAttribute<?>> attributes() { return attributes; }
+        public Map<String,IAttribute<?>> attributes() { return attributes; }
 
         @Override
         public List<IAttribute<?>> attributeList() { return attributesList; }
@@ -776,7 +653,7 @@ public abstract class SMTExpr implements IExpr {
         /** The value of a given attribute */
         @Override
         public /*@Nullable*/IAttributeValue value(IKeyword keyword) {
-            IAttribute<?> attr = attributes.get(keyword);
+            IAttribute<?> attr = attributes.get(keyword.value());
             if (attr == null) return null;
             return attr.attrValue();
         }
@@ -801,7 +678,7 @@ public abstract class SMTExpr implements IExpr {
         protected ISymbol theoryName;
 
         /** The theory attributes — last occurrence wins for duplicate keywords */
-        protected Map<IKeyword,IAttribute<?>> attributes = new HashMap<IKeyword,IAttribute<?>>();
+        protected Map<String,IAttribute<?>> attributes = new HashMap<String,IAttribute<?>>();
 
         /** All theory attributes in source order, preserving duplicates */
         protected List<IAttribute<?>> attributesList = new ArrayList<>();
@@ -811,7 +688,7 @@ public abstract class SMTExpr implements IExpr {
             this.theoryName = name;
             this.attributesList.addAll(attributes);
             for (IAttribute<?> attr: attributes) {
-                this.attributes.put(attr.keyword(),attr);
+                this.attributes.put(attr.keyword().value(),attr);
             }
         }
 
@@ -819,9 +696,9 @@ public abstract class SMTExpr implements IExpr {
         @Override
         public ISymbol theoryName() { return theoryName; }
 
-        /** The attributes, as a Map, keyed by the keyword in the attribute */
+        /** The attributes, as a Map, keyed by the value of the attribute's keyword */
         @Override
-        public Map<IKeyword,IAttribute<?>> attributes() { return attributes; }
+        public Map<String,IAttribute<?>> attributes() { return attributes; }
 
         @Override
         public List<IAttribute<?>> attributeList() { return attributesList; }
@@ -829,7 +706,7 @@ public abstract class SMTExpr implements IExpr {
         /** The value of a given attribute (last occurrence wins for duplicate keywords) */
         @Override
         public /*@Nullable*/ IAttributeValue value(IKeyword keyword) {
-            IAttribute<?> attr = attributes.get(keyword);
+            IAttribute<?> attr = attributes.get(keyword.value());
             if (attr == null) return null;
             return attr.attrValue();
         }
@@ -839,7 +716,7 @@ public abstract class SMTExpr implements IExpr {
         public List<IAttributeValue> values(IKeyword keyword) {
             List<IAttributeValue> result = new ArrayList<>();
             for (IAttribute<?> attr : attributesList) {
-                if (attr.keyword().equals(keyword)) {
+                if (Content.same(attr.keyword(), keyword)) {
                     result.add(attr.attrValue());
                 }
             }

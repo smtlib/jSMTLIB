@@ -288,17 +288,17 @@ public class AbstractSolver implements ISolver {
 
     /** Answers a set-option of :print-success locally (it is never sent), else returns null */
     public IResponse checkPrintSuccess(SMT.Configuration smtConfig,IKeyword key, IAttributeValue value) {
-        if (key.equals(printSuccess)) {
+        if (Content.same(key, printSuccess)) {
             // C_set_option.parse() already rejects this eagerly for any text-driven
             // script -- but this method is also reachable directly via
             // smtConfig.commandFactory.set_option(key,value), which bypasses that
             // parse-time check entirely (see issue #41), so a value that isn't literally
             // true/false can't just be assumed to be "false" the way the previous
             // !value.toString().equals("true") check silently did.
-            if (!(Utils.TRUE.equals(value) || Utils.FALSE.equals(value))) {
+            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
                 return smtConfig.responseFactory.error(value.pos(), "The value of the " + key.value() + " option must be 'true' or 'false'");
             }
-            smtConfig.nosuccess = Utils.FALSE.equals(value);
+            smtConfig.nosuccess = Content.is(value, Utils.FALSE);
             return successOrEmpty(smtConfig);
         }
         return null;
@@ -1578,14 +1578,14 @@ public class AbstractSolver implements ISolver {
     protected boolean inSatMode() {
         if (endedByTimeLimit) return false;
         IResponse status = checkStatus();
-        return smtConfig.responseFactory.sat().equals(status) || smtConfig.responseFactory.unknown().equals(status);
+        return smtConfig.responseFactory.sat() == status || smtConfig.responseFactory.unknown() == status;
     }
 
     /** Whether the most recent check command was answered unsat, with the assertion stack unchanged
      *  since: SMT-LIB's unsat mode (false once the whole-run time limit has ended the solver) */
     protected boolean inUnsatMode() {
         if (endedByTimeLimit) return false;
-        return smtConfig.responseFactory.unsat().equals(checkStatus());
+        return smtConfig.responseFactory.unsat() == checkStatus();
     }
 
     /** Returns an error response if, since a check command, the solver has accepted a command of one of
@@ -1612,8 +1612,8 @@ public class AbstractSolver implements ISolver {
         }
         // If asking failed (e.g. the solver has exited), report that rather than claim the option is off
         if (value != null && value.isError()) return value;
-        if (smtConfig.responseFactory.timeout().equals(value)) return value; // the solver's whole-run limit ended it
-        if (!Utils.TRUE.equals(value)) {
+        if (smtConfig.responseFactory.timeout() == value) return value; // the solver's whole-run limit ended it
+        if (!Content.is(value, Utils.TRUE)) {
             return smtConfig.responseFactory.error("The " + commandName + " command is only valid if " + option + " has been enabled");
         }
         return null;
@@ -1622,7 +1622,7 @@ public class AbstractSolver implements ISolver {
     /** Returns an error response unless {@link #checkStatus()} is sat or unknown, else null. */
     protected /*@Nullable*/ IResponse requireSatOrUnknown(String commandName) {
         IResponse status = checkStatus();
-        if (!smtConfig.responseFactory.sat().equals(status) && !smtConfig.responseFactory.unknown().equals(status)) {
+        if (smtConfig.responseFactory.sat() != status && smtConfig.responseFactory.unknown() != status) {
             return smtConfig.responseFactory.error("The " + commandName + " command is only valid immediately after check-sat returned sat or unknown");
         }
         return null;
@@ -1630,7 +1630,7 @@ public class AbstractSolver implements ISolver {
 
     /** Returns an error response unless {@link #checkStatus()} is unsat, else null. */
     protected /*@Nullable*/ IResponse requireUnsat(String commandName, String afterWhat) {
-        if (!smtConfig.responseFactory.unsat().equals(checkStatus())) {
+        if (smtConfig.responseFactory.unsat() != checkStatus()) {
             return smtConfig.responseFactory.error("The " + commandName + " command is only valid immediately after " + afterWhat + " returned unsat");
         }
         return null;
@@ -1837,7 +1837,7 @@ public class AbstractSolver implements ISolver {
         // :print-success is answered client-side (see set_option()); the solver process
         // itself is always left at :print-success true, so asking it directly would
         // always report true regardless of the script's own nosuccess state.
-        if (option.equals(printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        if (Content.same(option, printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         // :regular-output-channel and :diagnostic-output-channel are likewise answered
         // client-side once set (see set_option()): that method only redirects jSMTLIB's own
         // log streams and never forwards the command to the solver process, so forwarding

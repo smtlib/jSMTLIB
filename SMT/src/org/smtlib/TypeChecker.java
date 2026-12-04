@@ -265,7 +265,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 f.shadowsLogic(p.parameter(), false);
                 if (p.sort().accept(f) != null) {
                     // a bound variable, as in a quantifier, so a :named term using it is not closed (#244)
-                    f.currentScope.put(p.parameter(), new Variable(p.parameter(), p.sort(), null, false));
+                    f.currentScope.put(p.parameter().value(), new Variable(p.parameter(), p.sort(), null, false));
                 }
             }
             if (f.result.isEmpty()) {
@@ -273,7 +273,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 if (res != null) {
                     res = expr.accept(f);
                 }
-                if (res != null && !res.equals(result)) {
+                if (res != null && !res.sameSort(result)) {
                     f.error(result.pos(),"Declared sort of the result does not match the sort of the expression: "
                             + symTable.smtConfig.defaultPrinter.toString(result) + " vs. " 
                             + symTable.smtConfig.defaultPrinter.toString(res));
@@ -586,7 +586,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         if (!(head instanceof ISymbol)) return null;
         ISort s;
         IIdentifier declaration;
-        Variable v = currentScope.get((ISymbol)head);
+        Variable v = currentScope.get(((ISymbol)head).value());
         if (v != null) {
             s = v.sort;
             declaration = v.symbol;
@@ -597,7 +597,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         }
         if (s == null) return null;
         ISort x = s.expand();
-        if (!(x instanceof ISort.IApplication && Utils.ARROW.equals(((ISort.IApplication)x).family().headSymbol()))) return null;
+        if (!(x instanceof ISort.IApplication && Content.same(Utils.ARROW, ((ISort.IApplication)x).family().headSymbol()))) return null;
         head.setDeclaration(declaration);
         return s;
     }
@@ -616,7 +616,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         ISort.IApplication se = (ISort.IApplication)s;
         if (!(se.family() instanceof IParameterizedIdentifier)) return false;
         IParameterizedIdentifier pid = (IParameterizedIdentifier)se.family();
-        return Utils.BITVEC_SYM.equals(pid.head());
+        return Content.same(Utils.BITVEC_SYM, pid.head());
     }
 
     /** With Ints and Reals (Reals_Ints), an application that matches no signature as written is
@@ -659,11 +659,11 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     private static final ISymbol INT_SYM = new SMTExpr.Symbol("Int".intern());
 
     private boolean isRealSort(ISort s) {
-        return (s instanceof ISort.IApplication) && REAL_SYM.equals(((ISort.IApplication)s).family().headSymbol());
+        return (s instanceof ISort.IApplication) && Content.same(REAL_SYM, ((ISort.IApplication)s).family().headSymbol());
     }
 
     private boolean isIntSort(ISort s) {
-        return (s instanceof ISort.IApplication) && INT_SYM.equals(((ISort.IApplication)s).family().headSymbol());
+        return (s instanceof ISort.IApplication) && Content.same(INT_SYM, ((ISort.IApplication)s).family().headSymbol());
     }
 
     private int bitvecSize(ISort s) {
@@ -706,12 +706,12 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         ISort.IApplication se = (ISort.IApplication)s;
         if (!(se.family() instanceof IParameterizedIdentifier)) return false;
         IParameterizedIdentifier pid = (IParameterizedIdentifier)se.family();
-        return Utils.FLOATINGPOINT_SYM.equals(pid.head());
+        return Content.same(Utils.FLOATINGPOINT_SYM, pid.head());
     }
 
     private boolean isRoundingMode(ISort s) {
         s = s.expand(); // see isBitVec() above
-        return (s instanceof ISort.IApplication) && Utils.ROUNDINGMODE_SYM.equals(((ISort.IApplication)s).family().headSymbol());
+        return (s instanceof ISort.IApplication) && Content.same(Utils.ROUNDINGMODE_SYM, ((ISort.IApplication)s).family().headSymbol());
     }
 
     private ISort makeFloatingPoint(int eb, int sb) throws IVisitor.VisitorException {
@@ -750,10 +750,10 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             return null;
         }
         if (badSymbol(e)) return null;
-        if (Utils.TRUE.equals(e) || Utils.FALSE.equals(e)) {
+        if (Content.same(Utils.TRUE, e) || Content.same(Utils.FALSE, e)) {
             return save(e,symTable.smtConfig.sortFactory.Bool());
         } else {
-            Variable v = currentScope.get(e);
+            Variable v = currentScope.get(e.value());
             if (v != null) {
                 if (isClosed == null && !v.closed) isClosed = e;
                 for (NamedFrame f: namedFrames) {
@@ -891,7 +891,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             if (k != TheorySignatures.Kind.BV && k != TheorySignatures.Kind.FP) continue;
             if (first == null) {
                 first = argSorts.get(i);
-            } else if (sig.same() && !first.equals(argSorts.get(i))) {
+            } else if (sig.same() && !first.sameSort(argSorts.get(i))) {
                 sortMismatch(first, argSorts.get(i), e);
                 return null;
             }
@@ -902,7 +902,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         if (indices == null) return null;
         ISort result = theoryResult(sig, first, widths, indices, e.pos());
         if (result == null) return null;
-        if (asSort != null && !asSort.equals(result)) {
+        if (asSort != null && !asSort.sameSort(result)) {
             error(e.pos(), name + " has result sort " + pr(result) + ", expected " + pr(asSort) + " (from the `as` qualifier)");
             return null;
         }
@@ -1049,7 +1049,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         List<TheorySignatures.Sig> sigs = TheorySignatures.lookup(e, true, symTable);
         if (sigs != null) return checkTheoryConstant(e, sigs.get(0));
 
-        if (Utils.CHAR.equals(e.head())) {
+        if (Content.same(Utils.CHAR, e.head())) {
                 IFcnSort ssort = symTable.lookup(0,STRING_SYM);
             if (ssort != null) return checkChar(e, ssort.resultSort());
         }
@@ -1067,7 +1067,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         ISort s = e.qualifier().accept(this);
         if (s == null) return null;
         IIdentifier head = e.head();
-        boolean isVariable = head instanceof ISymbol && currentScope.get(head) != null;
+        boolean isVariable = head instanceof ISymbol && currentScope.get(((ISymbol)head).value()) != null;
         if (!isVariable && symTable.lookup(head) != null) {
             // A declared constant, possibly overloaded or par-polymorphic: S selects the declaration
             StringBuilder reason = new StringBuilder();
@@ -1080,7 +1080,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         }
         ISort hs = head.accept(this);
         if (hs == null) return null;
-        if (!hs.equals(s)) {
+        if (!hs.sameSort(s)) {
             error(e.pos(), pr(head) + " has sort " + pr(hs) + ", expected " + pr(s) + " (from the `as` qualifier)");
             return null;
         }
@@ -1182,27 +1182,27 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     }
 
     /** The variables in scope at the current point of the term being checked. */
-    protected Map<ISymbol,Variable> currentScope = new HashMap<ISymbol,Variable>();
+    protected Map<String,Variable> currentScope = new HashMap<String,Variable>();
     /** The saved outer scopes, innermost first. */
-    protected List<Map<ISymbol,Variable>> parameters = new LinkedList<Map<ISymbol,Variable>>();
+    protected List<Map<String,Variable>> parameters = new LinkedList<Map<String,Variable>>();
 
     @Override
     public /*@Nullable*/ ISort visit(IForall e) throws IVisitor.VisitorException {
         if (noVariables(e.parameters(), "forall", e.pos())) return null;
-        Map<ISymbol,Variable> saved = new HashMap<ISymbol,Variable>();
+        Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
         boolean errors = false;
-        Set<ISymbol> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (IExpr.IDeclaration decl : e.parameters()) {
             if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) errors = true;
-            else if (!seen.add(decl.parameter())) {
+            else if (!seen.add(decl.parameter().value())) {
                 error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                 errors = true;
             }
             ISort res = decl.sort().accept(this);
             if (res == null) errors = true;
-            else currentScope.put(decl.parameter(),new Variable(decl.parameter(),decl.sort(),null,false));
+            else currentScope.put(decl.parameter().value(),new Variable(decl.parameter(),decl.sort(),null,false));
         }
         IExpr savedQuantifierBody = quantifierBody;
         try {
@@ -1219,20 +1219,20 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     @Override
     public /*@Nullable*/ ISort visit(IExists e) throws IVisitor.VisitorException {
         if (noVariables(e.parameters(), "exists", e.pos())) return null;
-        Map<ISymbol,Variable> saved = new HashMap<ISymbol,Variable>();
+        Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
         boolean errors = false;
-        Set<ISymbol> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (IExpr.IDeclaration decl : e.parameters()) {
             if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) errors = true;
-            else if (!seen.add(decl.parameter())) {
+            else if (!seen.add(decl.parameter().value())) {
                 error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                 errors = true;
             }
             ISort res = decl.sort().accept(this);
             if (res == null) errors = true;
-            else currentScope.put(decl.parameter(),new Variable(decl.parameter(),decl.sort(),null,false));
+            else currentScope.put(decl.parameter().value(),new Variable(decl.parameter(),decl.sort(),null,false));
         }
         IExpr savedQuantifierBody = quantifierBody;
         try {
@@ -1290,22 +1290,22 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             return null;
         }
         if (noVariables(e.parameters(), "lambda", e.pos())) return null;
-        Map<ISymbol,Variable> saved = new HashMap<ISymbol,Variable>();
+        Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
         boolean errors = false;
-        Set<ISymbol> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         List<ISort> paramSorts = new LinkedList<ISort>();
         for (IExpr.IDeclaration decl : e.parameters()) {
             if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) errors = true;
-            else if (!seen.add(decl.parameter())) {
+            else if (!seen.add(decl.parameter().value())) {
                 error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                 errors = true;
             }
             ISort res = decl.sort().accept(this);
             if (res == null) errors = true;
             else {
-                currentScope.put(decl.parameter(),new Variable(decl.parameter(),decl.sort(),null,false));
+                currentScope.put(decl.parameter().value(),new Variable(decl.parameter(),decl.sort(),null,false));
                 paramSorts.add(decl.sort());
             }
         }
@@ -1327,16 +1327,16 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     @Override
     public /*@Nullable*/ ISort visit(ILet e) throws IVisitor.VisitorException {
         if (noVariables(e.bindings(), "let", e.pos())) return null;
-        Map<ISymbol,Variable> newdecls = new HashMap<ISymbol,Variable>();
-        Map<ISymbol,Variable> saved = new HashMap<ISymbol,Variable>();
+        Map<String,Variable> newdecls = new HashMap<String,Variable>();
+        Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
         try {
             boolean anyErrors = false;
-            Set<ISymbol> seen = new HashSet<>();
+            Set<String> seen = new HashSet<>();
             for (IExpr.IBinding decl : e.bindings()) {
                 if (badSymbol(decl.parameter()) || shadowsLogic(decl.parameter(), false)) anyErrors = true;
-                else if (!seen.add(decl.parameter())) {
+                else if (!seen.add(decl.parameter().value())) {
                     error(decl.parameter().pos(), "Parameter list has a duplicate name: " + pr(decl.parameter()));
                     anyErrors = true;
                 }
@@ -1351,7 +1351,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                 isClosed = isClosed == null ? savedIsClosed : isClosed;
                 if (s == null) anyErrors = true;
                 else {
-                    newdecls.put(decl.parameter(),new Variable(decl.parameter(),s,expr,exprIsClosed));
+                    newdecls.put(decl.parameter().value(),new Variable(decl.parameter(),s,expr,exprIsClosed));
                 }
             }
             if (anyErrors) return null;
@@ -1392,7 +1392,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         Set<String> coveredCtors = new HashSet<>();
 
         for (IExpr.IMatchCase mc : e.cases()) {
-            Map<ISymbol,Variable> saved = new HashMap<ISymbol,Variable>();
+            Map<String,Variable> saved = new HashMap<String,Variable>();
             saved.putAll(currentScope);
             parameters.add(0, saved);
             try {
@@ -1412,7 +1412,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                         if (ctorSort == null) {
                             // Not a nullary constructor of this sort — treat as variable binding
                             if (shadowsLogic(pat.constructor(), false)) anyErrors = true;
-                            currentScope.put(pat.constructor(), new Variable(pat.constructor(), scrutineeSort, null, false));
+                            currentScope.put(pat.constructor().value(), new Variable(pat.constructor(), scrutineeSort, null, false));
                             hasVariableOrWildcard = true;
                         } else {
                             coveredCtors.add(pat.constructor().value());
@@ -1424,7 +1424,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     int arity = pat.params().size();
                     IFcnSort ctorSort = symTable.lookup(arity, pat.constructor());
                     IFcnSort instance = ctorSort == null ? null : symTable.lookupInstance(arity, pat.constructor(), scrutineeSort);
-                    int ctorArity = allCtors.contains(pat.constructor()) ? constructorArity(pat.constructor(), scrutineeSort) : -1;
+                    int ctorArity = Content.contains(allCtors, pat.constructor()) ? constructorArity(pat.constructor(), scrutineeSort) : -1;
                     if (ctorArity == 0 && smtConfig.relax) {
                         // --relax accepts (c) for a nullary constructor c, with the parser's warning
                         coveredCtors.add(pat.constructor().value());
@@ -1467,7 +1467,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                                     error(params.get(i).pos(), "Duplicate variable in match pattern: " + params.get(i).value());
                                     anyErrors = true;
                                 } else {
-                                    currentScope.put(params.get(i), new Variable(params.get(i), argSorts[i], null, false));
+                                    currentScope.put(params.get(i).value(), new Variable(params.get(i), argSorts[i], null, false));
                                 }
                             }
                         }
@@ -1480,7 +1480,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                         anyErrors = true;
                     } else if (resultSort == null) {
                         resultSort = bodySort;
-                    } else if (!resultSort.equals(bodySort)) {
+                    } else if (!resultSort.sameSort(bodySort)) {
                         error(mc.body().pos(),
                                 "Match cases have incompatible sorts: " + pr(resultSort) + " vs. " + pr(bodySort));
                         anyErrors = true;
@@ -1722,7 +1722,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         if (e instanceof ISymbol) return true;
         if (e instanceof IFcnExpr) {
             IFcnExpr f = (IFcnExpr) e;
-            return Utils.NOT.equals(f.head()) && f.args().size() == 1 && f.args().get(0) instanceof ISymbol;
+            return f.head() instanceof ISymbol h && Content.same(Utils.NOT, h) && f.args().size() == 1 && f.args().get(0) instanceof ISymbol;
         }
         return false;
     }
@@ -1738,10 +1738,10 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     private static void validateUniqueDeclarations(SMT.Configuration smtConfig,
             List<IExpr.IDeclaration> params, List<IResponse> errors) {
-        Set<ISymbol> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (IExpr.IDeclaration d : params) {
             if (badSymbol(smtConfig, d.parameter(), errors)) return;
-            if (!seen.add(d.parameter())) {
+            if (!seen.add(d.parameter().value())) {
                 errors.add(smtConfig.responseFactory.error(
                     d.parameter().pos(), "A name is duplicated in the parameter list: " +
                     smtConfig.defaultPrinter.toString(d.parameter())));

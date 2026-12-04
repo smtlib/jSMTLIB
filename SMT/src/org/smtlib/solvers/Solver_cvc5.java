@@ -160,7 +160,7 @@ public class Solver_cvc5 extends AbstractSolver implements ISolver {
     protected IResponse set_option_impl(IExpr.IKeyword key, IAttributeValue value) {
         IResponse r = super.set_option_impl(key, value);
         if ((Utils.PRODUCE_ASSERTIONS.equals(key.value()) || Utils.INTERACTIVE_MODE.equals(key.value())) && !r.isError()) {
-            produceAssertions = Utils.TRUE.equals(value);
+            produceAssertions = Content.is(value, Utils.TRUE);
         }
         return r;
     }

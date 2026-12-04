@@ -70,18 +70,16 @@ public class SortFactoryCoverageTest {
         return u;
     }
 
-    /** FcnSort's equality, hashing, expansion and parameter substitution (#140) */
+    /** FcnSort's comparison (sameSort), expansion and parameter substitution (#140) */
     @Test
     public void fcnSortEqualityAndSubstitution() {
         ISort b = Sort.Bool();
         ISort u = sortU();
         ISort.IFcnSort bu = config.sortFactory.createFcnSort(new ISort[]{b}, u);
         ISort.IFcnSort same = config.sortFactory.createFcnSort(new ISort[]{Sort.Bool()}, sortU());
-        Assert.assertEquals(bu, bu);
-        Assert.assertEquals(bu, same);
-        Assert.assertEquals(bu.hashCode(), same.hashCode());
-        Assert.assertTrue(bu.equalsNoExpand(bu));
-        Assert.assertTrue(bu.equalsNoExpand(same));
+        Assert.assertTrue(bu.sameSort(bu));
+        Assert.assertTrue(bu.sameSort(same));
+        Assert.assertTrue(same.sameSort(bu));
         ISort[] others = {
             config.sortFactory.createFcnSort(new ISort[]{b}, b),      // another result sort
             config.sortFactory.createFcnSort(new ISort[]{b, b}, u),   // another arity
@@ -89,8 +87,7 @@ public class SortFactoryCoverageTest {
             u,                                                        // not a function sort
         };
         for (ISort o: others) {
-            Assert.assertNotEquals(o.toString(), bu, o);
-            Assert.assertFalse(o.toString(), bu.equalsNoExpand(o));
+            Assert.assertFalse(o.toString(), bu.sameSort(o));
         }
         Assert.assertSame(bu, bu.expand());
         // (T) T with T := U is (U) U
@@ -98,7 +95,7 @@ public class SortFactoryCoverageTest {
         Sort.FcnSort tt = (Sort.FcnSort)config.sortFactory.createFcnSort(new ISort[]{t}, t);
         java.util.Map<ISort.IParameter, ISort> map = new java.util.HashMap<>();
         map.put(t, u);
-        Assert.assertEquals(config.sortFactory.createFcnSort(new ISort[]{u}, u), tt.substitute(map));
+        Assert.assertTrue(config.sortFactory.createFcnSort(new ISort[]{u}, u).sameSort(tt.substitute(map)));
     }
 
     @Test

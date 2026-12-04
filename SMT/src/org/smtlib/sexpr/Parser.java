@@ -824,7 +824,7 @@ public class Parser extends Lexer implements IParser {
             if (parameters != null) {
                 for (ISort.IParameter p: parameters) {
                     // a use of the parameter: its own node, with the use's position (#231)
-                    if (p.identifier().equals(sym)) {
+                    if (Content.same(p.identifier(), sym)) {
                         return p instanceof Sort.Parameter d ? new Sort.ParameterUse(d, sym) : (Sort)p;
                     }
                 }
