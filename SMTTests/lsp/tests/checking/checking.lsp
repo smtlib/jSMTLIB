@@ -5,6 +5,8 @@ open undeclared.smt2
 open logicNotSet.smt2
 # checking continues after an error
 open laterCommands.smt2
-# an error and a warning; the warning is placed on the command being executed
+# an error and a warning
 open rdl.smt2
+# warnings are placed on the text they concern: the version value, the attribute keyword
+open warnings.smt2
 open unclosed.smt2

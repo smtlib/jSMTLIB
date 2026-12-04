@@ -254,7 +254,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 
 | Method | Status | Notes |
 | --- | --- | --- |
-| `textDocument/publishDiagnostics` (server to client) | Partial | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Warnings have no position of their own in jSMTLIB; each is placed on the command being executed, or on the first line. |
+| `textDocument/publishDiagnostics` (server to client) | Yes | Syntax, validation and sort errors, warnings, and the errors of the last solver run. Each is placed on the text it concerns; a warning with no position is placed on the command being executed, or on the first line. |
 | `textDocument/diagnostic` (pull) | Yes | For a client that declares pull support, diagnostics are not pushed: each pull returns the checking diagnostics of the latest text (checked at once if need be) and those of the last solver run, always as a full report. |
 | `workspace/diagnostic` | No | The server works per document. |
 | `workspace/diagnostic/refresh` (server to client) | Yes | Sent to a pulling client that supports it when a document's diagnostics change (a check, a run). |

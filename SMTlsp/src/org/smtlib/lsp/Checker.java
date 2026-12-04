@@ -7,6 +7,7 @@ import org.eclipse.lsp4j.Range;
 import org.smtlib.IAttributeValue;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr.IKeyword;
+import org.smtlib.IPos;
 import org.smtlib.IResponse;
 import org.smtlib.ISolver;
 import org.smtlib.SMT;
@@ -18,14 +19,13 @@ import java.util.List;
 
 /**
  * Checks a document as {@code jsmtlib --solver test} does, under the server's configuration, and turns
- * what jSMTLIB reports into diagnostics: errors, and the WARNING lines of the diagnostic channel.
+ * what jSMTLIB reports into diagnostics: errors and warnings, each at the position it concerns if it has one,
+ * otherwise on the command being executed.
  */
 public final class Checker {
 
     /** The source named in the diagnostics */
     public static final String SOURCE = "smtlib";
-
-    private static final String WARNING = "WARNING: ";
 
     private Checker() {}
 
@@ -151,8 +151,8 @@ public final class Checker {
         }
 
         @Override
-        public void logDiag(String msg) {
-            if (msg.startsWith(WARNING)) add(msg.substring(WARNING.length()), DiagnosticSeverity.Warning, null);
+        public void logWarning(IPos pos, String msg) {
+            add(msg, DiagnosticSeverity.Warning, pos == null ? null : PositionUtils.toRange(pos));
         }
     }
 }

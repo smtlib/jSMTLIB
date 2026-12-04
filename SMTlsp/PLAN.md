@@ -76,10 +76,9 @@ LSP has two ways for a server to learn a client setting, and clients differ in w
 
 On open and on each change (debounced 300 ms, as now), the server runs the document through `SMT.exec` with
 the effective configuration but with the solver forced to `test`. Output channels go to an in-memory
-capture, never to stdout. Errors (`Log.logError` with an `IPos`) become Error diagnostics. `WARNING:` lines on
-the diagnostic channel become Warning diagnostics; jSMTLIB's warnings carry no position, so the server places
-one on the command being executed when it was issued, or on the document's first line otherwise (see
-decision 7). `--abort` is ignored for diagnostics, so every error is reported.
+capture, never to stdout. Errors (`Log.logError` with an `IPos`) become Error diagnostics. Warnings
+(`Log.IListener.logWarning`, with an `IPos` since #220) become Warning diagnostics at that position; one
+without a position is placed on the command being executed, or on the document's first line. `--abort` is ignored for diagnostics, so every error is reported.
 
 ### Running a solver: the custom command
 

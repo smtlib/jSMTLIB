@@ -1,11 +1,11 @@
 > open rdl.smt2
   3:9-3:24 error smtlib: The rhs must be a numeral, a negated numeral, or (/ c n) with n a nonzero numeral: (< (- x x) 1.5)
-  4:1-4:18 warning smtlib: :foo is not a standard set-info attribute
+  4:11-4:15 warning smtlib: :foo is not a standard set-info attribute
 > settings {"jsmtlib":{"args":["--relax"]}}
 > diagnostics rdl.smt2
-  3:1-3:25 warning smtlib: A QF_RDL constant should be a numeral or a negated numeral, not a decimal: (< (- x x) 1.5)
-  4:1-4:18 warning smtlib: :foo is not a standard set-info attribute
+  3:20-3:23 warning smtlib: A QF_RDL constant should be a numeral or a negated numeral, not a decimal: (< (- x x) 1.5)
+  4:11-4:15 warning smtlib: :foo is not a standard set-info attribute
 > settings {"jsmtlib":{"args":[]}}
 > diagnostics rdl.smt2
   3:9-3:24 error smtlib: The rhs must be a numeral, a negated numeral, or (/ c n) with n a nonzero numeral: (< (- x x) 1.5)
-  4:1-4:18 warning smtlib: :foo is not a standard set-info attribute
+  4:11-4:15 warning smtlib: :foo is not a standard set-info attribute
