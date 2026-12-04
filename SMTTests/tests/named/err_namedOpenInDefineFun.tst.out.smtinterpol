@@ -1,0 +1,6 @@
+success
+(error "<stdin>:4:51: Cannot name open terms")
+(error "<stdin>:5:10: Unknown function symbol f.")
+(error "<stdin>:6:9: Unknown function symbol p.")
+success
+sat

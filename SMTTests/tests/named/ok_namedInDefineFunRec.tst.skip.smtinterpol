@@ -1,0 +1,1 @@
+smtinterpol-2.5 does not support define-fun-rec; after its syntax error the run hangs until the timeout

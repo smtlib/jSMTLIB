@@ -1,0 +1,12 @@
+success
+success
+success
+(error "Parse Error: <shell>:5.58: Cannot name a term in a binder (e.g., quantifiers, definitions)")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")

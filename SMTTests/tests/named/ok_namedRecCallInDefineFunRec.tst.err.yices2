@@ -1,0 +1,6 @@
+(define-fun-rec g ((n Bool)) Bool (ite n false (! (g true) :named p)))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+(assert p)
+^^^^^^^^^^
+(check-sat)
+^^^^^^^^^^^

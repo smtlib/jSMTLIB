@@ -2,7 +2,7 @@ success
 success
 unsupported
 unsupported
-success
+(error "Unknown predicate symbol h with argument types Int")
 success
 success
 success
@@ -10,7 +10,7 @@ success
 success
 unsupported
 unsupported
-success
+(error "Unknown predicate symbol h with argument types Int")
 success
 success
 success

@@ -68,8 +68,11 @@ public class Solver_test implements ISolver {
     @Override
     public /*@Nullable*/IResponse checkSatStatus() { return checkSatStatus; }
 
-    /** The data structure that maintains the current values of options and info items for this solver. */
+    /** The current values of the options for this solver. */
     protected Map<String,IAttributeValue> options = new HashMap<String,IAttributeValue>();
+
+    /** The values given by set-info, kept apart from options (#233) */
+    protected Map<String,IAttributeValue> infos = new HashMap<String,IAttributeValue>();
 
 
 
@@ -93,7 +96,9 @@ public class Solver_test implements ISolver {
      *  whose defaults get_option gives only if the configured version has them (#201) */
     static void putDefaults(Map<String,IAttributeValue> options, Utils utils) {
         options.putAll(utils.defaults);
+        // their defaults depend on the version, known only once a script sets it (see optionValue)
         options.keySet().removeAll(Utils.optionSince.keySet());
+        options.keySet().removeAll(Utils.optionUntil.keySet());
     }
 
     /** The value of the option: as set, else its default if the configured version has it, else null */
@@ -124,6 +129,7 @@ public class Solver_test implements ISolver {
         logicSet = null;
         // Set all options and info to default values
         putDefaults(options, smtConfig.utils);
+        infos.clear();
         checkSatStatus = null;
         IResponse r = applyStartupSettings();
         return r != null ? r : smtConfig.responseFactory.success();
@@ -255,7 +261,7 @@ public class Solver_test implements ISolver {
      * get-proof/get-unsat-core/get-unsat-assumptions/get-assignment preconditions (which all
      * depend on the check-sat result) without a real proving solver. */
     private IResponse statusResult() {
-        IAttributeValue status = options.get(Utils.STATUS.value());
+        IAttributeValue status = infos.get(Utils.STATUS.value());
         if (smtConfig.responseFactory.sat().equals(status)) return smtConfig.responseFactory.sat();
         if (smtConfig.responseFactory.unsat().equals(status)) return smtConfig.responseFactory.unsat();
         return smtConfig.responseFactory.unknown();
@@ -406,6 +412,8 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse set_option(IKeyword key, IAttributeValue value) { // FIXME - only strictlyl supported options
         String option = key.value();
+        // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
+        if (smtConfig.utils.isRemovedOption(option)) return smtConfig.responseFactory.unsupported();
         if (Utils.PRINT_SUCCESS.equals(option)) {
             if (!(Utils.TRUE.equals(value) || Utils.FALSE.equals(value))) {
                 // C_set_option.parse() already rejects this eagerly for any text-driven
@@ -463,9 +471,9 @@ public class Solver_test implements ISolver {
         String invalid = Utils.invalidSetInfoValue(key, value);
         if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (!Utils.setInfoKeywords.contains(key)) {
-            smtConfig.log.logDiag("WARNING: " + smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
+            smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
         }
-        options.put(key.value(),value);
+        infos.put(key.value(),value);
         return smtConfig.responseFactory.success();
     }
 
@@ -586,6 +594,8 @@ public class Solver_test implements ISolver {
             return smtConfig.responseFactory.error(cmd.pos(), "The logic must be set before a " + cmd.commandName() + " command is issued");
         }
         String encodedName = encode(cmd.symbol());
+        // the definition and its body's :named labels share one scope, which endCommandScope ends (#244, #246)
+        symTable.push();
         List<IResponse> list = TypeChecker.checkFcn(symTable, cmd.symbol(), cmd.parameters(),cmd.resultSort(),cmd.expression());
         if (list.isEmpty()) {
             ISort args[] = new ISort[cmd.parameters().size()];
@@ -597,13 +607,16 @@ public class Solver_test implements ISolver {
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
             entry.definition = cmd.expression();
-            if (symTable.add(entry, isGlobal(), false)) {
+            if (symTable.add(entry, false, false)) {
+                symTable.endCommandScope(true, isGlobal());
                 checkSatStatus = null;
                 return smtConfig.responseFactory.success();
             } else {
+                symTable.endCommandScope(false, isGlobal());
                 return smtConfig.responseFactory.error(cmd.symbol().pos(),"Symbol " + encodedName + " is already defined");
             }
         } else {
+            symTable.endCommandScope(false, isGlobal());
             return list.get(0); // FIXME - return all errors (#116)
         }
     }

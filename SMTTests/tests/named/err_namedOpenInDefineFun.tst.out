@@ -1,0 +1,6 @@
+success
+(error "The expression being named is not closed - this symbol is a variable: x")
+(error "Unknown predicate symbol f with argument types Bool")
+(error "Unknown constant symbol p")
+success
+unknown

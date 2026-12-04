@@ -1,6 +1,8 @@
 package org.smtlib.test;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +34,9 @@ public class PipelineSilentSolverTests {
     private SMT.Configuration config;
     private AbstractSolver solver;
 
+    /** What the solver adapter logs, instead of the real stdout and stderr */
+    private final ByteArrayOutputStream log = new ByteArrayOutputStream();
+
     @After
     public void stop() {
         if (solver != null) solver.forceExit();
@@ -42,6 +47,8 @@ public class PipelineSilentSolverTests {
         File stub = folder.newFile("replies");
         Files.write(stub.toPath(), Arrays.asList(replies));
         config = new SMT().smtConfig;
+        PrintStream logStream = new PrintStream(log, true);
+        config.log.setChannels(logStream, logStream);
         String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
         solver = new Solver_smt(config, new String[]{javaBin, "-cp", System.getProperty("java.class.path"),
                 "org.smtlib.test.StubSolver", stub.getPath()}) {
@@ -81,6 +88,7 @@ public class PipelineSilentSolverTests {
         start("success", "", sync(1), "", sync(2), "", sync(3), "sat", sync(4), "", sync(5));
         Assert.assertEquals("success\nsuccess\nsuccess\nsat\nsuccess\n", print(run(SCRIPT)));
         Assert.assertFalse(solver.outOfStep());
+        Assert.assertEquals("", log.toString());
     }
 
     /** An error is matched to its own command, the one before the echo that follows it */
@@ -94,12 +102,14 @@ public class PipelineSilentSolverTests {
         Assert.assertEquals("sat", config.defaultPrinter.toString(responses.get(3)));
     }
 
+    /** Output no pending command can take is logged as an error */
     @Test
     public void outputAfterTheEchoIsOutOfStep() throws Exception {
         start("success", "", sync(1), "", sync(2), "", sync(3), "sat", sync(4), "", sync(5) + " success");
         run(SCRIPT);
         solver.readPipelined(true);
         Assert.assertTrue(solver.outOfStep());
+        Assert.assertTrue(log.toString(), log.toString().contains("Unexpected output from the solver: success"));
     }
 
     @Test

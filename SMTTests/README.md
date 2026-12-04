@@ -30,9 +30,7 @@ for which solvers the parameterized test classes (`FileTests`,
 `LogicsBadPath`, and any future class that extends `LogicTests`) run
 against. (`LogicsWithPath`, which extends the separate, unparameterized
 `LogicsBase` instead, always runs against the built-in `test` solver only —
-see its own entry below. `TypeCheckTests`, which extends `FileTests` but
-overrides `datax()` entirely, likewise always runs against `test` only,
-deliberately — see the `typechecks/` section above.) It's a space-separated list of solver
+see its own entry below.) It's a space-separated list of solver
 names (as configured in `jsmtlib.properties`); default is just `test`
 (the built-in pure-Java solver that needs no external binary),
 if not set to another default in the Makefile:
@@ -71,6 +69,10 @@ points at the directory holding the actual solver binaries/executables for
 this platform, resolved from `../../OpenJML21/Solvers/<platform>` by default
 unless already set in the environment (CI sets it explicitly). `SMT_TEST_SOLVERS`
 picks *which* solvers to run; `SMT_SOLVER_DIR` says *where to find* them.
+The Eclipse launch configuration `launchConfigurations/SMT tests.launch` sets
+`SMT_TEST_SOLVERS=test` and inherits `SMT_SOLVER_DIR` from Eclipse's environment
+(a launch configuration cannot pick the platform subdirectory), so set it there
+before running real solvers from Eclipse.
 
 ---
 
@@ -80,7 +82,6 @@ picks *which* solvers to run; `SMT_SOLVER_DIR` says *where to find* them.
 SMTTests/
   src/org/smtlib/test/   JUnit test classes (see below)
   tests/                 .tst files: SMT-LIB scripts + golden output, run by FileTests
-  typechecks/            .tst files exercising jSMTLIB's own TypeChecker, run by TypeCheckTests
   scripts/               .scr files: shell-driven scenarios, run by ScriptTests
   bin/                   compiled .class output (javac -d target)
   lsp/libs/              junit and hamcrest jars, fetched per lsp/libs.sha256 (not in git)
@@ -154,121 +155,20 @@ it. Examples are in `tests/solverProtocol/`.
 `tests/logics/` covers every logic actually shipped under `SMT/logics/` —
 run it after adding or renaming a logic file.
 
-### `typechecks/` — `.tst` files exercising jSMTLIB's own `TypeChecker`
+### Tests of jSMTLIB's own type checker
 
-A sibling of `tests/`, not a subdirectory of it, and run by a separate class,
-`TypeCheckTests` (extends `FileTests`, reusing all its golden/skip/comparison
-machinery, overriding only `datax()`: scans `typechecks/` instead of
-`tests/`, and pairs every file with the built-in `"test"` solver only — not
-parameterized by `SMT_TEST_SOLVERS`, and not cross-producted with real
-solvers at all).
+These live in `tests/` with everything else; the former `typechecks/` directory and its
+`TypeCheckTests` runner were folded into `tests/` subfolders (c5b780c7). Only the built-in
+`test` solver (and Simplify, whose adapter translates type-checked terms) runs jSMTLIB's
+`TypeChecker` on asserted terms. The other adapters send the text to the solver, which checks
+it itself. So a type-error test's bare golden holds jSMTLIB's message, as the `test` solver
+gives it, and each real solver that answers differently gets its own golden (`.bad` or
+`.lenient` where it does not conform; see "Golden file conventions").
 
-That restriction is deliberate, not a placeholder oversight:
-`Solver_test.assertExpr()` is the *only* `ISolver` implementation that calls
-`TypeChecker.checkAssertion()`. Every real-solver adapter inherits
-`AbstractSolver.assertExpr()`, which forwards the asserted text straight to
-the solver process and never invokes `TypeChecker` at all — so running these
-against a real solver would not exercise the code this directory exists to
-check; the solver would just do its own independent native type-checking
-(or not) on the same input. That is a real, separate, and interesting
-question, deliberately deferred rather than conflated with this one — see
-the "Migration" note below.
-
-Ported from the retired `TypeCheck`/`TypeCheckInt`/`TypeCheckBV`/
-`TypeCheckRealsInts`/`TypeCheckQuantifiers`/`TypeChecks` JUnit classes (see
-the "Parse/typecheck tests" section below for what replaced them and why),
-plus a couple of fixes discovered along the way:
-
-- `err_quantExistsMultiError.tst` (ported from `TypeCheckQuantifiers.
-  checkBadExists`) documents a real, narrow limitation surfaced by the port:
-  the original JUnit test called `TypeChecker.checkAssertion()` directly and
-  observed *two* errors from one expression, but `Solver_test.assertExpr()`
-  only ever returns `errs.get(0)` — the first — per its own
-  `// FIXME - return all errors, not just the first`. A normal `(assert
-  ...)` command can never surface more than the first type error for a
-  single command, so the ported `.tst` golden reflects only that first
-  error; the second is simply not observable this way. Worth a dedicated
-  test of that limitation itself in a future pass.
-- `err_genericTypeArity_declareFunArg.tst` and
-  `err_genericTypeArity_zeroArityUsedWithParam.tst` close a real coverage
-  gap found while porting, not just a straight port: a user-declared
-  parameterized sort (`(declare-sort X 1)`) referenced later with the wrong
-  number of type arguments was untested anywhere — `tests/declare/
-  err_declareSort*.tst` only covers malformed `declare-sort` syntax and
-  re-declaration, and `tests/array/array2/err_array2_arity*.tst` only
-  covers the arity of the built-in `Array` sort.
-
-**Migration status**: this is a three-step plan. (a) — port the existing
-`TypeCheck*` JUnit tests faithfully, done (27 files). (b) — expand coverage
-to the rest of `TypeChecker`'s ~55 error-producing call sites, and
-cross-check against what the SMT-LIB standard itself actually requires be
-rejected: in progress. A full read-through of `TypeChecker.java` cross-checked
-against the entire `tests/` corpus (not just `typechecks/`) found the
-existing suite far more thorough than initially assumed — `tests/match/`,
-`tests/datatype/`, and `tests/version/` already cover nearly every branch of
-match-expression checking, datatype validation, and version-gating; earlier
-wording here calling those "under-tested" was wrong, based on a shallow scan
-rather than a real check. Five genuine, individually-confirmed gaps have
-been closed so far (19 files beyond the (a) baseline, all direct-probed
-against `--solver test` before being written, same as (a); 46 total):
-  - the entire HO-Core theory (`@` function application, `->` arrow sort)
-    was completely untested — confirmed no standard-defined logic includes
-    HO-Core (checked every file under `SMT/logics/`; only `ALL.smt2` lists
-    it), so every HO-Core test here uses `(set-logic ALL)`. Each of `->`
-    and `@` is tested separately (not conflated) at arity 0/1/2/3
-    (`err_arrowArity0/1.tst`, `ok_arrowArity2.tst`,
-    `ok_arrowRightAssocSugar.tst`; `err_atArity0/1.tst`,
-    `ok_atArity2.tst`, `ok_atLeftAssocSugar.tst`), plus sort checks
-    at the base arity (`err_arrowBadDomainSort.tst`/
-    `err_arrowBadCodomainSort.tst` for `->`; `err_atNotArrowSort.tst`/
-    `err_atDomainMismatch.tst` for `@`). **This surfaced two real,
-    previously undocumented conformance bugs**, found by independently
-    re-deriving expected behavior from the primary SMT-LIB 2.7 spec text
-    (Sec. 3.7.2) rather than from `TypeChecker.java`'s own implementation,
-    then comparing: the spec states plainly that `->` is right-associative
-    (`(-> t1 t2 t3)` is sugar for `(-> t1 (-> t2 t3))`) and, correspondingly,
-    `@` is left-associative (`(@ t1 t2 t3)` is sugar for `(@ (@ t1 t2) t3)`)
-    — but jSMTLIB implements neither: both are rejected outright as a fixed
-    2-argument arity error. `ok_arrowRightAssocSugar.tst` and
-    `ok_atLeftAssocSugar.tst` are named for the behavior the standard
-    actually mandates (`ok_`, since that's what a conformant implementation
-    would do) and their goldens assert that correct behavior — so **both
-    currently, deliberately fail**, as a live regression marker, rather
-    than having a golden that captures the bug and quietly passes. They're
-    expected to start passing once the underlying gap is fixed; nothing
-    else in `typechecks/` is affected (44/46 pass). Meanwhile the
-    *explicit*, fully parenthesized nested form works correctly in both
-    cases right now (`ok_arrowRightAssocExplicit.tst`,
-    `ok_atCurriedExplicit.tst` — the latter also confirms partial
-    application, `(@ f x)` yielding a properly arrow-sorted result, works).
-    Root cause: `TypeChecker.java`'s
-    `visit(IFcnExpr)`/`visit(ISort.IApplication)` only ever check a symbol's
-    own fixed declared arity; there's no general mechanism honoring a
-    theory-declared `:left-assoc`/`:right-assoc`/`:chainable`/`:pairwise`
-    annotation (SMT-LIB Sec. 3.6.2) for anything beyond a handful of
-    hardcoded built-in operators (`and`/`or`/`bvand`/etc.) — new
-    theory-declared symbols like HO-Core's `->` and `@` don't get it,
-    matching `@`'s own
-    `// FIXME - this is just here until we get par types implemented`
-    comment.
-  - `ite`'s condition-must-be-Bool check (`err_iteConditionNotBool.tst`) —
-    only the sibling branch-sort-mismatch check was covered
-  - a plain integer numeral under a no-arithmetic logic
-    (`err_numeralNoArithmeticTheory.tst`) — the analogous decimal-literal
-    case was covered, this wasn't
-  - `define-fun`'s own parameter-list duplicate-name check
-    (`err_defineFunDuplicateParam.tst`) — distinct from the quantifier/`let`
-    and `define-sort` duplicate-name checks that were already covered
-  - `define-funs-rec` declaration/body count mismatch
-    (`err_defineFunsRecCountMismatch.tst`)
-
-Remaining for (b): the broader cross-check against what the standard itself
-mandates (as opposed to what `TypeChecker.java` happens to implement) hasn't
-been done yet. (c) — eventually, run this same `.tst` corpus against real
-solvers too, to see how completely each one's own native type-checking
-compares (a genuinely different question from this directory's, per the
-mechanism explanation above, capturing its own real per-solver goldens) —
-not yet started, blocked on (b).
+A test about behavior only jSMTLIB has (e.g. a `--relax` extension that real solvers reject)
+starts with `; OPTIONS: --solver test` (plus any other flags): the directive's `--solver`
+overrides each variant's solver, so every variant runs the `test` solver and the bare golden
+alone applies (e.g. `declare/ok_declareFunParRelax.tst`).
 
 ### `scripts/` — `.scr` files
 
@@ -371,9 +271,8 @@ checkAssertion()` directly against a symbol table, bypassing the normal
 `ICommand.execute()` pipeline, to check type-checking of asserted
 expressions per sort/theory — `TypeChecks` specifically covered
 duplicate-name scope-tracking errors that the parser alone can't produce)
-have been retired in favor of `typechecks/*.tst`, run by the new
-`TypeCheckTests` class — see the `typechecks/` section above for the full
-migration rationale and status.
+have been retired in favor of `.tst` tests in `tests/` — see "Tests of
+jSMTLIB's own type checker" above.
 
 ### Pure Java-API unit tests (no SMT-LIB syntax involved)
 
