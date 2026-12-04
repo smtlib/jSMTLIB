@@ -1,0 +1,6 @@
+(set-option :global-declarations true)
+(set-logic ALL)
+(push 1)
+(declare-const zzKept Int)
+(pop 1)
+(assert (> zz 0))

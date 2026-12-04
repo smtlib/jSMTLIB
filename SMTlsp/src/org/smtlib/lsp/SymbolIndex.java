@@ -45,6 +45,8 @@ public final class SymbolIndex {
     private final java.util.Map<IExpr.IIdentifier, org.smtlib.ISort> siteSorts = new java.util.IdentityHashMap<>();
     /** The names of the functions and constants of the logic's theories, as printed (for completion) */
     private java.util.SortedSet<String> theorySymbols = new java.util.TreeSet<>();
+    /** The sort names of the logic's theories, as used in their function signatures (for completion) */
+    private java.util.SortedSet<String> theorySorts = new java.util.TreeSet<>();
     /** For each theory function name, the positions of its declarations in the theory files */
     private java.util.Map<String, List<org.smtlib.IPos>> theoryPositions = new java.util.HashMap<>();
     /** For each theory function name, its signatures: each the printed argument sorts and result sort */
@@ -350,6 +352,7 @@ public final class SymbolIndex {
         java.util.SortedSet<String> names = new java.util.TreeSet<>();
         java.util.Map<String, List<List<String>>> sigs = new java.util.HashMap<>();
         java.util.Map<String, List<org.smtlib.IPos>> positions = new java.util.HashMap<>();
+        java.util.SortedSet<String> sorts = new java.util.TreeSet<>();
         for (var it = table.iterator(); it.hasNext();) {
             org.smtlib.SymbolTable.Entry e = it.next();
             if (e.name.pos() != null) {
@@ -361,11 +364,19 @@ public final class SymbolIndex {
             }
             // declared in this document, or a placeholder built in code (e.g. NUMERAL), not from a theory file
             if (e.name.pos() == null || e.name.pos().source() == source) continue;
+            for (org.smtlib.ISort s : e.sort.argSorts()) theorySort(s, sorts);
+            theorySort(e.sort.resultSort(), sorts);
             names.add(printer.toString(e.name));
             positions.computeIfAbsent(printer.toString(e.name), k -> new ArrayList<>()).add(e.name.pos());
         }
         theorySymbols = names;
         theoryPositions = positions;
+        // the sort families SymbolTable.lookupSort builds in code
+        if (table.bitVectorTheorySet) sorts.add(org.smtlib.Utils.BITVEC);
+        if (table.floatingPointTheorySet) {
+            sorts.addAll(List.of(org.smtlib.Utils.FLOATINGPOINT, "Float16", "Float32", "Float64", "Float128"));
+        }
+        theorySorts = sorts;
         signatures = sigs;
     }
 
@@ -400,6 +411,19 @@ public final class SymbolIndex {
             sb.append("```");
         }
         return sb.toString();
+    }
+
+    /** Adds the names of the sort families in the sort (a family indexed, (_ BitVec m), by its head) */
+    private void theorySort(org.smtlib.ISort s, java.util.Set<String> names) {
+        if (!(s instanceof org.smtlib.ISort.IApplication a)) return;
+        IExpr.IIdentifier f = a.family() instanceof IExpr.IParameterizedIdentifier pi ? pi.headSymbol() : a.family();
+        names.add(printer.toString(f));
+        for (org.smtlib.ISort arg : a.parameters()) theorySort(arg, names);
+    }
+
+    /** The sort names of the logic's theories */
+    public java.util.SortedSet<String> theorySorts() {
+        return theorySorts;
     }
 
     /** The names of the logic's functions and constants */

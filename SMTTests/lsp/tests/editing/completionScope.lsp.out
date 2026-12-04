@@ -1,0 +1,42 @@
+> open compSorts.smt2
+  (no diagnostics)
+> complete compSorts.smt2 8 20
+  Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 8 24
+  Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 9 18
+  Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 10 19
+  Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 10 24
+  Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 10 27
+  x f k cons nil hd tl * + - / < <= = => > >= @ DECIMAL NUMERAL RNA RNE RTN RTP RTZ STRING abs and distinct div false is_int ite mod not or re.* re.+ re.++ re.all re.allchar re.comp re.diff re.inter re.none re.opt re.range re.union roundNearestTiesToAway roundNearestTiesToEven roundTowardNegative roundTowardPositive roundTowardZero select store str.++ str.< str.<= str.at str.contains str.from_code str.from_int str.in_re str.indexof str.is_digit str.len str.prefixof str.replace str.replace_all str.replace_re str.replace_re_all str.substr str.suffixof str.to_code str.to_int str.to_re to_int to_real true xor
+> complete compSorts.smt2 4 47
+  Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 4 55
+  Ll Pp Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 11 49
+  T Ll Pp Pq Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 12 30
+  Y Ll Pp Pq Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 13 21
+  Ll Pp Pq Qq Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> complete compSorts.smt2 13 37
+  Ll Pp Pq Qq Uu -> Array BitVec Bool Float128 Float16 Float32 Float64 FloatingPoint Int Real RegLan RoundingMode String
+> open compScope.smt2
+  5:12-5:14 error smtlib: Unknown constant symbol zz
+  8:12-8:14 error smtlib: Unknown constant symbol zz
+  11:12-11:14 error smtlib: Unknown constant symbol zz
+> complete compScope.smt2 5 14
+  zzInner zzOuter
+> complete compScope.smt2 8 14
+  zzOuter zzCons zzNil zzHead zzTail
+> complete compScope.smt2 8 16
+  (none)
+> complete compScope.smt2 11 14
+  (none)
+> open compGlobal.smt2
+  6:12-6:14 error smtlib: Unknown constant symbol zz
+> complete compGlobal.smt2 6 14
+  zzKept
