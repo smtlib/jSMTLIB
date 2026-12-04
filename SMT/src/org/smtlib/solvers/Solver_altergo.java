@@ -126,7 +126,7 @@ public class Solver_altergo extends AbstractSolver implements ISolver {
     public IResponse exit() {
         boolean running = solverProcess != null && !solverProcess.outputEnded() && solverProcess.isRunning(true);
         IResponse r = sendExitCommand();
-        if (running && smtConfig.responseFactory.empty().equals(r)) {
+        if (running && smtConfig.responseFactory.empty() == r) {
             r = solverProcess.waitForEnd(EXIT_WAIT_MILLIS) ? successOrEmpty(smtConfig)
                     : smtConfig.responseFactory.error("alt-ergo did not end after exit");
         }
@@ -142,7 +142,7 @@ public class Solver_altergo extends AbstractSolver implements ISolver {
         IResponse r = checkPrintSuccess(smtConfig, key, value);
         if (r != null) return r;
         r = sendCommand(smtConfig.commandFactory.set_option(key, value));
-        if (!r.isError() && !smtConfig.responseFactory.unsupported().equals(r)) options.put(key.value(), value);
+        if (!r.isError() && smtConfig.responseFactory.unsupported() != r) options.put(key.value(), value);
         return r;
     }
 
@@ -150,7 +150,7 @@ public class Solver_altergo extends AbstractSolver implements ISolver {
      *  and the SMT-LIB defaults */
     @Override
     public IResponse get_option(IKeyword key) {
-        if (key.equals(printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        if (Content.same(key, printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         String opt = key.value();
         // as set, else the default of an option the configured version has (not one it removed or lacks)
         IAttributeValue value = Solver_test.optionValue(options, smtConfig.utils, opt);

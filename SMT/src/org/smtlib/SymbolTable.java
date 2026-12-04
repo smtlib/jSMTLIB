@@ -61,18 +61,18 @@ public final class SymbolTable {
 
     //@ private invariant sorts = sortStack.get(0);
     /** The stack of Sort declaration scopes */
-    private List<Map<IIdentifier,ISort.IDefinition>> sortStack;
+    private List<Map<Content.Name,ISort.IDefinition>> sortStack;
     /** The top-most Sort scope */
-    private Map<IIdentifier,ISort.IDefinition> sorts;
+    private Map<Content.Name,ISort.IDefinition> sorts;
 
     //@ private invariant names == symStack.get(0);
     /** The stack of Symbol scopes. Entries for a given name are kept in one flat list (not
      * bucketed by arity): an attributed (:left-assoc etc.) or par-polymorphic entry's
      * declared arity need not match the arity of an actual call it can still be used for, so
      * a per-arity index would have to be bypassed for those cases anyway -- see lookup(). */
-    private List<Map<IIdentifier,List<Entry>>> symStack;
+    private List<Map<Content.Name,List<Entry>>> symStack;
     /** The top-most Symbol scope */
-    private Map<IIdentifier,List<Entry>> names;
+    private Map<Content.Name,List<Entry>> names;
 
     /** The names of the function and sort symbols declared by the logic, including its theories,
      *  which binders may not shadow (SMT-LIB Remark 7) */
@@ -81,7 +81,7 @@ public final class SymbolTable {
 
     /** The stack of datatype scopes, parallel to sortStack: each maps a datatype sort name to
      *  its constructors (in declaration order), in the frame holding the sort itself (#166) */
-    private List<Map<IIdentifier,List<ISymbol>>> ctorStack;
+    private List<Map<Content.Name,List<ISymbol>>> ctorStack;
 
     /** Thrown internally within lookup() to report, with a specific reason, why a single
      * candidate entry could not be matched against an actual call -- caught per candidate and
@@ -128,7 +128,7 @@ public final class SymbolTable {
      * @author David R. Cok
      */
     public static class Iterator implements java.util.Iterator<Entry> {
-        private java.util.Iterator<Map<IIdentifier,List<Entry>>> stackIter;
+        private java.util.Iterator<Map<Content.Name,List<Entry>>> stackIter;
         private /*@Nullable*/ java.util.Iterator<List<Entry>> symIter = null;
         private /*@Nullable*/ java.util.Iterator<Entry> entryIter = null;
 
@@ -198,9 +198,9 @@ public final class SymbolTable {
             floatingPointTheorySet = false;
             logicFunctions.clear();
             logicSorts.clear();
-            sortStack = new LinkedList<Map<IIdentifier,ISort.IDefinition>>();
-            symStack = new LinkedList<Map<IIdentifier,List<Entry>>>();
-            ctorStack = new LinkedList<Map<IIdentifier,List<ISymbol>>>();
+            sortStack = new LinkedList<Map<Content.Name,ISort.IDefinition>>();
+            symStack = new LinkedList<Map<Content.Name,List<Entry>>>();
+            ctorStack = new LinkedList<Map<Content.Name,List<ISymbol>>>();
             push(); // an empty background frame
         }
         push(); // an empty primary frame
@@ -218,22 +218,22 @@ public final class SymbolTable {
 
     /** Adds a new empty frame on the top of the symbol table stack. */
     public void push() {
-        sortStack.add(0,sorts=new HashMap<IIdentifier,ISort.IDefinition>());
-        symStack.add(0,names=new HashMap<IIdentifier,List<Entry>>());
-        ctorStack.add(0,new HashMap<IIdentifier,List<ISymbol>>());
+        sortStack.add(0,sorts=new HashMap<Content.Name,ISort.IDefinition>());
+        symStack.add(0,names=new HashMap<Content.Name,List<Entry>>());
+        ctorStack.add(0,new HashMap<Content.Name,List<ISymbol>>());
     }
 
     /** Records a datatype's constructors, in the frame its sort was added to
      *  (global = background, else current). */
     public void addDatatypeConstructors(IIdentifier sortName, List<ISymbol> ctors, boolean global) {
-        ctorStack.get(global ? ctorStack.size()-1 : 0).put(sortName, ctors);
+        ctorStack.get(global ? ctorStack.size()-1 : 0).put(Content.name(sortName), ctors);
     }
 
     /** The constructors of the datatype sort with the given identifier, or null if no datatype of
      *  that name is in scope. */
     public /*@Nullable*/ List<ISymbol> datatypeConstructors(IIdentifier sortName) {
-        for (Map<IIdentifier,List<ISymbol>> frame: ctorStack) {
-            List<ISymbol> ctors = frame.get(sortName);
+        for (Map<Content.Name,List<ISymbol>> frame: ctorStack) {
+            List<ISymbol> ctors = frame.get(Content.name(sortName));
             if (ctors != null) return ctors;
         }
         return null;
@@ -248,7 +248,7 @@ public final class SymbolTable {
 
     /** As {@link #merge()}, adding the top scope's symbols to the background (global) scope if global is true */
     public void merge(boolean global) {
-        Map<IIdentifier,List<SymbolTable.Entry>> oldnames = names;
+        Map<Content.Name,List<SymbolTable.Entry>> oldnames = names;
         pop();
         // Put everything in oldnames into the current top
         for (List<SymbolTable.Entry> ee: oldnames.values()) {
@@ -267,7 +267,7 @@ public final class SymbolTable {
             merge(global);
             return;
         }
-        Map<IIdentifier,List<Entry>> discarded = names;
+        Map<Content.Name,List<Entry>> discarded = names;
         pop();
         if (!smtConfig.failedCommandDefinesLabels) return;
         for (List<Entry> ee: discarded.values()) {
@@ -306,10 +306,10 @@ public final class SymbolTable {
     /** As addSortParameter(ISymbol, boolean), binding the parameter's name to the given parameter object itself */
     public boolean addSortParameter(ISort.IParameter param, boolean global) {
         ISymbol symbol = param.symbol();
-        Map<IIdentifier, ISort.IDefinition> target = global ? sortStack.get(sortStack.size()-1) : sorts;
-        ISort.IDefinition previous = target.put(symbol, param);
+        Map<Content.Name, ISort.IDefinition> target = global ? sortStack.get(sortStack.size()-1) : sorts;
+        ISort.IDefinition previous = target.put(Content.name(symbol), param);
         if (previous == null) return true;
-        target.put(symbol, previous);
+        target.put(Content.name(symbol), previous);
         return false;
     }
 
@@ -333,7 +333,7 @@ public final class SymbolTable {
         ISort.IDefinition s = lookupSort(identifier);
         if (s != null) return false;
         ISort.IDefinition def = smtConfig.sortFactory.createSortFamily(identifier,arity,attributes);
-        (global ? sortStack.get(sortStack.size()-1) : sorts).put(identifier, def);
+        (global ? sortStack.get(sortStack.size()-1) : sorts).put(Content.name(identifier), def);
         return true;
     }
 
@@ -346,9 +346,9 @@ public final class SymbolTable {
      * @return true if successfully added, false if there already is a sort by this name in the target scope
      */
     public boolean addSortDefinition(IIdentifier identifier, List<IParameter> parameters, ISort definition, boolean global) {
-        Map<IIdentifier, ISort.IDefinition> target = global ? sortStack.get(sortStack.size()-1) : sorts;
-        if (target.get(identifier) != null) return false;
-        target.put(identifier, smtConfig.sortFactory.createSortAbbreviation(identifier,parameters,definition));
+        Map<Content.Name, ISort.IDefinition> target = global ? sortStack.get(sortStack.size()-1) : sorts;
+        if (target.get(Content.name(identifier)) != null) return false;
+        target.put(Content.name(identifier), smtConfig.sortFactory.createSortAbbreviation(identifier,parameters,definition));
         return true;
     }
 
@@ -359,15 +359,15 @@ public final class SymbolTable {
      */
     /*@Nullable*/
     public ISort.IDefinition lookupSort(IIdentifier name) {
-        for (Map<IIdentifier,ISort.IDefinition> set: sortStack) {
-            ISort.IDefinition s = set.get(name);
+        for (Map<Content.Name,ISort.IDefinition> set: sortStack) {
+            ISort.IDefinition s = set.get(Content.name(name));
             if (s != null) return s;
         }
 
         // FIXME _ improve so this is not hard coded
         if (name instanceof IParameterizedIdentifier) {
             IParameterizedIdentifier pf = (IParameterizedIdentifier)name;
-            if (bitVectorTheorySet && Utils.BITVEC_SYM.equals(pf.head())) {
+            if (bitVectorTheorySet && Content.same(Utils.BITVEC_SYM, pf.head())) {
                 if (pf.indices().size() != 1 || !(pf.indices().get(0) instanceof INumeral)) {
                     return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().size() > 1 ? pf.indices().get(1).pos()
                                     : pf.indices().size() == 1 ? pf.indices().get(0).pos()
@@ -382,10 +382,10 @@ public final class SymbolTable {
                     return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().get(0).pos(),"A bit-vector sort must have a length of at least 1");
                 }
                 ISort.IDefinition def = smtConfig.sortFactory.createSortFamily(name,smtConfig.exprFactory.numeral(0),null);
-                sorts.put(name, def);
+                sorts.put(Content.name(name), def);
                 return def;
             }
-            if (floatingPointTheorySet && Utils.FLOATINGPOINT_SYM.equals(pf.head())) {
+            if (floatingPointTheorySet && Content.same(Utils.FLOATINGPOINT_SYM, pf.head())) {
                 if (pf.indices().size() != 2 || !(pf.indices().get(0) instanceof INumeral) || !(pf.indices().get(1) instanceof INumeral)) {
                     return smtConfig.sortFactory.createErrorDefinition(name,pf.indices().size() == 2 && !(pf.indices().get(0) instanceof INumeral) ? pf.indices().get(0).pos()
                                     : pf.indices().size() > 0 ? pf.indices().get(pf.indices().size()-1).pos()
@@ -405,7 +405,7 @@ public final class SymbolTable {
                             "A FloatingPoint sort must have exponent and significand sizes greater than 1");
                 }
                 ISort.IDefinition def = smtConfig.sortFactory.createSortFamily(name,smtConfig.exprFactory.numeral(0),null);
-                sorts.put(name, def);
+                sorts.put(Content.name(name), def);
                 return def;
             }
         } else if (floatingPointTheorySet) {
@@ -417,7 +417,7 @@ public final class SymbolTable {
             // the moment definition() is an IFamily, on the assumption an IFamily-backed
             // application is already in its own canonical form, which is false here (the
             // application's own family() is still literally "Float32", not "FloatingPoint").
-            // equals() calls expand() first, so two IFamily-sharing-but-differently-named
+            // sameSort() calls expand() first, so two IFamily-sharing-but-differently-named
             // applications never compared equal -- declare-fun ... Float32 stopped erroring,
             // but a Float32-sorted value was then never usable anywhere a real
             // (_ FloatingPoint eb sb) value was expected, silently reintroducing the exact
@@ -432,10 +432,10 @@ public final class SymbolTable {
             // below) -- so expand() now actually returns the (_ FloatingPoint eb sb)-shaped
             // application, which compares structurally equal to one written out directly.
             int eb = -1, sb = -1;
-            if (Utils.FLOAT16.equals(name)) { eb = 5; sb = 11; }
-            else if (Utils.FLOAT32.equals(name)) { eb = 8; sb = 24; }
-            else if (Utils.FLOAT64.equals(name)) { eb = 11; sb = 53; }
-            else if (Utils.FLOAT128.equals(name)) { eb = 15; sb = 113; }
+            if (Content.same(Utils.FLOAT16, name)) { eb = 5; sb = 11; }
+            else if (Content.same(Utils.FLOAT32, name)) { eb = 8; sb = 24; }
+            else if (Content.same(Utils.FLOAT64, name)) { eb = 11; sb = 53; }
+            else if (Content.same(Utils.FLOAT128, name)) { eb = 15; sb = 113; }
             if (eb > 0) {
                 List<IExpr.IIndex> nums = new LinkedList<IExpr.IIndex>();
                 nums.add(smtConfig.exprFactory.numeral(eb));
@@ -446,7 +446,7 @@ public final class SymbolTable {
                 target.definition(fpDef); // pre-resolved so expand()'s loop terminates on this application,
                                            // not an unresolved one -- see comment above
                 ISort.IDefinition def = smtConfig.sortFactory.createSortAbbreviation(name, new LinkedList<IParameter>(), target);
-                sorts.put(name, def);
+                sorts.put(Content.name(name), def);
                 return def;
             }
         }
@@ -467,8 +467,8 @@ public final class SymbolTable {
 
     /** As {@link #lookup(int, IIdentifier)}, returning the entry found (#226), or null */
     public /*@Nullable*/ Entry lookupEntry(int arity, IIdentifier name) {
-        for (Map<IIdentifier,List<Entry>> set: symStack) {
-            List<Entry> entrylist = set.get(name);
+        for (Map<Content.Name,List<Entry>> set: symStack) {
+            List<Entry> entrylist = set.get(Content.name(name));
             if (entrylist != null) {
                 for (Entry e: entrylist) {
                     if (e.sort.argSorts().length == arity) return e;
@@ -485,8 +485,8 @@ public final class SymbolTable {
      * top-most scope in which the identifier is found
      */
     public /*@Nullable*/ List<Entry> lookup(IIdentifier name) {
-        for (Map<IIdentifier,List<Entry>> set: symStack) {
-            List<Entry> entrylist = set.get(name);
+        for (Map<Content.Name,List<Entry>> set: symStack) {
+            List<Entry> entrylist = set.get(Content.name(name));
             if (entrylist != null) return entrylist;
         }
         return null;
@@ -529,8 +529,8 @@ public final class SymbolTable {
      *  result sort (#226), or null */
     public /*@Nullable*/ Match lookupMatch(IIdentifier name, List<ISort> argSorts, ISort resultSort, /*@Nullable*/ StringBuilder reason) {
         int arity = argSorts.size();
-        for (Map<IIdentifier,List<Entry>> set: symStack) {
-            List<Entry> entrylist = set.get(name);
+        for (Map<Content.Name,List<Entry>> set: symStack) {
+            List<Entry> entrylist = set.get(Content.name(name));
             if (entrylist == null) continue;
             // We have a name match. First check for an exact match on arity.
             Entry found = null;
@@ -555,7 +555,7 @@ public final class SymbolTable {
                 //   resultSort == null & and just one argument sort match -> return it
                 //   resultSort == null & multiple argument sort matches -> ambiguous
                 if (resultSort != null) {
-                    if (resultSort.equals(candidateResult)) {
+                    if (resultSort.sameSort(candidateResult)) {
                         matches.add(entry);
                         found = entry;
                         foundResult = candidateResult;
@@ -585,7 +585,7 @@ public final class SymbolTable {
                 tried.add(entry);
                 try {
                     ISort assocResult = matchAssociative(entry, argSorts);
-                    if (resultSort == null || resultSort.equals(assocResult)) return new Match(entry, assocResult);
+                    if (resultSort == null || resultSort.sameSort(assocResult)) return new Match(entry, assocResult);
                     failures.add(smtConfig.defaultPrinter.toString(name) + " has result sort " + smtConfig.defaultPrinter.toString(assocResult)
                             + ", expected " + smtConfig.defaultPrinter.toString(resultSort) + " (from the `as` qualifier)");
                 } catch (NoMatch nm) {
@@ -707,7 +707,7 @@ public final class SymbolTable {
         ISort[] declaredArgs = entry.sort.argSorts();
         if (entry.parameters == null || entry.parameters.isEmpty()) {
             for (int i = 0; i < declaredArgs.length; i++) {
-                if (!declaredArgs[i].equals(argSorts.get(i))) {
+                if (!declaredArgs[i].sameSort(argSorts.get(i))) {
                     throw new NoMatch("Argument " + (i+1) + " of " + smtConfig.defaultPrinter.toString(entry.name)
                             + " has sort " + smtConfig.defaultPrinter.toString(argSorts.get(i))
                             + ", expected " + smtConfig.defaultPrinter.toString(declaredArgs[i]));
@@ -781,8 +781,8 @@ public final class SymbolTable {
                     }
                     acc = declaredResult.substitute(bindings);
                 } else {
-                    if (!acc.equals(left)) throw assocMismatch("Left", nm, accWhere, sortMismatch(acc, left));
-                    if (!next.equals(right)) throw assocMismatch("Left", nm, nextWhere, sortMismatch(next, right));
+                    if (!acc.sameSort(left)) throw assocMismatch("Left", nm, accWhere, sortMismatch(acc, left));
+                    if (!next.sameSort(right)) throw assocMismatch("Left", nm, nextWhere, sortMismatch(next, right));
                     acc = declaredResult;
                 }
             }
@@ -810,8 +810,8 @@ public final class SymbolTable {
                     }
                     acc = declaredResult.substitute(bindings);
                 } else {
-                    if (!next.equals(left)) throw assocMismatch("Right", nm, nextWhere, sortMismatch(next, left));
-                    if (!acc.equals(right)) throw assocMismatch("Right", nm, accWhere, sortMismatch(acc, right));
+                    if (!next.sameSort(left)) throw assocMismatch("Right", nm, nextWhere, sortMismatch(next, left));
+                    if (!acc.sameSort(right)) throw assocMismatch("Right", nm, accWhere, sortMismatch(acc, right));
                     acc = declaredResult;
                 }
             }
@@ -832,7 +832,7 @@ public final class SymbolTable {
             } else {
                 for (ISort actual: argSorts) {
                     i++;
-                    if (!actual.equals(left)) {
+                    if (!actual.sameSort(left)) {
                         throw new NoMatch("Chained/pairwise application of " + nm + " fails at argument " + i
                                 + ": has sort " + smtConfig.defaultPrinter.toString(actual)
                                 + ", expected " + smtConfig.defaultPrinter.toString(left));
@@ -847,8 +847,8 @@ public final class SymbolTable {
     /** Whether the constant name (as lookup(0, name) finds it) is polymorphic in a sort parameter of its
      *  sort, so that a use of it must give its sort with as (SMT-LIB 2.7, 3.6.3) */
     public boolean undeterminedConstant(IIdentifier name) {
-        for (Map<IIdentifier,List<Entry>> set: symStack) {
-            List<Entry> entrylist = set.get(name);
+        for (Map<Content.Name,List<Entry>> set: symStack) {
+            List<Entry> entrylist = set.get(Content.name(name));
             if (entrylist == null) continue;
             for (Entry e: entrylist) {
                 if (e.sort.argSorts().length != 0) continue;
@@ -867,12 +867,13 @@ public final class SymbolTable {
         return !parametersIn(sort, new LinkedList<ISort.IParameter>()).isEmpty();
     }
 
-    /** Adds to found, in order of first occurrence, the sort parameters the sort contains, including
+    /** Adds to found, in order of first occurrence, the (declared) sort parameters the sort contains, including
      *  those a sort name stands for (declare-sort-parameter); returns found. */
     public static List<ISort.IParameter> parametersIn(ISort sort, List<ISort.IParameter> found) {
         if (sort instanceof ISort.IApplication) sort = ((ISort.IApplication) sort).expand();
         if (sort instanceof ISort.IParameter) {
-            if (!found.contains(sort)) found.add((ISort.IParameter) sort);
+            ISort.IParameter p = ((ISort.IParameter) sort).declared();
+            if (!found.contains(p)) found.add(p);
         } else if (sort instanceof ISort.IApplication) {
             for (ISort p: ((ISort.IApplication) sort).parameters()) parametersIn(p, found);
         }
@@ -884,13 +885,13 @@ public final class SymbolTable {
      * such function or its result sort cannot be resultSort. Used for constructor patterns,
      * whose sort comes from the match scrutinee. */
     public /*@Nullable*/ IFcnSort lookupInstance(int arity, IIdentifier name, ISort resultSort) {
-        for (Map<IIdentifier,List<Entry>> set: symStack) {
-            List<Entry> entrylist = set.get(name);
+        for (Map<Content.Name,List<Entry>> set: symStack) {
+            List<Entry> entrylist = set.get(Content.name(name));
             if (entrylist == null) continue;
             for (Entry e: entrylist) {
                 if (e.sort.argSorts().length != arity) continue;
                 if (e.parameters == null) {
-                    if (resultSort.equals(e.sort.resultSort())) return e.sort;
+                    if (resultSort.sameSort(e.sort.resultSort())) return e.sort;
                     continue;
                 }
                 try {
@@ -911,22 +912,22 @@ public final class SymbolTable {
      * Throws NoMatch, describing the specific mismatch, if the two cannot be unified (a
      * structural mismatch, or a parameter that would need two different bindings). */
     private Map<ISort.IParameter,ISort> unify(ISort declared, ISort actual, Map<ISort.IParameter,ISort> bindings) {
-        // Application.equals() always expands both sides before comparing (folding e.g. a ->
+        // Application.sameSort() always expands both sides before comparing (folding e.g. a ->
         // sort still in its flat, un-folded :right-assoc-sugar form -- see the comment on
         // Sort.Application.expand()); unify() does its own structural walk instead of
-        // delegating to equals(), so it needs the same normalization explicitly, or a still-
+        // delegating to sameSort(), so it needs the same normalization explicitly, or a still-
         // flat actual sort (e.g. a declare-fun's raw, un-folded stored sort) silently fails to
         // unify against a canonically-shaped declared pattern like (-> A B).
         if (actual instanceof ISort.IApplication) actual = ((ISort.IApplication) actual).expand();
         if (declared instanceof ISort.IApplication) declared = ((ISort.IApplication) declared).expand();
         if (declared instanceof ISort.IParameter) {
-            ISort bound = bindings.get(declared);
+            ISort bound = bindings.get(((ISort.IParameter) declared).declared());
             if (bound == null) {
                 Map<ISort.IParameter,ISort> next = new HashMap<ISort.IParameter,ISort>(bindings);
-                next.put((ISort.IParameter) declared, actual);
+                next.put(((ISort.IParameter) declared).declared(), actual);
                 return next;
             }
-            if (!bound.equals(actual)) {
+            if (!bound.sameSort(actual)) {
                 throw new NoMatch("has sort " + smtConfig.defaultPrinter.toString(actual)
                         + ", expected " + smtConfig.defaultPrinter.toString(bound) + " (to match an earlier argument)");
             }
@@ -935,7 +936,7 @@ public final class SymbolTable {
         // A nullary sort (e.g. Int) is a sort, not a family: compared by equality below
         if (declared instanceof ISort.IApplication && !((ISort.IApplication) declared).parameters().isEmpty()) {
             ISort.IApplication da = (ISort.IApplication) declared;
-            if (!(actual instanceof ISort.IApplication) || !da.family().equals(((ISort.IApplication)actual).family())) {
+            if (!(actual instanceof ISort.IApplication) || !Content.same(da.family(), ((ISort.IApplication)actual).family())) {
                 throw new NoMatch("has sort " + smtConfig.defaultPrinter.toString(actual)
                         + ", expected sort family " + smtConfig.defaultPrinter.toString(da.family()));
             }
@@ -952,7 +953,7 @@ public final class SymbolTable {
             }
             return current;
         }
-        if (!declared.equals(actual)) {
+        if (!declared.sameSort(actual)) {
             throw new NoMatch("has sort " + smtConfig.defaultPrinter.toString(actual)
                     + ", expected " + smtConfig.defaultPrinter.toString(declared));
         }
@@ -1006,7 +1007,7 @@ public final class SymbolTable {
             form = left ? "(A B A)" : "(A B B)";
             ISort arg = args[left ? 0 : 1];
             if (entry.parameters == null || entry.parameters.isEmpty()) {
-                ok = result.equals(arg);
+                ok = result.sameSort(arg);
             } else {
                 Map<ISort.IParameter,ISort> fresh = new HashMap<ISort.IParameter,ISort>();
                 for (ISort.IParameter p: entry.parameters) fresh.put(p, smtConfig.sortFactory.createSortParameter(p.symbol()));
@@ -1014,7 +1015,7 @@ public final class SymbolTable {
             }
         } else {
             form = "(A A Bool)";
-            ok = args[0].equals(args[1]) && result.isBool();
+            ok = args[0].sameSort(args[1]) && result.isBool();
         }
         return ok ? null : "The " + found + " attribute of " + nm + " needs a rank of the form " + form;
     }
@@ -1023,37 +1024,37 @@ public final class SymbolTable {
     private boolean unifiable(ISort a, ISort b, Map<ISort.IParameter,ISort> s) {
         a = resolve(a, s);
         b = resolve(b, s);
-        if (a instanceof ISort.IParameter) return a.equals(b) || bind((ISort.IParameter) a, b, s);
+        if (a instanceof ISort.IParameter) return a.sameSort(b) || bind((ISort.IParameter) a, b, s);
         if (b instanceof ISort.IParameter) return bind((ISort.IParameter) b, a, s);
         if (a instanceof ISort.IApplication && b instanceof ISort.IApplication) {
             ISort.IApplication aa = (ISort.IApplication) a;
             ISort.IApplication bb = (ISort.IApplication) b;
-            if (!aa.family().equals(bb.family()) || aa.parameters().size() != bb.parameters().size()) return false;
+            if (!Content.same(aa.family(), bb.family()) || aa.parameters().size() != bb.parameters().size()) return false;
             for (int i = 0; i < aa.parameters().size(); i++) {
                 if (!unifiable(aa.parameters().get(i), bb.parameters().get(i), s)) return false;
             }
             return true;
         }
-        return a.equals(b);
+        return a.sameSort(b);
     }
 
     private static ISort resolve(ISort x, Map<ISort.IParameter,ISort> s) {
         while (true) {
             if (x instanceof ISort.IApplication) x = ((ISort.IApplication) x).expand();
-            if (!(x instanceof ISort.IParameter) || !s.containsKey(x)) return x;
-            x = s.get(x);
+            if (!(x instanceof ISort.IParameter) || !s.containsKey(((ISort.IParameter) x).declared())) return x;
+            x = s.get(((ISort.IParameter) x).declared());
         }
     }
 
     private static boolean bind(ISort.IParameter p, ISort t, Map<ISort.IParameter,ISort> s) {
         if (occurs(p, t, s)) return false;
-        s.put(p, t);
+        s.put(p.declared(), t);
         return true;
     }
 
     private static boolean occurs(ISort.IParameter p, ISort t, Map<ISort.IParameter,ISort> s) {
         t = resolve(t, s);
-        if (t.equals(p)) return true;   // a parameter, or a use of it (#231)
+        if (t.sameSort(p)) return true;   // a parameter, or a use of it (#231)
         if (t instanceof ISort.IApplication) {
             for (ISort c: ((ISort.IApplication) t).parameters()) if (occurs(p, c, s)) return true;
         }
@@ -1081,14 +1082,14 @@ public final class SymbolTable {
             parametersIn(entry.sort.resultSort(), params);
             if (!params.isEmpty()) entry.parameters = params;
         }
-        Map<IIdentifier,List<Entry>> lnames = names;
+        Map<Content.Name,List<Entry>> lnames = names;
         if (global) {
             lnames = symStack.get(symStack.size()-1);
         }
-        List<Entry> entrylist = lnames.get(entry.name);
+        List<Entry> entrylist = lnames.get(Content.name(entry.name));
         if (entrylist == null) {
             entrylist = new LinkedList<Entry>();
-            lnames.put(entry.name,entrylist);
+            lnames.put(Content.name(entry.name),entrylist);
         }
         entrylist.add(entry);
     }
@@ -1105,8 +1106,8 @@ public final class SymbolTable {
         // Check if the entry is already present in any scope;
         // return false if it is.  Allow overloading if overload is true.
         if (!overload) {
-            for (Map<IIdentifier,List<Entry>> set: symStack) {
-                if (set.get(entry.name) != null) {
+            for (Map<Content.Name,List<Entry>> set: symStack) {
+                if (set.get(Content.name(entry.name)) != null) {
                     return false;
                 }
             }

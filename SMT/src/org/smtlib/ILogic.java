@@ -17,9 +17,9 @@ public interface ILogic extends INode, ILanguage {
     /** The name of the logic */
     ISymbol logicName();
 
-    /** The attributes of the logic */
+    /** The attributes of the logic, keyed by the value of the keyword (last occurrence wins). */
     //@ ensures \result.size() > 0;
-    Map<IKeyword,IAttribute<?>> attributes();
+    Map<String,IAttribute<?>> attributes();
 
     /** The attributes in source order, including repeated keywords */
     List<IAttribute<?>> attributeList();

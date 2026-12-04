@@ -61,11 +61,16 @@ public class Pos implements IPos {
         public void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) { sourceElements = elements; }
 
         // Defined here (rather than on INode) because Java forbids interface default methods from overriding
-        // Object methods. Identity semantics is the correct default for AST nodes: 
-        // internal maps always key on the same parsed object instance. Classes requiring structural equality
-        // (Numeral, Symbol, Keyword, etc.) override these explicitly.
+        // Object methods. Node equality is identity (#187); content comparisons are in org.smtlib.Content
+        // and ISort.sameSort.
         @Override
-        public boolean equals(Object o) { return this == o; }
+        public final boolean equals(Object o) {
+            if (this != o && EqProbe.ON && o != null && contentEquals(o)) EqProbe.record(this, o);
+            return this == o;
+        }
+
+        /** TEMPORARY (#187): the former content equality, for EqProbe */
+        protected boolean contentEquals(Object o) { return false; }
         @Override
         public int hashCode() { return System.identityHashCode(this); }
     }

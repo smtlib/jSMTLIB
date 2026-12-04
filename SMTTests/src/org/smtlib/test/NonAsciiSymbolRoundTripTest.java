@@ -7,6 +7,7 @@ import org.junit.Assert;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.Timeout;
+import org.smtlib.Content;
 import org.smtlib.IExpr;
 import org.smtlib.IExpr.ISymbol;
 import org.smtlib.IParser;
@@ -63,7 +64,7 @@ public class NonAsciiSymbolRoundTripTest {
                 Assert.assertTrue(where + ": " + listener.msgs, listener.msgs.isEmpty());
                 Assert.assertTrue(where, parsed instanceof ISymbol);
                 Assert.assertEquals(where, value, ((ISymbol)parsed).value());
-                Assert.assertEquals(where, sym, parsed);
+                Assert.assertTrue(where, Content.same(sym, (ISymbol)parsed));
                 Assert.assertEquals(where, printed, print(config, parsed));
             }
         }

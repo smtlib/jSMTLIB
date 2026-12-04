@@ -282,7 +282,7 @@ public class SMT {
         public /*@Nullable*/ IResponse applySetOptions(ISolver solver) {
             for (int k = 0; k < setOptions.size(); k++) {
                 IResponse r = setOptions.get(k).execute(solver);
-                if (responseFactory.unsupported().equals(r)) {
+                if (responseFactory.unsupported() == r) {
                     log.logDiag("#" + solvername + " does not support --set-option '" + setOptionTexts.get(k) + "'");
                 } else if (r.isError()) {
                     return responseFactory.error("The solver rejected --set-option '" + setOptionTexts.get(k) + "': "
@@ -1023,7 +1023,7 @@ public class SMT {
                     }
                     else if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Command to execute: " +  command);
                     boolean isSmtlibVersionInfo = command instanceof ICommand.Iset_info
-                            && Utils.SMTLIB_VERSION.equals(((ICommand.Iset_info) command).infoflag());
+                            && Content.same(Utils.SMTLIB_VERSION, ((ICommand.Iset_info) command).infoflag());
                     if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
                         result = smtConfig.responseFactory.error(
                             command.pos(),

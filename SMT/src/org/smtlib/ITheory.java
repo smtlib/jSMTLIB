@@ -17,9 +17,9 @@ public interface ITheory extends INode {
     /** The name of the theory */
     ISymbol theoryName();
 
-    /** The attributes (keyword-value pairs) of the theory. */
+    /** The attributes of the theory, keyed by the value of the keyword (last occurrence wins). */
     //@ ensures \result.size() > 0;
-    Map<IKeyword,IExpr.IAttribute<?>> attributes();
+    Map<String,IExpr.IAttribute<?>> attributes();
 
     /** The attributes in source order, including repeated keywords */
     List<IExpr.IAttribute<?>> attributeList();

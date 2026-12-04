@@ -216,7 +216,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
      *  say about an option it doesn't have). */
     @Override
     public IResponse get_option(IKeyword key) {
-        if (key.equals(printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        if (Content.same(key, printSuccess)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         String opt = key.value();
         // as set, else the default of an option the configured version has (not one it removed or lacks)
         IAttributeValue value = Solver_test.optionValue(options, smtConfig.utils, opt);
@@ -231,13 +231,13 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
     @Override
     public IResponse get_info(IKeyword key) {
         IAttributeValue lit;
-        if (Utils.ERROR_BEHAVIOR.equals(key)) {
+        if (Content.same(Utils.ERROR_BEHAVIOR, key)) {
             lit = smtConfig.exprFactory.symbol(Utils.IMMEDIATE_EXIT);
-        } else if (Utils.AUTHORS.equals(key)) {
+        } else if (Content.same(Utils.AUTHORS, key)) {
             lit = smtConfig.exprFactory.unquotedString("Aina Niemetz, Mathias Preiner, and contributors");
-        } else if (Utils.VERSION.equals(key)) {
+        } else if (Content.same(Utils.VERSION, key)) {
             lit = smtConfig.exprFactory.unquotedString("0.9.1");
-        } else if (Utils.NAME.equals(key)) {
+        } else if (Content.same(Utils.NAME, key)) {
             lit = smtConfig.exprFactory.unquotedString("Bitwuzla");
         } else {
             return smtConfig.responseFactory.unsupported();
@@ -288,7 +288,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
     }
 
     private boolean optionOn(String option) {
-        return Utils.TRUE.equals(get_option(smtConfig.exprFactory.keyword(option)));
+        return Content.is(get_option(smtConfig.exprFactory.keyword(option)), Utils.TRUE);
     }
 
     /** The response to {@link #lastCheck}, read first if it was pipelined */
@@ -423,7 +423,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
         if (unchanged != null) return unchanged;
         if (optionOn(Utils.PRODUCE_MODELS)) {
             IResponse r = lastResult();
-            if (!smtConfig.responseFactory.sat().equals(r)) return noModel("get-model", r);
+            if (smtConfig.responseFactory.sat() != r) return noModel("get-model", r);
         }
         return super.get_model();
     }
@@ -438,7 +438,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
         if (unchanged != null) return unchanged;
         if (optionOn(Utils.PRODUCE_MODELS)) {
             IResponse r = lastResult();
-            if (!smtConfig.responseFactory.sat().equals(r) || !lastCheckCurrent) return noModel("get-value", r);
+            if (smtConfig.responseFactory.sat() != r || !lastCheckCurrent) return noModel("get-value", r);
             if (!optionsAtCheck.contains(Utils.PRODUCE_MODELS)) return enabledTooLate("get-value", Utils.PRODUCE_MODELS);
         }
         return super.get_value(terms);
@@ -479,7 +479,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
 
     /** The error for a get-model or get-value Bitwuzla has no model for */
     private IResponse noModel(String command, /*@Nullable*/ IResponse result) {
-        if (lastCheckCurrent && smtConfig.responseFactory.unknown().equals(result)) {
+        if (lastCheckCurrent && smtConfig.responseFactory.unknown() == result) {
             return smtConfig.responseFactory.error("The " + command + " command has no model to report after check-sat returned unknown");
         }
         return smtConfig.responseFactory.error("The " + command + " command is only valid immediately after check-sat returned sat or unknown");
@@ -488,7 +488,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
     /** An error unless the last check returned unsat, no assert, push, pop or reset-assertions
      *  came since and the option was on when it ran; else null */
     private /*@Nullable*/ IResponse requireCurrentUnsat(String command, String afterWhat, String option) {
-        if (!smtConfig.responseFactory.unsat().equals(lastResult()) || !lastCheckCurrent) {
+        if (smtConfig.responseFactory.unsat() != lastResult() || !lastCheckCurrent) {
             return smtConfig.responseFactory.error("The " + command + " command is only valid immediately after " + afterWhat + " returned unsat");
         }
         if (!optionsAtCheck.contains(option)) return enabledTooLate(command, option);

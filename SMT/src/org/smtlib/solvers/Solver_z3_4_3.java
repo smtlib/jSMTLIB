@@ -527,7 +527,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         IKeyword sent = Utils.PRODUCE_ASSERTIONS.equals(option) ? smtConfig.exprFactory.keyword(Utils.INTERACTIVE_MODE) : key;
         IResponse r = super.get_option(sent);
         IAttributeValue standardDefault = smtConfig.utils.defaults.get(option);
-        if (standardDefault != null && smtConfig.responseFactory.unsupported().equals(r)) return standardDefault;
+        if (standardDefault != null && smtConfig.responseFactory.unsupported() == r) return standardDefault;
         return r;
     }
 
@@ -546,7 +546,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         try {
             String response = sendRaw(cmd);
             if (smtConfig.testing) response = normalizeForTesting(response, key);
-            if (Utils.REASON_UNKNOWN.equals(key)) response = quoteReasonWords(response);
+            if (Content.same(Utils.REASON_UNKNOWN, key)) response = quoteReasonWords(response);
             return parse(Shape.VALUE, cmd, response);
         } catch (IOException e) {
             return sendFailure("Error writing to solver: " + cmd, e);
@@ -577,7 +577,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  (non-standard) default of true; z3 4.3 itself reports get-model when no model is available */
     @Override
     public IResponse get_model() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_MODELS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_MODELS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-model command is only valid if :produce-models has been enabled");
         }
         IResponse status = checkStatus();
@@ -666,7 +666,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  checks here only give the same messages as the other adapters */
     @Override 
     public IResponse get_proof() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_PROOFS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_PROOFS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-proof command is only valid if :produce-proofs has been enabled");
         }
         if (checkStatus() != smtConfig.responseFactory.unsat()) {
@@ -683,7 +683,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  available; the checks here only give the same messages as the other adapters */
     @Override 
     public IResponse get_unsat_core() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_UNSAT_CORES))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_UNSAT_CORES), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-unsat-core command is only valid if :produce-unsat-cores has been enabled");
         }
         if (checkStatus() != smtConfig.responseFactory.unsat()) {
@@ -707,7 +707,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
      *  SMT-LIB makes an error */
     @Override 
     public IResponse get_assignment() {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_ASSIGNMENTS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_ASSIGNMENTS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-assignment command is only valid if :produce-assignments has been enabled");
         }
         IResponse status = checkStatus();
@@ -724,11 +724,11 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** See get_model: z3 4.3 defaults :produce-models to true */
     @Override 
     public IResponse get_value(IExpr... terms) {
-        if (!Utils.TRUE.equals(optionValue(Utils.PRODUCE_MODELS))) {
+        if (!Content.is(optionValue(Utils.PRODUCE_MODELS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-value command is only valid if :produce-models has been enabled");
         }
         IResponse status = checkStatus();
-        if (!smtConfig.responseFactory.sat().equals(status) && !smtConfig.responseFactory.unknown().equals(status)) {
+        if (smtConfig.responseFactory.sat() != status && smtConfig.responseFactory.unknown() != status) {
             return smtConfig.responseFactory.error("A get-value command is valid only after check-sat has returned sat or unknown");
         }
         try {

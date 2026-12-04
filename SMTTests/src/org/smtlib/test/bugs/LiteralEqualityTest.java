@@ -6,15 +6,16 @@ import org.junit.Assert;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.Timeout;
+import org.smtlib.Content;
 import org.smtlib.IExpr;
 import org.smtlib.SMT;
 
 /**
  * Binary and hex literals are bit-vectors whose width is their digit count, so equal literals have the
  * same width and value: #b01 differs from #b1 and #x00 from #x0. Hex digits are case-insensitive, so
- * #x0A equals #x0a, with an equal hash code.
+ * #x0A is the same as #x0a (Content.same).
  * <p>
- * A JUnit test because it checks equals/hashCode, which no script output observes.
+ * A JUnit test because it checks Content.same, which no script output observes.
  */
 public class LiteralEqualityTest {
 
@@ -26,43 +27,42 @@ public class LiteralEqualityTest {
 
     private IExpr.IHexLiteral hex(String digits) { return config.exprFactory.hex(digits); }
 
-    private static void assertEqualWithHash(Object a, Object b) {
-        Assert.assertEquals(a, b);
-        Assert.assertEquals(b, a);
-        Assert.assertEquals(a.hashCode(), b.hashCode());
+    private static void assertSame(IExpr.IIndex a, IExpr.IIndex b) {
+        Assert.assertTrue(Content.same(a, b));
+        Assert.assertTrue(Content.same(b, a));
     }
 
     @Test
     public void binaryWidthMatters() {
-        Assert.assertNotEquals(bin("01"), bin("1"));
-        Assert.assertNotEquals(bin("1"), bin("01"));
-        Assert.assertNotEquals(bin("000"), bin("0"));
+        Assert.assertFalse(Content.same(bin("01"), bin("1")));
+        Assert.assertFalse(Content.same(bin("1"), bin("01")));
+        Assert.assertFalse(Content.same(bin("000"), bin("0")));
     }
 
     @Test
     public void binarySameDigitsEqual() {
-        assertEqualWithHash(bin("0101"), bin("0101"));
-        Assert.assertNotEquals(bin("0101"), bin("0110"));
+        assertSame(bin("0101"), bin("0101"));
+        Assert.assertFalse(Content.same(bin("0101"), bin("0110")));
     }
 
     @Test
     public void hexWidthMatters() {
-        Assert.assertNotEquals(hex("00"), hex("0"));
-        Assert.assertNotEquals(hex("0A"), hex("a"));
-        Assert.assertNotEquals(hex("a"), hex("0A"));
+        Assert.assertFalse(Content.same(hex("00"), hex("0")));
+        Assert.assertFalse(Content.same(hex("0A"), hex("a")));
+        Assert.assertFalse(Content.same(hex("a"), hex("0A")));
     }
 
     @Test
     public void hexCaseInsensitive() {
-        assertEqualWithHash(hex("0A"), hex("0a"));
-        assertEqualWithHash(hex("DeadBeef"), hex("deadBEEF"));
-        Assert.assertNotEquals(hex("0A"), hex("0B"));
+        assertSame(hex("0A"), hex("0a"));
+        assertSame(hex("DeadBeef"), hex("deadBEEF"));
+        Assert.assertFalse(Content.same(hex("0A"), hex("0B")));
     }
 
     @Test
     public void binaryAndHexDiffer() {
         // #b1010 and #xa have the same value but are different literals
-        Assert.assertNotEquals(bin("1010"), hex("a"));
-        Assert.assertNotEquals(hex("a"), bin("1010"));
+        Assert.assertFalse(Content.same(bin("1010"), hex("a")));
+        Assert.assertFalse(Content.same(hex("a"), bin("1010")));
     }
 }
