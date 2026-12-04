@@ -709,7 +709,7 @@ public class SMT {
             }
         } finally {
             pipelineInput = false;
-            if (!keepSolver) cleanup();
+            if (!keepSolverRunning) cleanup();
         }
     }
 
@@ -801,26 +801,109 @@ public class SMT {
     public IResponse lastResponse = null;
 
     /** If true, exec() leaves its solver running at the end of the input (unless the input exited it),
-     *  for {@link #continueWith}; {@link #cleanup()} ends it (#224) */
-    public boolean keepSolver = false;
+     *  for {@link #submit}; {@link #cleanup()} ends it (#224) */
+    public boolean keepSolverRunning = false;
 
     /**
-     * Runs the commands of the text on the solver that exec() kept (see {@link #keepSolver}), exactly as
-     * script commands are run and reported, and returns an exit code with exec()'s meaning. Reports an
-     * error and returns 1 if no solver is kept.
+     * Runs the commands of the text on the solver that exec() kept running (see {@link #keepSolverRunning}),
+     * exactly as script commands are run and reported, and returns an exit code with exec()'s meaning.
+     * Reports an error and returns 1 if no solver is running.
      */
-    public int continueWith(String text) {
-        if (solver == null) {
-            error("There is no solver to continue with: set keepSolver before exec() to keep it");
+    public int submit(String text) {
+        if (!hasRunningSolver()) return 1;
+        ISource src = smtConfig.smtFactory.createSource(new CharSequenceReader(new StringReader(text), 100000, 0, 2), null);
+        return runCommands(new ParsedCommands(smtConfig.smtFactory.createParser(smtConfig, src)), false);
+    }
+
+    /** As {@link #submit(String)}, for commands already built (by the command factory or a parser); if one
+     *  is null, reports an error and runs none */
+    public int submit(ICommand... commands) {
+        if (!hasRunningSolver()) return 1;
+        if (commands == null || java.util.Arrays.asList(commands).contains(null)) {
+            error("A command to submit is null");
             return 1;
         }
+        return runCommands(new GivenCommands(commands), false);
+    }
+
+    /** Whether exec() kept a solver running for submit; reports an error if not */
+    private boolean hasRunningSolver() {
+        if (solver == null) {
+            error("There is no solver to submit to: set keepSolverRunning before exec() to keep it running");
+            return false;
+        }
         smtConfig.interactive = false;
-        ISource src = smtConfig.smtFactory.createSource(new CharSequenceReader(new StringReader(text), 100000, 0, 2), null);
-        return runCommands(smtConfig.smtFactory.createParser(smtConfig, src), false);
+        return true;
+    }
+
+    /** The commands runCommands executes, with what it needs to know of how they were read */
+    private interface CommandSource {
+        /** The next command, or null after a parse error */
+        /*@Nullable*/ ICommand next() throws IOException, ParserException;
+        boolean atEnd() throws IOException, ParserException;
+        /** Whether the command just returned had a syntax error; whether one was an invalid character */
+        boolean hasError();
+        boolean hasLexicalError();
+        /** The error for a command not run */
+        IResponse lastError();
+        /** Skips the rest of the current input line (interactive --abort) */
+        void abortLine() throws IOException;
+    }
+
+    /** The commands a parser reads */
+    private final class ParsedCommands implements CommandSource {
+        private final IParser p;
+        ParsedCommands(IParser p) {
+            this.p = p;
+        }
+        @Override public ICommand next() throws IOException, ParserException {
+            return p.parseCommand();
+        }
+        @Override public boolean atEnd() throws IOException, ParserException {
+            return SMT.this.atEnd(p);
+        }
+        @Override public boolean hasError() {
+            return p.commandHasError();
+        }
+        @Override public boolean hasLexicalError() {
+            return p.commandHasLexicalError();
+        }
+        @Override public IResponse lastError() {
+            return p.lastError();
+        }
+        @Override public void abortLine() throws IOException {
+            p.abortLine();
+        }
+    }
+
+    /** Commands already built, none null: none has a syntax error */
+    private static final class GivenCommands implements CommandSource {
+        private final ICommand[] commands;
+        private int next = 0;
+        GivenCommands(ICommand[] commands) {
+            this.commands = commands;
+        }
+        @Override public ICommand next() {
+            return commands[next++];
+        }
+        @Override public boolean atEnd() {
+            return next >= commands.length;
+        }
+        @Override public boolean hasError() {
+            return false;
+        }
+        @Override public boolean hasLexicalError() {
+            return false;
+        }
+        @Override public IResponse lastError() {
+            return null;
+        }
+        @Override public void abortLine() {
+        }
     }
 
     /** Executes the parser's commands with a newly started solver, which is ended before returning
-     *  unless {@link #keepSolver} is set */
+     *  unless {@link #keepSolverRunning} is set */
     protected int doParser(IParser p) {
         if (solver != null) {
             solver.exit();
@@ -828,12 +911,12 @@ public class SMT {
         }
         solver = startSolver(smtConfig, smtConfig.solvername, smtConfig.executable);
         if (solver == null) return 1;
-        return runCommands(p, true);
+        return runCommands(new ParsedCommands(p), true);
     }
 
-    /** Executes the parser's commands on the solver, at the start of a script or continuing one; the
-     *  solver is then ended, unless keepSolver is set and the commands did not exit it */
-    private int runCommands(IParser p, boolean atStart) {
+    /** Executes the commands on the solver, at the start of a script or continuing one; the
+     *  solver is then ended, unless keepSolverRunning is set and the commands did not exit it */
+    private int runCommands(CommandSource p, boolean atStart) {
         boolean abortMode = smtConfig.abort;
         // FIXME: if (smtConfig.verboseSolver)
         int retcode = 0;
@@ -852,9 +935,9 @@ public class SMT {
         try {
             IResponse result = null;
             ICommand command = null;
-            while (!(command instanceof ICommand.Iexit) && !atEnd(p)) {
+            while (!(command instanceof ICommand.Iexit) && !p.atEnd()) {
                 try {
-                    command = p.parseCommand();
+                    command = p.next();
                     if (command == null) {
                         retcode = 1;
                         if (abortMode) {
@@ -871,7 +954,7 @@ public class SMT {
                     // solver, which only type checks, still reports the type error that an empty
                     // parenthesized form always has (so its state is unchanged); an invalid
                     // character draws no type error, so that command is not run at all.
-                    if (p.commandHasError() && (p.commandHasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test))) {
+                    if (p.hasError() && (p.hasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test))) {
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
@@ -1005,7 +1088,7 @@ public class SMT {
         finishPipelined(pipeliner);
         if (pipeliner != null && pipeliner.outOfStep()) pipelineFailed = true;
         if (pipelineFailed && retcode == 0) retcode = 1;
-        if (!keepSolver || scriptExited) {
+        if (!keepSolverRunning || scriptExited) {
             solver.forceExit();  // Just in case the solver was not explicitly exited
             solver = null;
         }

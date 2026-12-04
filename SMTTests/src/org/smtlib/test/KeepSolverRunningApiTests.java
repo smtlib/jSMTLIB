@@ -8,14 +8,16 @@ import java.nio.charset.StandardCharsets;
 import org.junit.Assert;
 import org.junit.Assume;
 import org.junit.Test;
+import org.smtlib.ICommand;
+import org.smtlib.IExpr;
 import org.smtlib.SMT;
 
 /**
- * SMT.keepSolver and SMT.continueWith (#224): the solver an exec() started stays, with its state, for
+ * SMT.keepSolverRunning and SMT.submit (#224): the solver an exec() started stays, with its state, for
  * further commands, which are processed as script commands are. Stays a JUnit test: the API has no
  * command-line form.
  */
-public class KeepSolverApiTests {
+public class KeepSolverRunningApiTests {
 
     /** An SMT whose output goes to buf */
     private static SMT capturing(ByteArrayOutputStream buf, String... args) {
@@ -36,16 +38,16 @@ public class KeepSolverApiTests {
     public void stateIsKeptForFurtherCommands() {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         SMT smt = capturing(buf, "--solver", "test", "-q");
-        smt.keepSolver = true;
+        smt.keepSolverRunning = true;
         smt.smtConfig.text = "(set-logic QF_UF)(declare-fun p () Bool)(assert p)(check-sat)";
         Assert.assertEquals(0, smt.exec());
         Assert.assertEquals("unknown\n", text(buf));
         buf.reset();
         // p is still declared: no error
-        Assert.assertEquals(0, smt.continueWith("(assert (not p))(check-sat)"));
+        Assert.assertEquals(0, smt.submit("(assert (not p))(check-sat)"));
         Assert.assertEquals("unknown\n", text(buf));
         buf.reset();
-        Assert.assertEquals(1, smt.continueWith("(assert q)"));
+        Assert.assertEquals(1, smt.submit("(assert q)"));
         Assert.assertTrue(text(buf), text(buf).contains("Unknown constant symbol q"));
         smt.cleanup();
     }
@@ -56,7 +58,7 @@ public class KeepSolverApiTests {
         SMT smt = capturing(buf, "--solver", "test", "-q");
         smt.smtConfig.text = "(set-logic QF_UF)";
         Assert.assertEquals(0, smt.exec());
-        Assert.assertEquals(1, smt.continueWith("(check-sat)"));
+        Assert.assertEquals(1, smt.submit("(check-sat)"));
         Assert.assertTrue(text(buf), text(buf).contains("There is no solver"));
     }
 
@@ -64,11 +66,11 @@ public class KeepSolverApiTests {
     public void cleanupEndsTheKeptSolver() {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         SMT smt = capturing(buf, "--solver", "test", "-q");
-        smt.keepSolver = true;
+        smt.keepSolverRunning = true;
         smt.smtConfig.text = "(set-logic QF_UF)";
         Assert.assertEquals(0, smt.exec());
         smt.cleanup();
-        Assert.assertEquals(1, smt.continueWith("(check-sat)"));
+        Assert.assertEquals(1, smt.submit("(check-sat)"));
         Assert.assertTrue(text(buf), text(buf).contains("There is no solver"));
     }
 
@@ -76,10 +78,10 @@ public class KeepSolverApiTests {
     public void exitInTheScriptEndsTheSolver() {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         SMT smt = capturing(buf, "--solver", "test", "-q");
-        smt.keepSolver = true;
+        smt.keepSolverRunning = true;
         smt.smtConfig.text = "(set-logic QF_UF)(exit)";
         Assert.assertEquals(0, smt.exec());
-        Assert.assertEquals(1, smt.continueWith("(check-sat)"));
+        Assert.assertEquals(1, smt.submit("(check-sat)"));
         smt.cleanup();
     }
 
@@ -87,7 +89,7 @@ public class KeepSolverApiTests {
     public void secondExecStartsAFreshSolver() {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         SMT smt = capturing(buf, "--solver", "test", "-q");
-        smt.keepSolver = true;
+        smt.keepSolverRunning = true;
         smt.smtConfig.text = "(set-logic QF_UF)(declare-fun p () Bool)";
         Assert.assertEquals(0, smt.exec());
         // The kept solver is ended: p is no longer declared, and no logic is set
@@ -103,13 +105,69 @@ public class KeepSolverApiTests {
         Assume.assumeTrue("z3-4.16.0 not present", dir != null && new File(dir, "z3-4.16.0").exists());
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         SMT smt = capturing(buf, "--solver", "z3-4.16.0", "-q", "--set-option", ":produce-models true");
-        smt.keepSolver = true;
+        smt.keepSolverRunning = true;
         smt.smtConfig.text = "(set-logic QF_LIA)(declare-fun x () Int)(assert (= x 7))(check-sat)";
         Assert.assertEquals(0, smt.exec());
         Assert.assertEquals("sat\n", text(buf));
         buf.reset();
-        Assert.assertEquals(0, smt.continueWith("(get-value (x))"));
+        Assert.assertEquals(0, smt.submit("(get-value (x))"));
         Assert.assertEquals("((x 7))\n", text(buf));
         smt.cleanup();
+    }
+
+    /** submit(ICommand...) runs API-built commands as submit(String) runs parsed ones */
+    @Test
+    public void commandsContinueTheSession() {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        SMT smt = capturing(buf, "--solver", "test", "-q");
+        smt.keepSolverRunning = true;
+        smt.smtConfig.text = "(set-logic QF_UF)(declare-fun p () Bool)";
+        Assert.assertEquals(0, smt.exec());
+        IExpr.IFactory f = smt.smtConfig.exprFactory;
+        ICommand.IFactory cf = smt.smtConfig.commandFactory;
+        Assert.assertEquals(0, smt.submit(cf.assertCommand(f.symbol("p")), cf.check_sat()));
+        Assert.assertEquals("unknown\n", text(buf));
+        buf.reset();
+        Assert.assertEquals(0, smt.submit());
+        Assert.assertEquals("", text(buf));
+        smt.cleanup();
+    }
+
+    /** An illegal API-built command is reported as an error with exit code 1, and the session goes on */
+    @Test
+    public void anIllegalCommandIsReported() {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        SMT smt = capturing(buf, "--solver", "test", "-q");
+        smt.keepSolverRunning = true;
+        smt.smtConfig.text = "(set-logic QF_UF)";
+        Assert.assertEquals(0, smt.exec());
+        IExpr.IFactory f = smt.smtConfig.exprFactory;
+        ICommand.IFactory cf = smt.smtConfig.commandFactory;
+        Assert.assertEquals(1, smt.submit(cf.push(f.numeral(-1))));
+        Assert.assertTrue(text(buf), text(buf).contains("A numeral may not be negative: -1"));
+        buf.reset();
+        Assert.assertEquals(1, smt.submit(cf.assertCommand(f.symbol("q"))));
+        Assert.assertTrue(text(buf), text(buf).contains("Unknown constant symbol q"));
+        buf.reset();
+        Assert.assertEquals(1, smt.submit(cf.assertCommand(f.symbol("true")), null));
+        Assert.assertTrue(text(buf), text(buf).contains("A command to submit is null"));
+        buf.reset();
+        // the session goes on
+        Assert.assertEquals(0, smt.submit(cf.check_sat()));
+        Assert.assertEquals("unknown\n", text(buf));
+        smt.cleanup();
+    }
+
+    @Test
+    public void anExitCommandEndsTheSolver() {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        SMT smt = capturing(buf, "--solver", "test", "-q");
+        smt.keepSolverRunning = true;
+        smt.smtConfig.text = "(set-logic QF_UF)";
+        Assert.assertEquals(0, smt.exec());
+        ICommand.IFactory cf = smt.smtConfig.commandFactory;
+        Assert.assertEquals(0, smt.submit(cf.exit()));
+        Assert.assertEquals(1, smt.submit(cf.check_sat()));
+        Assert.assertTrue(text(buf), text(buf).contains("There is no solver"));
     }
 }
