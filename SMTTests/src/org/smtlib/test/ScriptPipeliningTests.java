@@ -172,7 +172,7 @@ public class ScriptPipeliningTests {
     }
 
     /** A comment built in code without a ';' or a final newline does not swallow the next command; a
-     *  comment's empty response is not the script's result, unless the script is empty or all comments */
+     *  comment does not change the script's result, which is success for a script empty or all comments */
     private static void checkComments(boolean pipeline) throws Exception {
         SMT.Configuration config = config();
         config.pipeline = pipeline;
@@ -184,8 +184,8 @@ public class ScriptPipeliningTests {
             commands.addAll(parse(config, "(assert (> x 0))\n(check-sat)\n"));
             commands.add(f.comment("; last"));
             Assert.assertEquals(config.responseFactory.sat(), f.script(null, commands).execute(solver));
-            Assert.assertEquals(config.responseFactory.empty(), f.script(null, new ArrayList<>()).execute(solver));
-            Assert.assertEquals(config.responseFactory.empty(),
+            Assert.assertEquals(config.responseFactory.success(), f.script(null, new ArrayList<>()).execute(solver));
+            Assert.assertEquals(config.responseFactory.success(),
                     f.script(null, new ArrayList<>(List.of(f.comment("a"), f.comment("b")))).execute(solver));
         } finally {
             solver.exit();

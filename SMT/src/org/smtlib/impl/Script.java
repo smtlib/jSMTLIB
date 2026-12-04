@@ -89,8 +89,8 @@ public class Script extends Pos.Printable implements IScript {
         }
         if (smtConfig.pipeline && solver instanceof AbstractSolver as) return as.executePipelined(commands);
         Iterator<ICommand> iter = commands.iterator();
-        // The last command's response, not counting comments (which have none): empty if there is none
-        IResponse response = smtConfig.responseFactory.empty();
+        // success, or the last command's response; a comment, which has none, changes nothing
+        IResponse response = smtConfig.responseFactory.success();
         ICommand s;
         while (iter.hasNext() && !response.isError()) {
             s = iter.next();

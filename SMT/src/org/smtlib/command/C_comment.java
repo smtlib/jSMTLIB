@@ -21,17 +21,38 @@ public class C_comment extends Command implements ICommand.Icomment {
     /** The pseudo-command name used for comments. */
     public static final String commandName = "<comment>";
 
-    /** The text of the comment: it begins with white space and a ';' and ends with a line break */
+    /** The text of the comment: each line that is not blank begins with white space and a ';', and the
+     *  text ends with a line break */
     protected final String text;
 
-    /** Creates a comment command with the given text, adding a ';' before it if it does not begin
-     *  with white space and a ';', and a line break after it if it does not end with one, so that
-     *  sent to a solver it can neither be read as a command nor absorb the command after it */
+    /** Creates a comment command with the given text, so normalized that sent to a solver it can neither
+     *  be read as a command nor absorb the command after it: a line that is not blank and does not begin
+     *  with white space and a ';' gets the white space and ';' that begin the line before it (the last
+     *  that is not blank), or ';' if there is none; and a line break is added at the end if there is none */
     public C_comment(String text) {
-        if (!text.stripLeading().startsWith(";")) text = ";" + text;
-        if (!text.endsWith("\n")) text = text + "\n";
-        this.text = text;
+        if (text.isBlank()) text = ";" + text;
+        StringBuilder sb = new StringBuilder(text.length() + 2);
+        java.util.regex.Matcher lines = LINE.matcher(text);
+        String prefix = ";";
+        while (lines.find()) {
+            String line = lines.group(1);
+            if (lines.group(0).isEmpty()) break; // the end of the text
+            if (!line.isBlank()) {
+                java.util.regex.Matcher m = PREFIX.matcher(line);
+                if (m.lookingAt()) prefix = m.group();
+                else line = prefix + line;
+            }
+            sb.append(line).append(lines.group(2));
+        }
+        if (!(sb.length() > 0 && sb.charAt(sb.length() - 1) == '\n')) sb.append('\n');
+        this.text = sb.toString();
     }
+
+    /** A line, without and with its line break */
+    private static final java.util.regex.Pattern LINE = java.util.regex.Pattern.compile("([^\\r\\n]*)(\\r\\n|\\n|\\r|)");
+
+    /** The white space and ';' that begin a comment line */
+    private static final java.util.regex.Pattern PREFIX = java.util.regex.Pattern.compile("[ \\t]*;");
 
     @Override
     public String commandName() { return commandName; }

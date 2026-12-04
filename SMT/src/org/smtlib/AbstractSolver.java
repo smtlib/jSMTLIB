@@ -667,8 +667,8 @@ public class AbstractSolver implements ISolver {
      *  {@link SMT.Configuration#pipeline} is set. */
     public IResponse executePipelined(List<ICommand> commands) {
         List<Pending> sent = new java.util.ArrayList<>();
-        // The last command's response, not counting comments (which have none): empty if there is none
-        IResponse response = smtConfig.responseFactory.empty();
+        // success, or the last command's response; a comment, which has none, changes nothing
+        IResponse response = smtConfig.responseFactory.success();
         for (ICommand c: commands) {
             setSourceLine(Utils.sourceLine(c));
             if (c instanceof Icomment) {

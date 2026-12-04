@@ -95,6 +95,14 @@ public class CommentAsCommandBugTest {
     }
 
     @Test
+    public void laterCommentLinesGetThePreviousLinesPrefix() {
+        Assert.assertEquals(";one\n;two\n", new C_comment("one\ntwo").text());
+        Assert.assertEquals("  ;; one\n  ;two\n  ; three\n", new C_comment("  ;; one\ntwo\n  ; three").text());
+        // a blank line is left as it is, and the prefix is the last non-blank line's
+        Assert.assertEquals(" ; a\n\n ; b\r\n ;c\n", new C_comment(" ; a\n\n b\r\nc").text());
+    }
+
+    @Test
     public void programmaticallyConstructedMultiLineCommentGetsASemicolonOnEveryLine() throws Exception {
         // A comment built directly via the public constructor (not parsed) might have an
         // embedded newline with no leading ';' on the continuation line -- printing that
