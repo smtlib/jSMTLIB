@@ -259,7 +259,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `workspace/diagnostic` | No | The server works per document. |
 | `workspace/diagnostic/refresh` (server to client) | Yes | Sent to a pulling client that supports it when a document's diagnostics change (a check, a run). |
 | `textDocument/hover` | Yes | On a symbol: its sort and where it is declared. Elsewhere in a term: the innermost term there and its sort (a long term is shown by its head). Always: the enclosing command, printed. On a constant, after a `sat` answer that still applies: its value in the session's model. |
-| `textDocument/documentSymbol` | Yes | Declarations, definitions and `set-logic`, nested under the `push` level they are made at (a level not popped ends with the document). Datatypes are not listed yet. |
+| `textDocument/documentSymbol` | Yes | Declarations, definitions and `set-logic`, nested under the `push` level they are made at (a level not popped ends with the document). Each datatype lists its constructors, and each constructor its selectors; each datatype of a `declare-datatypes`, and each function of a `define-funs-rec`, is a symbol of its own. |
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
 | `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |

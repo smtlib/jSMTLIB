@@ -1,0 +1,24 @@
+> open datatypes.smt2
+  (no diagnostics)
+> symbols datatypes.smt2
+  set-logic ALL (kind 2) 1:1-1:16
+  Color (kind 23) 2:1-2:48
+    red (kind 9) 2:26-2:31
+    green (kind 9) 2:32-2:39
+    blue (kind 9) 2:40-2:46
+  Lst (kind 23) 3:1-5:32
+    nil (kind 9) 4:5-4:10
+    cons (kind 9) 4:11-4:36
+      hd (kind 8) 4:17-4:26
+      tl (kind 8) 4:27-4:35
+  Tree (kind 23) 3:1-5:32
+    leaf (kind 9) 5:5-5:11
+    node (kind 9) 5:12-5:29
+      kids (kind 8) 5:18-5:28
+  Pair (kind 23) 6:1-6:66
+    pair (kind 9) 6:36-6:63
+      first (kind 8) 6:42-6:51
+      second (kind 8) 6:52-6:62
+  size (kind 12) 7:1-7:84
+  ev (kind 12) 8:19-8:38
+  od (kind 12) 8:39-8:58
