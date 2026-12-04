@@ -42,6 +42,8 @@ public class ConfigurationCloneListenersBugTest {
     @Test
     public void cloneReachesTheOriginalsListeners() throws Exception {
         SMT.Configuration original = new SMT.Configuration();
+        PrintStream sink = new PrintStream(OutputStream.nullOutputStream());
+        original.log.setChannels(sink, sink);
         Recorder recorder = new Recorder();
         original.log.addListener(recorder);
         SMT.Configuration clone = original.clone();
