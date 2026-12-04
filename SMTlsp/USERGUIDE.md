@@ -5,8 +5,6 @@ that speaks the Language Server Protocol (LSP), such as VS Code, Eclipse, Intell
 you type, it reports syntax errors, ill-sorted terms and other violations of the SMT-LIB standard. On request
 it runs an SMT solver on the script and shows the solver's answers.
 
-Some features described here are still planned; the [method table](#supported-lsp-methods) shows which.
-
 ## Requirements
 
 - Java 21 or later.
