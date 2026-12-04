@@ -1,0 +1,12 @@
+success
+success
+success
+unsupported
+unsupported
+success
+(error "Unknown constant symbol py")
+(error "Unknown constant symbol a1")
+success
+unknown
+(error "Unknown constant symbol a2")
+unknown
