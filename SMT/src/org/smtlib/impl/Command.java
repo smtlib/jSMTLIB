@@ -18,21 +18,18 @@ public abstract class Command extends Pos.Printable implements ICommand {
     /** Constructor for subclasses */
     protected Command() {}
 
-    /** Whitespace/comment text, if any, that appeared on the same physical source line
-     *  immediately after this command's closing parenthesis (before the next line
-     *  terminator) -- typically a trailing "; comment". Captured separately from a
-     *  standalone comment (which parses as its own C_comment) so that sending this command
-     *  to a solver stays exactly one real source line per one sent line, regardless of
-     *  whether a trailing comment is present. Never forwarded to a solver (see
-     *  AbstractSolver's command dispatch); printed back out here purely for round-trip/echo
-     *  fidelity, since it was real text in the original source. */
-    protected /*@Nullable*/ String trailingText;
+    /** Where the command's trailing trivia ends in its source, or -1 if it has none (see trailingTrivia) */
+    private int trailingEnd = -1;
 
-    /** The text captured in {@link #trailingText}, or null if this command has none. */
-    public /*@Nullable*/ String trailingText() { return trailingText; }
+    /** Sets where the command's trailing trivia ends in its source (-1 for none) */
+    public void setTrailingEnd(int end) { trailingEnd = end; }
 
-    /** Sets the text captured in {@link #trailingText}. */
-    public void setTrailingText(/*@Nullable*/ String text) { trailingText = text; }
+    @Override
+    public /*@Nullable*/ String trailingTrivia() {
+        IPos p = pos();
+        if (trailingEnd < 0 || p == null || p.source() == null) return null;
+        return p.source().chars().subSequence(p.charEnd(), trailingEnd).toString();
+    }
 
     /** The command name */
     abstract public String commandName();
@@ -42,13 +39,11 @@ public abstract class Command extends Pos.Printable implements ICommand {
      *  Extension commands override this; standard commands are printed via the visitor. */
     public void writeArgs(Printer p) throws IOException, IVisitor.VisitorException {}
 
-    /** Writes the full command: {@code (commandName() <writeArgs output>)}, followed by its
-     *  trailingText (if any) -- see {@link #trailingText}. */
+    /** Writes the full command: {@code (commandName() <writeArgs output>)} */
     public void write(Printer p) throws IOException, IVisitor.VisitorException {
         p.writer().append("(" + commandName());
         writeArgs(p);
         p.writer().append(")");
-        if (trailingText != null) p.writer().append(trailingText);
     }
 
     /** Creates a ParserException with the given position and message. */

@@ -32,6 +32,10 @@ public interface ICommand extends INode, IPos.IPosable {
     /** Returns the SMT-LIB name of this command (e.g. {@code "assert"}, {@code "check-sat"}). */
     String commandName();
 
+    /** For a parsed command, the white space and comments after it through the end of its line, or up
+     *  to the next token on that line (#92); null for a command built in code */
+    default /*@Nullable*/ String trailingTrivia() { return null; }
+
     /** Executes the command on the given solver; presumes that the command type-checked
      * successfully.
      * @param solver the instance of the solver to use (note that solvers have state)
@@ -158,8 +162,9 @@ public interface ICommand extends INode, IPos.IPosable {
         /*@Nullable*/ List<ICommand> commands(); // FIXME - is the list mutable
         /** Adds a command to the end of the script's command list. */
         void add(ICommand command);
-        /** Executes the script's commands on the given solver, stopping at the first error; returns the last
-         *  response. */
+        /** Executes the script's commands on the given solver, stopping at the first error; returns that
+         *  error, or else the last command's response, not counting comments (success if the script is
+         *  empty or all comments). */
         IResponse execute(ISolver solver);
     }
 

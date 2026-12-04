@@ -136,19 +136,6 @@ public class Parser extends Lexer implements IParser {
     /** This field is used to communicate the beginning LP while parsing commands */
     public /*@Nullable*/ ILexToken savedlp;
 
-    /** The command most recently returned by parseCommand(), or null once its own
-     *  same-line trailing text (if any) has already been attached (see the top of
-     *  parseCommand()'s main loop) or it was itself a C_comment/null (neither of which can
-     *  have same-line trailing text of their own attached to them). Deliberately attached
-     *  retroactively, on the NEXT call's own pre-existing isEOD() lookahead, rather than by
-     *  forcing an extra lookahead right when this command finishes parsing -- forcing it
-     *  early was tried first and reverted, because it makes the underlying reader look for
-     *  more input earlier than before, which shifted interactive-mode prompt timing. This
-     *  field is safe to set after the fact because trailingText is purely descriptive
-     *  metadata (used only if something later prints this command back out), never
-     *  consulted during execution. */
-    private Command lastReturnedCommand;
-
     /** Whether the caller discards the rest of the line after an error (with --abort on interactive
      *  standard input, SMT.doParser calls abortLine), so the parser does not skip ahead itself:
      *  that could consume, or wait for, lines typed after the error */
@@ -174,6 +161,9 @@ public class Parser extends Lexer implements IParser {
         commandHasError = false;
         commandHasLexicalError = false;
         Command command = null;
+        errorCommand = null;
+        // Recorded across retries after an abort, so the aborted input goes into errorCommand
+        sourceEntries = smtConfig.sourceTokens ? new java.util.ArrayList<>() : null;
         try {
             while (true) { // The while loop is just so that AbortInputException can cause a retry
                 // After an error, the rest of the command is skipped, back to this depth: through the
@@ -181,46 +171,7 @@ public class Parser extends Lexer implements IParser {
                 int commandDepth = depth;
                 try {
                     ILexToken rp = null;
-                    boolean atEnd = isEOD();
-                    // isEOD() (above) already peeked the upcoming token -- even the synthetic
-                    // end-of-data marker itself, if that's what's next -- which as a side
-                    // effect populates prefixCommentText for it without consuming it. So a
-                    // comment immediately before the next command, OR a trailing comment with
-                    // no command left to precede, both surface here the same way. Return it as
-                    // its own synthetic command now; if it precedes a real command, that
-                    // command is still fully unconsumed and parses normally on the next call to
-                    // parseCommand(). Comments elsewhere (between a command's arguments) are
-                    // deliberately not captured this way and remain unforwarded, as before.
-                    // prefixCommentText's capturing group combines whitespace AND comments
-                    // (see Lexer.combined's group 1), so it is non-null whenever any
-                    // whitespace at all precedes the next token -- not only when a real
-                    // comment does. Only genuinely non-blank content (i.e. an actual comment)
-                    // should become a C_comment; plain whitespace must not.
-                    //
-                    // The same isEOD() call also populates sameLineTrailingText, if the
-                    // whitespace/comment run it just scanned started on the same physical line
-                    // as whatever token preceded it (see Lexer.getNextToken()) -- i.e. it
-                    // shares a line with the command this Parser most recently returned, not
-                    // with whatever is parsed next. Attach it there now, at exactly the point
-                    // this lookahead already happened before this feature existed, so that
-                    // nothing about read/prompt timing changes (see lastReturnedCommand's own
-                    // doc comment for why this isn't done eagerly right after that command
-                    // finishes parsing instead).
-                    if (sameLineTrailingText != null) {
-                        if (lastReturnedCommand != null) lastReturnedCommand.setTrailingText(sameLineTrailingText);
-                        sameLineTrailingText = null;
-                    }
-                    lastReturnedCommand = null;
-                    if (prefixCommentText != null && !prefixCommentText.trim().isEmpty()) {
-                        String text = prefixCommentText;
-                        int start = prefixCommentStart, end = prefixCommentEnd;
-                        prefixCommentText = null;
-                        org.smtlib.command.C_comment c = new org.smtlib.command.C_comment(text);
-                        setPos(c, pos(start, end));
-                        return c;
-                    }
-                    prefixCommentText = null;
-                    if (atEnd) return null;
+                    if (isEOD()) return null;
                     try {
                         savedlp = parseLP();
                     } catch (ParserException e) {
@@ -319,16 +270,6 @@ public class Parser extends Lexer implements IParser {
                     }
                     if (command != null) {
                         setPos(command,pos(savedlp.pos(),rp.pos()));
-                        // Remember this command so that the NEXT parseCommand() call's own
-                        // (already-existing, unmoved) isEOD() lookahead -- see the top of this
-                        // loop -- can retroactively attach any sameLineTrailingText it finds to
-                        // it. Forcing that lookahead early, right here, was tried first and
-                        // reverted: it forces the underlying reader to look for more input
-                        // before it otherwise would (e.g. before this command's own response is
-                        // even processed), which shifted interactive-mode prompt timing.
-                        // Attaching it later, at the same point the lookahead already
-                        // naturally happens, changes nothing about when anything is read.
-                        lastReturnedCommand = command;
                     }
                 } catch (IParser.AbortInputException e) {
                     smtConfig.log.logOut("Input aborted");
@@ -352,8 +293,50 @@ public class Parser extends Lexer implements IParser {
             smtConfig.log.logError(lastError);
         } finally {
             smtConfig.topLevel = savedTopLevel;
+            if (sourceEntries != null) errorCommand = errorCommand(sourceEntries);
+            // The rest of the line is the trailing trivia of the last thing parsed (#92)
+            Command last = command != null ? command : errorCommand;
+            if (last != null) {
+                try {
+                    last.setTrailingEnd(scanTrailing());
+                } catch (IOException e) {
+                    // left without trailing trivia; the read fails again for the next token
+                }
+            }
+            sourceEntries = null;
         }
         return command;
+    }
+
+    /** The input the last call of parseCommand consumed that is not in the command it returned,
+     *  which precedes that command (all of the consumed input if it returned null), when
+     *  SMT.Configuration.sourceTokens is set; else null (#92, #116) */
+    private /*@Nullable*/ ErrorCommand errorCommand;
+
+    /** The input the last call of parseCommand consumed that is not in the command it returned: a
+     *  command that failed to parse, stray tokens, or input aborted by control-X. It precedes that
+     *  command (and is all of the consumed input if parseCommand returned null). Null if there is
+     *  none, or if SMT.Configuration.sourceTokens is not set (#92, #116) */
+    public /*@Nullable*/ ErrorCommand errorCommand() {
+        return errorCommand;
+    }
+
+    /** An ErrorCommand holding the recorded entries that are not commands, or null if there are none */
+    private static /*@Nullable*/ ErrorCommand errorCommand(List<Object> entries) {
+        List<Object> skipped = new ArrayList<>(entries.size());
+        for (Object e : entries) if (!(e instanceof ICommand)) skipped.add(e);
+        if (skipped.isEmpty()) return null;
+        IPos first = position(skipped.get(0));
+        IPos last = position(skipped.get(skipped.size() - 1));
+        ErrorCommand c = new ErrorCommand();
+        c.setPos(new Pos(first.charStart(), last.charEnd(), first.source()));
+        c.setSourceElements(List.copyOf(skipped));
+        return c;
+    }
+
+    /** The position of a recorded token or node */
+    private static IPos position(Object entry) {
+        return entry instanceof ILexToken t ? t.pos() : ((IPos.IPosable)entry).pos();
     }
 
     /** A helper check, called by command-specific parse methods in which the commands have no arguments */
@@ -405,7 +388,7 @@ public class Parser extends Lexer implements IParser {
                 smtConfig.topLevel = saved;
             }
         } 
-        if (t.isError()) throw new ParserException(t.pos(), lexMessage(t));
+        if (t.isError()) throw new ParserException(t.errorPos(), lexMessage(t));
         if (!(t instanceof ISexpr)) {
             throw new ParserException(t.pos(),"Token is not an S-expression token: " + t.getClass());
         }
@@ -427,7 +410,7 @@ public class Parser extends Lexer implements IParser {
         while (true) {
             ILexToken token = getToken();
             if (token.isRP()) {
-                seq.setPos(pos(lp.pos(),token.pos()));
+                setPos(seq, pos(lp.pos(),token.pos()));
                 if (open.isEmpty()) return seq;
                 Sexpr.Seq done = seq;
                 seq = open.pop();
@@ -441,7 +424,7 @@ public class Parser extends Lexer implements IParser {
                 seq = new Sexpr.Seq();
                 lp = token;
             } else if (token.isError()) {
-                throw new ParserException(token.pos(), lexMessage(token));
+                throw new ParserException(token.errorPos(), lexMessage(token));
             } else if (token instanceof ISexpr) {
                 seq.sexprs().add((ISexpr)token);
             } else {
@@ -552,7 +535,7 @@ public class Parser extends Lexer implements IParser {
         //        ( ( as ...
         if (!isLP()) {
             ILexToken token = getToken();
-            if (token instanceof SMTExpr.Error) throw new ParserException(token.pos(), lexMessage(token));
+            if (token instanceof SMTExpr.Error) throw new ParserException(token.errorPos(), lexMessage(token));
             if (token instanceof IExpr) return (IExpr)token; // FIXME - do we need to check that this is just a literal or symbol
             throw error(token.pos(), "Expected an expression here");
         }
@@ -747,7 +730,7 @@ public class Parser extends Lexer implements IParser {
             token = getToken();
             return (Symbol)token;
         }
-        if (token instanceof SMTExpr.Error) throw new ParserException(token.pos(), lexMessage(token));
+        if (token instanceof SMTExpr.Error) throw new ParserException(token.errorPos(), lexMessage(token));
         if (msg != null) throw error(token, msg);
         throw new ParserException(token.pos(), null);
     }
@@ -932,7 +915,7 @@ public class Parser extends Lexer implements IParser {
             }
             ILexToken t = getToken();
             if (t.isError()) {
-                throw new ParserException(t.pos(), lexMessage(t));
+                throw new ParserException(t.errorPos(), lexMessage(t));
             }
             if (t instanceof IKeyword) {
                 throw new ParserException(t.pos(), "Expected an attribute value here, instead of a " + t.kind());
@@ -976,7 +959,7 @@ public class Parser extends Lexer implements IParser {
         } else {
             if (!isLP()) {
                 ILexToken t = getToken();
-                if (t.isError()) throw new ParserException(t.pos(), lexMessage(t));
+                if (t.isError()) throw new ParserException(t.errorPos(), lexMessage(t));
                 checkNotReserved(t);
                 if (t instanceof IAttributeValue) {
                     IAttributeValue v = (IAttributeValue)t;
@@ -1258,7 +1241,7 @@ public class Parser extends Lexer implements IParser {
     /** Creates a ParserException from the given token and message; callers should throw the result.
      *  If the token is a lexical error token, the exception carries the lexer's message instead. */
     public ParserException error(ILexToken token, String msg) {
-        if (token.isError()) return new ParserException(token.pos(), lexMessage(token));
+        if (token.isError()) return new ParserException(token.errorPos(), lexMessage(token));
         return new ParserException(token.pos(), msg.replace("#", token.kind()));
     }
 

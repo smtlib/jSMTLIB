@@ -11,30 +11,48 @@ import org.smtlib.ISolver;
 import org.smtlib.IVisitor;
 import org.smtlib.impl.Command;
 
-/** A synthetic pseudo-command representing a comment that appeared immediately before a real
- *  command in a script -- not part of the SMT-LIB command grammar itself, but modeled as a
- *  real, typed {@link ICommand.Icomment} (see issue #115) rather than a generic {@link
- *  ICommand}, so execution, typed-visitor traversal, and printing all dispatch to it the same
- *  way every other command does, with no reflection-based or generic-fallback special case.
- *  <p>
- *  Exists so a script's comments are carried as part of its command sequence -- consistent
- *  with how a script is modeled ({@code List<ICommand>}) -- rather than as metadata bolted
- *  onto the next real command. Every real command-dispatch path already just calls {@code
- *  command.execute(solver)} on whatever the parser hands it, so this forwards itself to any
- *  solver uniformly, with no per-command-class or per-dispatch-loop code needed. See issue
- *  #42. */
+/** A pseudo-command holding comments, for inserting comments into a script in code; the command-line
+ *  tool also makes one from the comments before each parsed command (#42, #92). Not part of the
+ *  SMT-LIB command grammar, but a typed {@link ICommand.Icomment} (see issue #115), so execution,
+ *  typed-visitor traversal and printing dispatch to it as to every other command. Executing it
+ *  forwards the text to the solver, which gives no response. */
 public class C_comment extends Command implements ICommand.Icomment {
 
     /** The pseudo-command name used for comments. */
     public static final String commandName = "<comment>";
 
-    /** The text of the comment. */
+    /** The text of the comment: each line that is not blank begins with white space and a ';', and the
+     *  text ends with a line break */
     protected final String text;
 
-    /** Creates a comment command with the given text. */
+    /** Creates a comment command with the given text, so normalized that sent to a solver it can neither
+     *  be read as a command nor absorb the command after it: a line that is not blank and does not begin
+     *  with white space and a ';' gets the white space and ';' that begin the line before it (the last
+     *  that is not blank), or ';' if there is none; and a line break is added at the end if there is none */
     public C_comment(String text) {
-        this.text = text;
+        if (text.isBlank()) text = ";" + text;
+        StringBuilder sb = new StringBuilder(text.length() + 2);
+        java.util.regex.Matcher lines = LINE.matcher(text);
+        String prefix = ";";
+        while (lines.find()) {
+            String line = lines.group(1);
+            if (lines.group(0).isEmpty()) break; // the end of the text
+            if (!line.isBlank()) {
+                java.util.regex.Matcher m = PREFIX.matcher(line);
+                if (m.lookingAt()) prefix = m.group();
+                else line = prefix + line;
+            }
+            sb.append(line).append(lines.group(2));
+        }
+        if (!(sb.length() > 0 && sb.charAt(sb.length() - 1) == '\n')) sb.append('\n');
+        this.text = sb.toString();
     }
+
+    /** A line, without and with its line break */
+    private static final java.util.regex.Pattern LINE = java.util.regex.Pattern.compile("([^\\r\\n]*)(\\r\\n|\\n|\\r|)");
+
+    /** The white space and ';' that begin a comment line */
+    private static final java.util.regex.Pattern PREFIX = java.util.regex.Pattern.compile("[ \\t]*;");
 
     @Override
     public String commandName() { return commandName; }

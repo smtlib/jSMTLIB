@@ -92,7 +92,7 @@ public class Lexer implements ILexer {
         /** Creates a one-character token with text {@code s} at code-point position {@code cp}. */
         public LexToken(String s, int cp) { // FIXME - factory? or Lexer.pos?
             chars = s.intern();
-            pos = new Pos(cp,cp+1,source);
+            pos = tokenPos(cp,cp+1);
         }
         @Override public boolean isError() { return false; }
         @Override public boolean isLP()  { return IPLexToken.LP.equals(chars); }
@@ -127,6 +127,12 @@ public class Lexer implements ILexer {
         public String kind() {
             return EOD_KIND;
         }
+        /** The end-of-input character (control-D) if the input has one here, else empty */
+        @Override
+        public String sourceText() {
+            if (pos().source() == null) return null;
+            return charIs(pos().charStart(), '\004') ? "\004" : EMPTY;
+        }
     }
 
     /** A handle to the parent SMTConfig object, in order to see command-line options
@@ -135,33 +141,6 @@ public class Lexer implements ILexer {
 
     /** The Matcher used to do lexical scanning */
     final protected Matcher matcher;
-
-    /** Any comment text found before the current token, starting from the first line
-     *  terminator onward -- i.e. excluding whatever is captured separately in {@link
-     *  #sameLineTrailingText} below. This is what becomes a standalone C_comment node (see
-     *  command/C_comment.java): text that occupies its own line(s), not sharing a line with
-     *  whatever token preceded it. */
-    public String prefixCommentText;
-
-    /** The character range prefixCommentText was captured from (before the one leading
-     *  newline stripping below, if any, is applied to prefixCommentText itself) -- lets a
-     *  caller that turns a comment into its own node (see command/C_comment.java) give that
-     *  node an accurate pos(). */
-    public int prefixCommentStart, prefixCommentEnd;
-
-    /** Whitespace/comment text, if any, found between the previous token and the first line
-     *  terminator after it -- i.e. sharing a physical line with whatever token preceded it
-     *  (typically a trailing "; comment" right after a command's closing parenthesis). Null
-     *  unless that same-line span actually contains a comment (plain trailing whitespace
-     *  doesn't count). Kept separate from {@link #prefixCommentText} so a caller can attach
-     *  it to the command that precedes it (see Parser.parseCommand()) rather than folding it
-     *  into the next command's leading comment -- the two are semantically different: this
-     *  is "trailing decoration of a real source line," not "a comment line of its own." A
-     *  same-line span can contain at most one comment, since a comment consumes to end of
-     *  line by construction, so nothing else can follow it before the line terminator. */
-    public String sameLineTrailingText;
-    /** The start and end positions of {@link #sameLineTrailingText}. */
-    public int sameLineTrailingStart, sameLineTrailingEnd;
 
     /** The position of a vertical tab or form feed, outside a comment, in the white space before the
      *  token last scanned, or null: \p{Space} reads them as white space, which SMT-LIB's white space
@@ -322,9 +301,17 @@ public class Lexer implements ILexer {
     }
 
     private class LexError extends org.smtlib.impl.SMTExpr.Error implements ILexToken, ISexpr.IToken<String> {
-        public LexError(String n) { super(n); }
+        /** Where the error is, if a character within the token; else null */
+        private final /*@Nullable*/ IPos errorPos;
+
+        public LexError(String n) { this(n, null); }
+
+        /** An error token whose error is at errorPos, within the token */
+        public LexError(String n, /*@Nullable*/ IPos errorPos) { super(n); this.errorPos = errorPos; }
 
         @Override public String kind() { return "error"; }
+
+        @Override public IPos errorPos() { return errorPos != null ? errorPos : pos(); }
 
         @Override
         public boolean isOK() { return false; }
@@ -337,8 +324,52 @@ public class Lexer implements ILexer {
         public String toString() { return "Error: " + smtConfig.utils.quote(value()); }
     }
 
-    /** A static helper method that sets the position of an AST node, but returns the same type */
-    protected static <T extends IPosable> T setPos(T t, IPos pos) { t.setPos(pos); return t; }
+    /** Sets the position of an AST node and returns it; while tokens are being recorded (see
+     *  sourceEntries), a node that is not itself a token also takes as its sourceElements the recorded
+     *  tokens and nodes within pos, which are its own tokens and children since children are positioned
+     *  before their parent (#92) */
+    protected <T extends IPosable> T setPos(T t, IPos pos) {
+        t.setPos(pos);
+        if (sourceEntries != null && pos != null && !(t instanceof ILexToken)) claim(t, pos);
+        return t;
+    }
+
+    /** While a command is parsed with SMT.Configuration.sourceTokens set, the tokens consumed and the
+     *  positioned nodes, in source order, that no positioned node has yet taken as its own; else null */
+    protected /*@Nullable*/ java.util.List<Object> sourceEntries;
+
+    /** The start of a recorded token or node */
+    private static int entryStart(Object entry) {
+        IPos p = entry instanceof ILexToken t ? t.pos() : ((IPosable)entry).pos();
+        return p.charStart();
+    }
+
+    /** Gives node, positioned at pos, the recorded entries within pos as its sourceElements, replacing
+     *  them by node itself */
+    private void claim(IPosable node, IPos pos) {
+        java.util.List<Object> entries = sourceEntries;
+        int first = entries.size();
+        while (first > 0 && entryStart(entries.get(first - 1)) >= pos.charStart()) first--;
+        java.util.List<Object> taken = entries.subList(first, entries.size());
+        java.util.List<Object> own = new java.util.ArrayList<>(taken.size());
+        java.util.List<Object> after = null;
+        for (Object e : taken) {
+            if (e == node) {
+                // positioned again (with a wider range): keep what it already has
+                java.util.List<Object> had = node.sourceElements();
+                if (had != null) own.addAll(had);
+            } else if (entryStart(e) < pos.charEnd()) {
+                own.add(e);
+            } else {
+                if (after == null) after = new java.util.ArrayList<>();
+                after.add(e);
+            }
+        }
+        taken.clear();
+        entries.add(node);
+        if (after != null) entries.addAll(after);
+        node.setSourceElements(java.util.List.copyOf(own));
+    }
 
     /** Holds the lookahead token - should only be read and written by peekToken/getToken;
      * value is null if we have not gotten the next lexical token yet. */
@@ -408,6 +439,47 @@ public class Lexer implements ILexer {
         return new Pos(start,end,source);
     }
 
+    /** The position of a token, holding where its leading white space and comments begin (#92) */
+    public static class TokenPos extends Pos {
+        /** Where the token's leading white space and comments begin */
+        public final int triviaStart;
+
+        /** Creates a token position for [start,end) in source, with leading trivia from triviaStart */
+        public TokenPos(int triviaStart, int start, int end, /*@Nullable*/ ISource source) {
+            super(start, end, source);
+            this.triviaStart = triviaStart;
+        }
+    }
+
+    /** Where the token being scanned, with its leading white space and comments, begins */
+    private int scanStart;
+
+    /** The position of the token being scanned, with where its leading white space and comments begin */
+    private IPos tokenPos(int start, int end) {
+        return new TokenPos(scanStart, start, end, source);
+    }
+
+    /** The comments before t that the command-line tool forwards to the solver as a C_comment (#42):
+     *  its leading white space and comments after the line of the token before it, or null if they
+     *  hold no comment */
+    public static /*@Nullable*/ String commentsBefore(ILexToken t) {
+        String text = t.leadingTrivia();
+        if (text == null) return null;
+        // After a command's trailing trivia (or at the start of input) the trivia starts a line
+        int start = t.triviaStart();
+        char before = start > 0 ? t.pos().source().chars().charAt(start - 1) : '\n';
+        if (before == '\n' || before == '\r') return text.trim().isEmpty() ? null : text;
+        int nl = -1;
+        for (int i = 0; i < text.length() && nl < 0; i++) {
+            if (text.charAt(i) == '\n' || text.charAt(i) == '\r') nl = i;
+        }
+        // What shares a line with the token before is not forwarded
+        if (nl > 0 && t.triviaStart() > 0) text = text.substring(nl);
+        if (text.startsWith("\r\n")) text = text.substring(2);
+        else if (text.startsWith("\n")) text = text.substring(1);
+        return text.trim().isEmpty() ? null : text;
+    }
+
     /** For SMT-LIB 2.0, which allows only ASCII in quoted symbols, returns an error token at the first
      * character 128 or beyond in the given bar-quoted text (starting at offset start); otherwise null. */
     private /*@ nullable */ ILexToken quotedSymbolError(String text, int start) {
@@ -415,10 +487,47 @@ public class Lexer implements ILexer {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c >= 128) {
-                return setPos(new LexError("Invalid character: ASCII(decimal) = " + (int)c), pos(start + i, start + i + 1));
+                return setPos(new LexError("Invalid character: ASCII(decimal) = " + (int)c, pos(start + i, start + i + 1)),
+                        tokenPos(start, start + text.length()));
             }
         }
         return null;
+    }
+
+    /** Reads the rest of the line after the token last consumed: spaces and tabs, then a comment, then a
+     *  line break; returns where that ends, the start of the next token's leading trivia; or -1 if the
+     *  next token has already been looked ahead at (with this text in its leading trivia) (#92). Reads
+     *  no further than the end of the line, so it does not wait for more interactive input. */
+    public int scanTrailing() throws IOException {
+        if (nextToken != null) return -1;
+        try {
+            int i = matcher.regionStart();
+            while (charIs(i, ' ') || charIs(i, '\t')) i++;
+            if (charIs(i, ';')) {
+                while (i < csr.length() && !charIs(i, '\n') && !charIs(i, '\r') && hasChar(i)) i++;
+            }
+            if (charIs(i, '\r')) {
+                i++;
+                if (charIs(i, '\n')) i++;
+            } else if (charIs(i, '\n')) {
+                i++;
+            }
+            matcher.region(i, csr.length());
+            return i;
+        } catch (RuntimeException e) {
+            throw readFailure(e);
+        }
+    }
+
+    /** Whether there is a character at the given index */
+    private boolean hasChar(int index) {
+        try {
+            if (index >= csr.length()) return false;
+            csr.charAt(index);
+            return true;
+        } catch (CharSequenceInfinite.EndOfInputException e) {
+            return false;
+        }
     }
 
     /** Whether the character at the given index is c; false at or beyond the end of input */
@@ -436,6 +545,8 @@ public class Lexer implements ILexer {
     public ILexToken getToken() throws IOException, ParserException {
         ILexToken token = nextToken != null ? nextToken : scanToken();
         nextToken = null;
+        // The end of input is not recorded: it is not part of any command, and it holds the trailing trivia
+        if (sourceEntries != null && !token.isEOD()) sourceEntries.add(token);
         if (token.isLP()) ++depth;
         else if (token.isRP()) --depth;
         return token;
@@ -444,6 +555,7 @@ public class Lexer implements ILexer {
     /** Scans the next token, without consuming it */
     private ILexToken scanToken() throws ParserException, IOException {
         try {
+            scanStart = matcher.regionStart();
             return getNextToken();
         } catch (RuntimeException e) {
             throw readFailure(e);
@@ -479,12 +591,9 @@ public class Lexer implements ILexer {
             found = matcher.lookingAt();
         }
         if (found) {
-            prefixCommentText = null;
-            sameLineTrailingText = null;
             if (matcher.groupCount() >= 1 && matcher.end(1) != matcher.start(1)) {
                 String full = matcher.group(1);
                 int fullStart = matcher.start(1);
-                int fullEnd = matcher.end(1);
                 for (int i = 0; i < full.length(); i++) {
                     char c = full.charAt(i);
                     if (c == ';') { // a comment may contain anything up to the line end
@@ -493,40 +602,6 @@ public class Lexer implements ILexer {
                         badWhitespace = pos(fullStart + i, fullStart + i + 1);
                         break;
                     }
-                }
-                // Split at the first line terminator: group 1 is guaranteed (by construction
-                // of the combined regex) to consist purely of whitespace/comment runs, never
-                // a real token, so there is no risk of this splitting into the middle of
-                // something else. Anything before the first line terminator shares a physical
-                // line with whatever token preceded this span (a trailing same-line comment,
-                // if it's not just whitespace); anything from the line terminator onward is
-                // genuinely leading material for whatever token follows. fullStart == 0 means
-                // this span starts at the very beginning of the source -- nothing precedes it
-                // at all, so there is no "previous token's line" for anything here to trail; a
-                // comment that happens to be the first thing in the file must always be
-                // treated as leading (for whatever real command eventually follows), never as
-                // trailing (of nothing).
-                int nl = -1;
-                for (int i = 0; i < full.length(); i++) {
-                    char c = full.charAt(i);
-                    if (c == '\n' || c == '\r') { nl = i; break; }
-                }
-                if (nl > 0 && fullStart > 0) {
-                    String sameLine = full.substring(0, nl);
-                    if (!sameLine.trim().isEmpty()) {
-                        sameLineTrailingText = sameLine;
-                        sameLineTrailingStart = fullStart;
-                        sameLineTrailingEnd = fullStart + nl;
-                    }
-                    full = full.substring(nl);
-                    fullStart = fullStart + nl;
-                }
-                if (!full.isEmpty()) {
-                    prefixCommentText = full;
-                    prefixCommentStart = fullStart;
-                    prefixCommentEnd = fullEnd;
-                    if (prefixCommentText.startsWith("\n")) { prefixCommentText = prefixCommentText.substring(1); prefixCommentStart++; }
-                    else if (prefixCommentText.startsWith("\r\n")) { prefixCommentText = prefixCommentText.substring(2); prefixCommentStart += 2; }
                 }
             }
             int end = matcher.end(2);
@@ -544,14 +619,14 @@ public class Lexer implements ILexer {
             } else if ((matched = matcher.group(k=4)) != null) {
                 token = this.RP(matcher.start(k));
             } else if ((matched = matcher.group(k=5)) != null) { // numeral
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = setPos(new LexNumeral(new BigInteger(matched)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=6)) != null) { // simple symbol
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = setPos(new LexSymbol(matched),pos);
             } else if ((matched = matcher.group(k=8)) != null) { // bar-quoted symbol
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = quotedSymbolError(matched, matcher.start(k));
                 if (token == null) token = setPos(new LexSymbol(matched),pos);
             } else if ((matched = matcher.group(k=7)) != null) { // string 
@@ -572,9 +647,9 @@ public class Lexer implements ILexer {
                                 } else {
                                     end = p+1;
                                     matched = csr.subSequence(begin,end).toString();
-                                    pos = pos(begin,end);
+                                    pos = tokenPos(begin,end);
                                     token = invalid == null ? setPos(new LexStringLiteral(smtConfig,matched,true),pos)
-                                            : setPos(new LexError(invalid),invalidPos);
+                                            : setPos(new LexError(invalid,invalidPos),pos);
                                     break;
                                 }
                             } else {
@@ -604,9 +679,9 @@ public class Lexer implements ILexer {
                             } else if (c == '"') {
                                 end = p+1;
                                 matched = csr.subSequence(begin,end).toString();
-                                pos = pos(begin,end);
+                                pos = tokenPos(begin,end);
                                 token = invalid == null ? setPos(new LexStringLiteral(smtConfig,matched,true),pos)
-                                        : setPos(new LexError(invalid),invalidPos);
+                                        : setPos(new LexError(invalid,invalidPos),pos);
                                 break;
                             } else {
                                 if (c >= ' ' && c <= '~') continue;
@@ -623,49 +698,51 @@ public class Lexer implements ILexer {
                     // The input ends (charAt throws at its end) before the closing quote
                     end = p;
                     matched = csr.subSequence(begin,end).toString();
-                    pos = pos(begin,end);
+                    pos = tokenPos(begin,end);
                     token = setPos(new LexError("String literal is not terminated: " + matched),pos);
                 }
             } else if ((matched = matcher.group(k=9)) != null) { // colon-initiated keyword
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = setPos(new LexKeyword(matched),pos);
             } else if ((matched = matcher.group(k=10)) != null) { // decimal
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 // FIXME - use a factory everywhere?
                 token = setPos(new LexDecimal(new BigDecimal(matched)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=11)) != null) {
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = setPos(new LexBinaryLiteral(matcher.group(k+1)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=13)) != null) {
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = setPos(new LexHexLiteral(matcher.group(k+1)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=15)) != null) {
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = this.EOD(matcher.start(k));
             } else if ((matched = matcher.group(k=16)) != null) {
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = quotedSymbolError(matched, matcher.start(k));
                 if (token == null) token = setPos(new LexError("Bar(|)-enclosed symbol is not terminated: " + matched),pos);
             } else if ((matched = matcher.group(k=17)) != null) {
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 String msg = "Incorrect format for a number - no leading zeros allowed: ";
                 token = setPos(new LexError(msg + matched),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=18)) != null) {
                 // This case no longer matches since we made a special case of string matching.
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 token = setPos(new LexError(matched),pos);
                 matcher.region(end,csr.length());
                 // FIXME - decide whether to throw exceptions or emit error messages and error tokens
                 throw new SyntaxException(token.pos(),("Invalid string: " + matched));
             } else if ((matched = matcher.group(k=19)) != null) {
+                // The control-X is consumed, so it is recorded as an error token, to be reprinted (#92)
+                if (sourceEntries != null) sourceEntries.add(setPos(new LexError("Input aborted"), tokenPos(matcher.start(k),matcher.end(k))));
                 matcher.region(end,csr.length());
                 throw new AbortInputException();
             } else if ((matched = matcher.group(k=20)) != null) {
-                pos = pos(matcher.start(k),matcher.end(k));
+                pos = tokenPos(matcher.start(k),matcher.end(k));
                 if (matched.charAt(0) < ' ') matched = "(ASCII char " + (int)matched.charAt(0) + " (decimal))";
                 token = setPos(new LexError("Invalid token: " + matched),pos);
             } else if ((matched = matcher.group(k=21)) != null) {
