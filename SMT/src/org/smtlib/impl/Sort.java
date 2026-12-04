@@ -209,12 +209,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
             // creates a duplicate object in Family.eval
 
             if (expanded == null) {
-                boolean changed = false;
                 ISort ss = this;
-                for (ISort param: parameters()) {
-                    ISort p = param.expand();
-                    if (p != param) changed = true;
-                }
                 while (ss instanceof Application) {
                     Application app = (Application)ss;
                     // A flat application of a 2-ary :right-assoc family, e.g. (-> A B C), is
@@ -235,18 +230,36 @@ public abstract class Sort extends Pos.Printable implements ISort {
                             step.definition(fam);
                             result = step;
                         }
-                        return result;
+                        return result.expand();
                     }
-                    if (app.definition() instanceof IFamily) return ss;
+                    if (app.definition() instanceof IFamily) {
+                        ss = app.withExpandedParameters();
+                        break;
+                    }
                     // Not yet resolved by the type checker: nothing to expand it by, and nothing
                     // to cache, since a definition may still be attached (#141)
-                    if (app.definition() == null) return ss;
+                    if (app.definition() == null) return app.withExpandedParameters();
                     // app, not this: for an alias of an alias, ss is now the inner alias
                     ss = app.definition().eval(app.parameters());
                 }
                 expanded = ss;
             }
             return expanded;
+        }
+
+        /** This application, or, if expanding its parameters changes any, a copy with them expanded */
+        private Application withExpandedParameters() {
+            List<ISort> params = new LinkedList<ISort>();
+            boolean changed = false;
+            for (ISort p: sortParameters) {
+                ISort e = p.expand();
+                params.add(e);
+                changed |= e != p;
+            }
+            if (!changed) return this;
+            Application e = new Application(sortID, params);
+            e.definition(definition);
+            return e;
         }
 
         @Override
