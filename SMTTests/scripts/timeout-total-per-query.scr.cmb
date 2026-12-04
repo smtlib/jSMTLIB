@@ -1,6 +1,3 @@
-#yices2 has no whole-run timeout option; approximating with a per-query --timeout of 600.0s (the requested whole-run value)
-success
-sat
 #smtinterpol has no whole-run timeout option; approximating with a per-query -t of 600.0s (the requested whole-run value)
 success
 sat

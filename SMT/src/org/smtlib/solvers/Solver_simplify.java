@@ -460,6 +460,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         // Not via assertExpr: the axiom is internal, so neither restricted by the logic
         // (it may be quantified in a QF logic) nor reported by get-assertions
         TypeChecker tc = new TypeChecker(symTable);
+        tc.defineLabels = false; // the body's labels were defined with the definition (#244)
         try {
             axiom.accept(tc);
             if (!tc.result.isEmpty()) return tc.result.get(0);
