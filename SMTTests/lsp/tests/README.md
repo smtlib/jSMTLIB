@@ -40,7 +40,7 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | `query <f> <commands>` | Runs `jsmtlib.query` on `f`'s session and prints the result as `run` does. |
 | `runTo <f> <line>` | Runs `f` through the `check-sat` on the 1-based line. |
 | `messages` | Prints every `window/showMessage` received so far. |
-| `definition`, `references`, `highlight`, `prepareRename <f> <line> <col>` | Sends that request at the 1-based position and prints the ranges (or the error). |
+| `definition`, `typeDefinition`, `references`, `highlight`, `prepareRename <f> <line> <col>` | Sends that request at the 1-based position and prints the ranges (or the error). |
 | `rename <f> <line> <col> <name>` | Sends a rename and prints each edit's range and new text. |
 | `folding <f>` | Prints the folding ranges as 1-based line ranges, with their kind. |
 | `selection <f> <line> <col>` | Prints the selection ranges at the position, innermost first. |

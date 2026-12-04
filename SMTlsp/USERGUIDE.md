@@ -265,7 +265,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `workspace/codeLens/refresh` (server to client) | Yes | Sent after a run, to clients that support it, so the lenses show the answers. |
 | `textDocument/definition` | Yes | Goes to the declaration or binder of a function, constant or sort, as type checking resolved it (scopes, `push`/`pop`, `let`, quantifiers, parameters, `match` patterns, datatype constructors and selectors, sort parameters). Nothing for theory symbols and sorts, or symbols in commands that failed to check. |
 | `textDocument/declaration` | Yes | Same as definition: SMT-LIB does not separate the two. |
-| `textDocument/typeDefinition` | Planned | Goes to the declaration of a term's sort, where it is user-declared. |
+| `textDocument/typeDefinition` | Yes | Goes to the declaration of the sort of the symbol or term at the position (declared, defined, a datatype, or a sort parameter), where the document declares it; on a sort name, to that sort. A sort written through an alias goes to the alias. Nothing for theory sorts. |
 | `textDocument/implementation` | No | No such concept in SMT-LIB. |
 | `textDocument/references` | Yes | Within the document; follows the same resolution as definition. |
 | `textDocument/documentHighlight` | Yes | Occurrences of the symbol under the cursor that refer to the same declaration. |

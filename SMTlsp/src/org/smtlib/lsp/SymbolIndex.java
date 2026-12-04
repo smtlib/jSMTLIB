@@ -21,15 +21,16 @@ import java.util.List;
 public final class SymbolIndex {
 
     /** An identifier in the document: its node, range, declaration (itself for a declaration site, null if
-     *  not linked) and sort as printed (or null) */
+     *  not linked), sort as printed (or null), whether it names a sort, and the range of its sort's
+     *  declaration in this document (or null) */
     public record Occurrence(IExpr.IIdentifier node, Range range, IExpr.IIdentifier declaration, String sort,
-            boolean sortName) {}
+            boolean sortName, Range sortDefinition) {}
 
     private final List<Occurrence> occurrences = new ArrayList<>();
 
-    /** A term of the document other than an identifier: its range and sort as printed, and its text
-     *  printed */
-    public record Term(Range range, String sort, String printed) {}
+    /** A term of the document other than an identifier: its range, sort as printed, text printed, and the
+     *  range of its sort's declaration in this document (or null) */
+    public record Term(Range range, String sort, String printed, Range sortDefinition) {}
 
     /** The terms, in the order they were checked: each after the terms that contain it */
     private final List<Term> terms = new ArrayList<>();
@@ -39,6 +40,9 @@ public final class SymbolIndex {
 
     /** The kind of each declaration site (by identity) */
     private final java.util.Map<IExpr.IIdentifier, Kind> kinds = new java.util.IdentityHashMap<>();
+    /** The sort declared for a site that has one: a constant's or function's (result) sort, a parameter's or
+     *  bound variable's sort */
+    private final java.util.Map<IExpr.IIdentifier, org.smtlib.ISort> siteSorts = new java.util.IdentityHashMap<>();
     /** The names of the functions and constants of the logic's theories, as printed (for completion) */
     private java.util.SortedSet<String> theorySymbols = new java.util.TreeSet<>();
     /** For each theory function name, its signatures: each the printed argument sorts and result sort */
@@ -62,13 +66,13 @@ public final class SymbolIndex {
     void add(ICommand cmd) {
         if (source == null) return;
         if (cmd instanceof ICommand.Ideclare_fun f) {
-            site(f.symbol(), f.argSorts().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
+            site(f.symbol(), f.argSorts().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
             List<org.smtlib.ISort> args = f.argSorts();
             signature(f.symbol(), args, f.resultSort());
             for (org.smtlib.ISort a : args) sort(a);
             sort(f.resultSort());
         } else if (cmd instanceof ICommand.Ideclare_const c) {
-            site(c.symbol(), Kind.CONSTANT);
+            site(c.symbol(), Kind.CONSTANT, c.resultSort());
             sort(c.resultSort());
         } else if (cmd instanceof ICommand.Ideclare_sort d) {
             site(d.sortSymbol(), Kind.TYPE);
@@ -83,10 +87,10 @@ public final class SymbolIndex {
             site(d.sortDeclaration().symbol(), Kind.TYPE);
             datatype(d.datatype());
         } else if (cmd instanceof ICommand.Idefine_fun f) {
-            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
+            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
             List<org.smtlib.ISort> args = new ArrayList<>();
             for (IExpr.IDeclaration d : f.parameters()) {
-                site(d.parameter(), Kind.VARIABLE);
+                site(d.parameter(), Kind.VARIABLE, d.sort());
                 args.add(d.sort());
                 sort(d.sort());
             }
@@ -94,10 +98,10 @@ public final class SymbolIndex {
             sort(f.resultSort());
             walk(f.expression());
         } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
-            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION);
+            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
             List<org.smtlib.ISort> args = new ArrayList<>();
             for (IExpr.IDeclaration d : f.parameters()) {
-                site(d.parameter(), Kind.VARIABLE);
+                site(d.parameter(), Kind.VARIABLE, d.sort());
                 args.add(d.sort());
                 sort(d.sort());
             }
@@ -133,14 +137,14 @@ public final class SymbolIndex {
             IExpr.ISymbol written = p.symbol();
             if (written.declaration() != null && written.pos() != null && written.pos().source() == source) {
                 occurrences.add(new Occurrence(written, PositionUtils.toRange(written.pos()),
-                        written.declaration(), null, true));
+                        written.declaration(), null, true, siteRange(written.declaration())));
             }
         } else if (s instanceof org.smtlib.ISort.IApplication a) {
             // an indexed sort, (_ BitVec 8), is recorded at its head symbol, with the family's link
             IExpr.IIdentifier written = a.family() instanceof IExpr.IParameterizedIdentifier p ? p.headSymbol() : a.family();
             if (written.pos() != null && written.pos().source() == source) {
                 occurrences.add(new Occurrence(written, PositionUtils.toRange(written.pos()),
-                        a.family().declaration(), null, true));
+                        a.family().declaration(), null, true, siteRange(a.family().declaration())));
             }
             for (org.smtlib.ISort p : a.parameters()) sort(p);
         }
@@ -156,7 +160,12 @@ public final class SymbolIndex {
     }
 
     private void site(IExpr.IIdentifier id, Kind kind) {
+        site(id, kind, null);
+    }
+
+    private void site(IExpr.IIdentifier id, Kind kind, org.smtlib.ISort sort) {
         kinds.put(id, kind);
+        if (sort != null) siteSorts.put(id, sort);
         record(id, id);
     }
 
@@ -182,7 +191,7 @@ public final class SymbolIndex {
 
                 @Override
                 public Void visit(IExpr.IDeclaration d) throws IVisitor.VisitorException {
-                    site(d.parameter(), Kind.VARIABLE);
+                    site(d.parameter(), Kind.VARIABLE, d.sort());
                     sort(d.sort());
                     return null;
                 }
@@ -278,7 +287,7 @@ public final class SymbolIndex {
 
                 @Override
                 public Void visit(IExpr.IBinding b) throws IVisitor.VisitorException {
-                    site(b.parameter(), Kind.VARIABLE);
+                    site(b.parameter(), Kind.VARIABLE, b.expr().sort());
                     b.expr().accept(this);
                     return null;
                 }
@@ -291,7 +300,8 @@ public final class SymbolIndex {
     /** Records a term of this document whose sort type checking computed */
     private void term(IExpr t) {
         if (t.pos() == null || t.pos().source() != source || t.sort() == null) return;
-        terms.add(new Term(PositionUtils.toRange(t.pos()), printer.toString(t.sort()), printer.toString(t)));
+        terms.add(new Term(PositionUtils.toRange(t.pos()), printer.toString(t.sort()), printer.toString(t),
+                sortDefinition(t.sort())));
     }
 
     /** The innermost term containing the position, or null */
@@ -308,9 +318,28 @@ public final class SymbolIndex {
 
     private void record(IExpr.IIdentifier id, IExpr.IIdentifier declaration) {
         if (id.pos() == null || id.pos().source() != source) return;
-        String sort = id instanceof IExpr ex && ex.sort() != null ? printer.toString(ex.sort()) : null;
-        occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration, sort,
-                kinds.get(id) == Kind.TYPE));
+        org.smtlib.ISort s = id instanceof IExpr ex ? ex.sort() : null;
+        boolean sortName = kinds.get(id) == Kind.TYPE;
+        occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration,
+                s == null ? null : printer.toString(s), sortName,
+                sortName ? siteRange(declaration) : sortDefinition(s != null ? s : siteSorts.get(id))));
+    }
+
+    /** The range of the declaration of the sort's head (a sort family or a sort parameter) in this document,
+     *  or null; an alias's expansion is not followed */
+    private Range sortDefinition(org.smtlib.ISort s) {
+        if (s instanceof org.smtlib.ISort.IApplication a) {
+            // a sort built by type checking has its definition but no link on its name
+            IExpr.IIdentifier d = a.family().declaration();
+            if (d == null && a.definition() != null) d = a.definition().identifier();
+            return siteRange(d);
+        }
+        if (s instanceof org.smtlib.ISort.IParameter p) return siteRange(p.symbol().declaration());
+        return null;
+    }
+
+    private Range siteRange(IExpr.IIdentifier declaration) {
+        return inDocument(declaration) ? PositionUtils.toRange(declaration.pos()) : null;
     }
 
     /** Records the theory symbols in the symbol table at the end of checking: those not declared in
@@ -362,6 +391,21 @@ public final class SymbolIndex {
     /** The range of the occurrence's declaration in this document, or null */
     public Range definition(Occurrence o) {
         return inDocument(o.declaration()) ? PositionUtils.toRange(o.declaration().pos()) : null;
+    }
+
+    /** The declaration of the sort of the identifier, or else of the innermost term, at the position, where
+     *  it is in this document; on a sort name, that sort's declaration; else null */
+    public Range typeDefinition(Position p) {
+        Occurrence o = at(p);
+        if (o != null && o.sortDefinition() == null && o.node() == o.declaration()) {
+            // a site with no declared sort (a match pattern's variable): the sort of a use of it
+            for (Occurrence x : occurrences) {
+                if (x.declaration() == o.node() && x.sortDefinition() != null) return x.sortDefinition();
+            }
+        }
+        if (o != null) return o.sortDefinition();
+        Term t = termAt(p);
+        return t == null ? null : t.sortDefinition();
     }
 
     /** The ranges of every occurrence with the same declaration as o (the declaration's own included if

@@ -391,6 +391,16 @@ public final class SMTTextDocumentService implements TextDocumentService {
         return CompletableFuture.completedFuture(Either.forLeft(r == null ? List.of() : List.of(new Location(uri, r))));
     }
 
+    /** The declaration of the sort of the symbol or term at the position, if it is in the document */
+    @Override
+    public CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> typeDefinition(
+            TypeDefinitionParams params) {
+        String uri = params.getTextDocument().getUri();
+        ParsedDocument doc = documents.get(uri);
+        Range r = doc == null ? null : doc.index().typeDefinition(params.getPosition());
+        return CompletableFuture.completedFuture(Either.forLeft(r == null ? List.of() : List.of(new Location(uri, r))));
+    }
+
     /** As definition: SMT-LIB does not separate declarations from definitions */
     @Override
     public CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> declaration(

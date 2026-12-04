@@ -212,7 +212,7 @@ public class GoldenTest extends ProtocolTestBase {
                 assertNotNull("no response to query; stderr:\n" + stderr(), resp);
                 printRun(resp);
             }
-            case "definition", "references", "highlight", "prepareRename", "rename" -> {
+            case "definition", "typeDefinition", "references", "highlight", "prepareRename", "rename" -> {
                 String[] w = rest.split("\\s+", 4);   // a new name may contain spaces (|a b|)
                 String method = switch (command) {
                     case "highlight" -> "documentHighlight";
