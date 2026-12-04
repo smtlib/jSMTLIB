@@ -954,6 +954,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         return smtConfig.responseFactory.success();
     }
 
+    /** Translates an SMT-LIB expression into Simplify's syntax, adding any definitions it needs. */
     public /*@Nullable*/String translate(IExpr expr) throws IVisitor.VisitorException {
         Translator t = new Translator(smtConfig, "ALL".equals(logicSet), symTable);
         String s = expr.accept(t);
@@ -1076,6 +1077,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** Int operations Simplify would treat as uninterpreted */
     static final Set<String> unsupportedIntOps = new HashSet<String>(Arrays.asList("div","mod","abs","**"));
 
+    /** Translates SMT-LIB expressions into Simplify's syntax. */
     static public class Translator implements IVisitor<String> {
         boolean isFormula = true;
         final private SMT.Configuration smtConfig;
@@ -1091,10 +1093,12 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         /** For the sorts of quantified variables (see {@link #sortRange}); null when only names are translated */
         final private /*@Nullable*/ SymbolTable symTable;
 
+        /** Creates a translator for a logic other than ALL, with no symbol table. */
         public Translator(SMT.Configuration smtConfig) {
             this(smtConfig, false, null);
         }
 
+        /** Creates a translator; {@code allLogic} says whether the logic is ALL. */
         public Translator(SMT.Configuration smtConfig, boolean allLogic, /*@Nullable*/ SymbolTable symTable) {
             this.smtConfig = smtConfig;
             this.allLogic = allLogic;

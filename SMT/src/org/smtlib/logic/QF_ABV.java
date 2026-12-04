@@ -15,6 +15,7 @@ import org.smtlib.IExpr.ISymbol;
 /** This logic does not allow quantifiers or uninterpreted functions */
 public class QF_ABV extends QF_UF {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_ABV(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

@@ -75,8 +75,11 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     // SolverProcess's paren-balance response-completion heuristic the same way
     // Solver_z3_recent's own identical WARNING=false comment already documents for that
     // adapter -- z3-4.3 never got the same fix.
+    /** The command line on Windows; element 0 is replaced by the executable. */
     protected String cmds_win[] = new String[]{ "", "/smt2","/in","SMTLIB2_COMPLIANT=true","WARNING=false"};//,"/rs:42"};
+    /** The command line on macOS; element 0 is replaced by the executable. */
     protected String cmds_mac[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
+    /** The command line on Linux and other Unix systems; element 0 is replaced by the executable. */
     protected String cmds_unix[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
 
     /** The parser that parses responses from the solver */
@@ -173,6 +176,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         }
     }
 
+    /** Sends the given text to the solver as is and returns its parsed response. */
     public IResponse sendCommand(String cmd) {
         if (endedByTimeLimit) return smtConfig.responseFactory.timeout();
         try {
@@ -741,8 +745,10 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         }
     }
 
+    /** Writes expressions as z3 4.3 accepts them: n-ary {@code -} is written left-associated. */
     public class Translator extends Printer {
 
+        /** Creates a translator writing to {@code w}. */
         public Translator(Writer w) { super(Solver_z3_4_3.this.smtConfig, w); }
 
         @Override
@@ -763,6 +769,8 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
 
         //@ requires iter.hasNext();
         //@ requires length > 0;
+        /** Writes the application of {@code fcnname} to the next {@code length} arguments, nested to the
+         *  left. */
         protected <T extends IExpr> void leftassoc(String fcnname, int length, Iterator<T> iter ) throws IVisitor.VisitorException {
             if (length == 1) {
                 iter.next().accept(this);

@@ -17,6 +17,7 @@ import org.smtlib.IExpr.ISymbol;
  *  the shape of each arithmetic atom. */
 public abstract class DifferenceLogic extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public DifferenceLogic(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

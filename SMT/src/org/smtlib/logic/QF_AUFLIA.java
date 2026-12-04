@@ -12,8 +12,10 @@ import org.smtlib.IExpr.IAttribute;
 import org.smtlib.IExpr.IIdentifier;
 import org.smtlib.IExpr.ISymbol;
 
+/** The logic QF_AUFLIA: quantifier-free arrays, uninterpreted functions and linear integer arithmetic. */
 public class QF_AUFLIA extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_AUFLIA(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

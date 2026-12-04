@@ -20,6 +20,7 @@ import org.smtlib.IExpr.ISymbol;
  *  d or (- d) as c is an error; --relax accepts it with a warning. */
 public class QF_RDL extends DifferenceLogic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_RDL(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

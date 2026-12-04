@@ -134,6 +134,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     static public interface INumeral extends ILiteral, IIndex {
         //@ ensures compareTo(BigInteger.ZERO) >= 0;
         /*@ pure */
+        /** The numeral's value. */
         BigInteger value();
 
         /** The value as an int, or Integer.MAX_VALUE if it is larger (never wrapped) */
@@ -150,6 +151,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
      */
     static public interface IDecimal extends ILiteral {
         //@ pure
+        /** The decimal's value. */
         BigDecimal value();
     }
 
@@ -169,13 +171,17 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
 
     /** Pairs a sort name with its arity; used in declare-datatype and declare-datatypes. */
     static public interface ISortDeclaration extends INode, IPosable {
+        /** The sort name. */
         ISymbol symbol();
+        /** The number of sort parameters. */
         INumeral arity();
     }
 
     /** A selector declaration within a constructor; pairs a selector name with its result sort. */
     static public interface ISelector extends INode, IPosable {
+        /** The selector name. */
         ISymbol symbol();
+        /** The sort of the selected field. */
         ISort sort();
         //@ pure
         @Override
@@ -184,7 +190,9 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
 
     /** A constructor declaration within a datatype; pairs a constructor name with its selectors. */
     static public interface IConstructor extends INode, IPosable {
+        /** The constructor name. */
         ISymbol symbol();
+        /** The constructor's selectors, in order. */
         List<? extends ISelector> selectors();
         //@ pure
         @Override
@@ -315,10 +323,12 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     /** This interface represents an SMT-LIB expression with attributes. */
     static public interface IAttributedExpr extends IExpr {
         //@ pure
+        /** The expression being annotated. */
         IExpr expr();
 
         //@ ensures \result.size() > 0;
         //@ pure
+        /** The attributes, in order. */
         List<IAttribute<?>> attributes();
     }
 
@@ -327,56 +337,72 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
      *  (Section 3.6.5) allows the list to be empty. */
     static public interface IPatternTerms extends IAttributeValue, INode {
         //@ pure
+        /** The terms of the multi-pattern, in order. */
         List<IExpr> terms();
     }
 
     /** This interface represents an SMT-LIB attribute-value pair; the value may be null (keyword-only attribute). */
     static public interface IAttribute<TT extends IAttributeValue> extends INode, IPosable, IResponse {
         //@ pure
+        /** The attribute's keyword. */
         IKeyword keyword();
 
         //@ pure
+        /** The attribute's value, or null if it has none. */
         /*@Nullable*/ TT attrValue();
     }
 
     /** This interface represents a declaration of a parameter and its sort */
     static public interface IDeclaration extends INode, IPosable {
+        /** The declared variable. */
         ISymbol parameter();
+        /** The variable's sort. */
         ISort sort();
     }
 
     /** A function declaration: a name, a parameter list (sorted variables), and a result sort;
      *  used in the header list of define-funs-rec. */
     static public interface IFunctionDeclaration extends INode, IPosable {
+        /** The function name. */
         ISymbol symbol();
+        /** The function's parameters, in order. */
         List<IDeclaration> parameters();
+        /** The function's result sort. */
         ISort sort();
     }
 
     /** This interface represents a binding of a parameter and an expression */
     static public interface IBinding extends INode, IPosable {
+        /** The bound variable. */
         ISymbol parameter();
+        /** The expression bound to the variable. */
         IExpr expr();
     }
 
     /** This interface represents an SMT-LIB let-expression */
     static public interface ILet extends IExpr {
         //@ ensures \result.size() > 0;
+        /** The bindings, in order. */
         List<IBinding> bindings();
+        /** The body, in which the bindings are in scope. */
         IExpr expr();
     }
 
     /** This interface represents an SMT-LIB quantified forall expression */
     static public interface IForall extends IExpr {
         //@ ensures \result.size() > 0;
+        /** The bound variables. */
         List<IDeclaration> parameters();
+        /** The body of the quantifier. */
         IExpr expr();
     }
 
     /** This interface represents an SMT-LIB quantified exists expression */
     static public interface IExists extends IExpr {
         //@ ensures \result.size() > 0;
+        /** The bound variables. */
         List<IDeclaration> parameters();
+        /** The body of the quantifier. */
         IExpr expr();
     }
 
@@ -394,7 +420,9 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
      *  (-> sort+ sort)} function-sort constructor that HO-Core also declares. */
     static public interface ILambda extends IExpr {
         //@ ensures \result.size() > 0;
+        /** The lambda's parameters. */
         List<IDeclaration> parameters();
+        /** The body of the lambda. */
         IExpr expr();
     }
 
@@ -410,7 +438,9 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     /** This interface represents a match pattern: either a bare symbol (variable/nullary-constructor)
      *  or a constructor applied to zero or more variable symbols. */
     static public interface IPattern extends INode, IPosable {
+        /** The constructor, or the variable for a bare-symbol pattern. */
         ISymbol constructor();
+        /** The variables bound to the constructor's fields; empty for a bare symbol. */
         List<ISymbol> params();
 
         /** True if written in parentheses; (c), with no variables, is not SMT-LIB but is parsed (with an
@@ -420,13 +450,17 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
 
     /** This interface represents one case in a match expression: a pattern and its body. */
     static public interface IMatchCase extends INode, IPosable {
+        /** The case's pattern. */
         IPattern pattern();
+        /** The case's body, evaluated when the pattern matches. */
         IExpr body();
     }
 
     /** This interface represents an SMT-LIB 2.7 match expression. */
     static public interface IMatch extends IExpr {
+        /** The expression being matched. */
         IExpr expr();
+        /** The cases, in order. */
         List<IMatchCase> cases();
     }
 

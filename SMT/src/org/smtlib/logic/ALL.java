@@ -12,11 +12,13 @@ import org.smtlib.IExpr.IAttribute;
 import org.smtlib.IExpr.IIdentifier;
 import org.smtlib.IExpr.ISymbol;
 
+/** The logic ALL: every theory and feature the solver supports; jSMTLIB imposes no restrictions. */
 public class ALL extends Logic {
 
     // ALL is the most general logic supported by a solver. Hence it is not well-defined and there are no build-in restrictions.
     // The effect of its use may vary from solver to solver; it may not even be supported by a given solver.
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public ALL(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

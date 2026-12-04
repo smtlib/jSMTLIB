@@ -25,10 +25,13 @@ import org.smtlib.impl.Command;
  *  #42. */
 public class C_comment extends Command implements ICommand.Icomment {
 
+    /** The pseudo-command name used for comments. */
     public static final String commandName = "<comment>";
 
+    /** The text of the comment. */
     protected final String text;
 
+    /** Creates a comment command with the given text. */
     public C_comment(String text) {
         this.text = text;
     }

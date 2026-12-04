@@ -27,6 +27,7 @@ public class C_exit extends Command implements Iexit {
         return p.checkNoArg() ? new C_exit() : null;
     }
 
+    /** The command name. */
     public static final String commandName = "exit";
     /** The command name */
     @Override

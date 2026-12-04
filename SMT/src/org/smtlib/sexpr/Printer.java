@@ -439,6 +439,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         return null;
     }
 
+    /** A printer that prints a script's commands one per line, numbered. */
     public static class WithLines extends Printer {
 
         /** Creates a printer object that follows the given Configuration's rules. */
@@ -494,6 +495,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** Functional interface for the argument-printing lambda passed to {@link #printCommand}. */
     @FunctionalInterface
     protected interface PrintArgs {
+        /** Prints the arguments. */
         void run() throws IVisitor.VisitorException;
     }
 
@@ -1048,6 +1050,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** Prints one element of a list */
     @FunctionalInterface
     protected interface ElementPrinter<T> {
+        /** Prints one element. */
         void print(T element) throws IVisitor.VisitorException;
     }
 
@@ -1064,6 +1067,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         append(")");
     }
 
+    /** Prints the elements of an array as a list; see {@link #list(Iterable, ElementPrinter)}. */
     protected <T> void list(T[] elements, ElementPrinter<T> printer) throws IVisitor.VisitorException {
         list(java.util.Arrays.asList(elements), printer);
     }

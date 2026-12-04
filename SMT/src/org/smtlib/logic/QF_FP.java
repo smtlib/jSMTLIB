@@ -19,6 +19,7 @@ import org.smtlib.IExpr.ISymbol;
  *  any other quantifier-free, no-UF, no-new-sorts logic in this package. */
 public class QF_FP extends Logic {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public QF_FP(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }

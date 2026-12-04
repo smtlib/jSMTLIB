@@ -19,12 +19,15 @@ public abstract class Sexpr extends Pos.Printable implements ISexpr {
 
     /** The class corresponding to sequences of S-expressions */
     public static class Seq extends Sexpr implements ISeq {
+        /** The elements of the sequence. */
         protected List<ISexpr> sexprs;
 
+        /** Creates an empty sequence. */
         public Seq() {
             this.sexprs = new LinkedList<ISexpr>();
         }
 
+        /** Creates a sequence of the given elements. */
         public Seq(List<ISexpr> sexprs) {
             this.sexprs = sexprs;
         }
@@ -52,8 +55,10 @@ public abstract class Sexpr extends Pos.Printable implements ISexpr {
 
     /** Represents a single S-expression token with intrinsic type T */
     public static class Token<T> extends Sexpr implements IToken<T> {
+        /** The token's value. */
         protected T value;
 
+        /** Creates a token with the given value. */
         public Token(T value) {
             this.value = value;
         }

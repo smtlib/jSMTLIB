@@ -90,6 +90,7 @@ public abstract class CharSequenceInfinite implements CharSequence {
     public static class EndOfInputException extends IndexOutOfBoundsException {
         private static final long serialVersionUID = 1L;
 
+        /** Creates an exception for an attempt to read at {@code index}. */
         public EndOfInputException(int index) {
             super("Index " + index + " is at or beyond the end of input");
         }

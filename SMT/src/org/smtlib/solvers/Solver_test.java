@@ -511,6 +511,7 @@ public class Solver_test implements ISolver {
         return smtConfig.responseFactory.get_info_response(attr);
     }
 
+    /** The text used for an identifier. */
     protected String encode(IIdentifier id) {
         return id.toString(); // FIXME composite definitions; encode the String?
     }

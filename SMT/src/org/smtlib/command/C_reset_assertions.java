@@ -27,6 +27,7 @@ public class C_reset_assertions extends Command implements Ireset_assertions {
         return p.checkNoArg() ? new C_reset_assertions() : null;
     }
 
+    /** The command name. */
     public static final String commandName = "reset-assertions";
     /** The command name */
     @Override

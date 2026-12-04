@@ -23,10 +23,12 @@ import org.smtlib.impl.SMTExpr;
  *  having to restate "permit everything" explicitly. */
 public abstract class Logic extends SMTExpr.Logic implements ILanguage {
 
+    /** Creates the logic with the given name and the attributes of its definition. */
     public Logic(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
         super(smtConfig,name,attributes);
     }
 
+    /** Reports an error if the expression contains a quantifier. */
     public void noQuantifiers(IExpr expression) throws IVisitor.VisitorException {
         IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
             @Override
@@ -41,6 +43,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         expression.accept(visitor);
     }
 
+    /** Reports an error if the expression uses exponentiation ({@code **}). */
     public void noExponentiation(IExpr expression) throws IVisitor.VisitorException {
         IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
             @Override
@@ -53,6 +56,8 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         expression.accept(visitor);
     }
 
+    /** Reports an error for a declaration of a function with arguments and no definition; constants are
+     *  allowed. */
     public void noFunctions(IExpr.IIdentifier id, List<ISort> argSorts, ISort resultSort, /*@Nullable*/IExpr definition) throws IVisitor.VisitorException {
         // May declare constants, but not functions without definitions
         if (argSorts.size() != 0 && definition == null) 
@@ -60,6 +65,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
 
     }
 
+    /** Reports an error for a declaration of a new sort; sort abbreviations are allowed. */
     public void noSorts(IIdentifier id, List<ISort.IParameter> params, ISort expr) throws IVisitor.VisitorException {
         if (expr == null) throw new IVisitor.VisitorException(id.pos(),"New sorts are not allowed in this logic");
     }
@@ -163,6 +169,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
     }
 
 
+    /** True if the expression is an integer constant: a numeral or a negated numeral. */
     public boolean isInteger(IExpr expr) {
         if (expr instanceof IExpr.INumeral) return true;
         if (!(expr instanceof IExpr.IFcnExpr)) return false;
@@ -175,6 +182,7 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         return false;
     }
 
+    /** True if the expression is a free constant, i.e. a symbol. */
     public boolean isFreeConstant(IExpr expr) {
         return (expr instanceof ISymbol);
 //        if (!(expr instanceof IExpr.IFcnExpr)) return false;
@@ -192,6 +200,8 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         return result;
     }
 
+    /** True if the expression is linear integer arithmetic: products have at most one factor that is not an
+     *  integer constant, and div, mod and abs are absent. */
     public boolean isLinearInteger(IExpr expr) {
         try {
             IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
@@ -216,6 +226,8 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         }
     }
 
+    /** True if the expression is linear real arithmetic: products have at most one factor that is not a real
+     *  constant, and divisions are by constants. */
     public boolean isLinearReal(IExpr expr) {
         try {
             IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
@@ -242,6 +254,8 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         }
     }
 
+    /** True if the expression is a real constant: a numeral, a decimal, a negated real constant, or an
+     *  integer divided by a nonzero numeral. */
     public boolean isRealConst(IExpr expr) {
         if (expr instanceof IExpr.INumeral) return true;
         if (expr instanceof IExpr.IDecimal) return true;

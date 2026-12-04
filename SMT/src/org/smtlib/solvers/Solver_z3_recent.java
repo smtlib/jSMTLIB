@@ -50,8 +50,11 @@ public class Solver_z3_recent extends AbstractSolver implements ISolver {
     // parens before the rest of the message follows on a later flush, which fools
     // SolverProcess's paren-balance response-completion heuristic into treating the
     // response as already complete and truncating it.
+    /** The command line on Windows; element 0 is replaced by the executable. */
     protected String cmds_win[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
+    /** The command line on macOS; element 0 is replaced by the executable. */
     protected String cmds_mac[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
+    /** The command line on Linux and other Unix systems; element 0 is replaced by the executable. */
     protected String cmds_unix[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
 
     /** True only on the platform where the print-success priming command below is needed
