@@ -158,8 +158,9 @@ public interface ICommand extends INode, IPos.IPosable {
         /*@Nullable*/ List<ICommand> commands(); // FIXME - is the list mutable
         /** Adds a command to the end of the script's command list. */
         void add(ICommand command);
-        /** Executes the script's commands on the given solver, stopping at the first error; returns the last
-         *  response. */
+        /** Executes the script's commands on the given solver, stopping at the first error; returns that
+         *  error, or else the last command's response, not counting comments (empty if the script is
+         *  empty or all comments). */
         IResponse execute(ISolver solver);
     }
 

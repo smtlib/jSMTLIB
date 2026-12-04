@@ -11,28 +11,25 @@ import org.smtlib.ISolver;
 import org.smtlib.IVisitor;
 import org.smtlib.impl.Command;
 
-/** A synthetic pseudo-command representing a comment that appeared immediately before a real
- *  command in a script -- not part of the SMT-LIB command grammar itself, but modeled as a
- *  real, typed {@link ICommand.Icomment} (see issue #115) rather than a generic {@link
- *  ICommand}, so execution, typed-visitor traversal, and printing all dispatch to it the same
- *  way every other command does, with no reflection-based or generic-fallback special case.
- *  <p>
- *  Exists so a script's comments are carried as part of its command sequence -- consistent
- *  with how a script is modeled ({@code List<ICommand>}) -- rather than as metadata bolted
- *  onto the next real command. Every real command-dispatch path already just calls {@code
- *  command.execute(solver)} on whatever the parser hands it, so this forwards itself to any
- *  solver uniformly, with no per-command-class or per-dispatch-loop code needed. See issue
- *  #42. */
+/** A pseudo-command holding comments, for inserting comments into a script in code; the command-line
+ *  tool also makes one from the comments before each parsed command (#42, #92). Not part of the
+ *  SMT-LIB command grammar, but a typed {@link ICommand.Icomment} (see issue #115), so execution,
+ *  typed-visitor traversal and printing dispatch to it as to every other command. Executing it
+ *  forwards the text to the solver, which gives no response. */
 public class C_comment extends Command implements ICommand.Icomment {
 
     /** The pseudo-command name used for comments. */
     public static final String commandName = "<comment>";
 
-    /** The text of the comment. */
+    /** The text of the comment: it begins with white space and a ';' and ends with a line break */
     protected final String text;
 
-    /** Creates a comment command with the given text. */
+    /** Creates a comment command with the given text, adding a ';' before it if it does not begin
+     *  with white space and a ';', and a line break after it if it does not end with one, so that
+     *  sent to a solver it can neither be read as a command nor absorb the command after it */
     public C_comment(String text) {
+        if (!text.stripLeading().startsWith(";")) text = ";" + text;
+        if (!text.endsWith("\n")) text = text + "\n";
         this.text = text;
     }
 

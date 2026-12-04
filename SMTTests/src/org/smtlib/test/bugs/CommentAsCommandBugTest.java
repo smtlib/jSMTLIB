@@ -85,6 +85,16 @@ public class CommentAsCommandBugTest {
     }
 
     @Test
+    public void commentTextGetsALeadingSemicolonAndAFinalNewline() {
+        Assert.assertEquals(";note\n", new C_comment("note").text());
+        Assert.assertEquals(";\n", new C_comment("").text());
+        Assert.assertEquals("  ; x\n", new C_comment("  ; x").text());
+        Assert.assertEquals("; x\n", new C_comment("; x\n").text());
+        Assert.assertEquals("\n  ; x\n", new C_comment("\n  ; x\n").text());
+        Assert.assertEquals("; x\r\n", new C_comment("; x\r\n").text());
+    }
+
+    @Test
     public void programmaticallyConstructedMultiLineCommentGetsASemicolonOnEveryLine() throws Exception {
         // A comment built directly via the public constructor (not parsed) might have an
         // embedded newline with no leading ';' on the continuation line -- printing that
