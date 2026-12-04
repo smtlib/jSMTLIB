@@ -170,4 +170,53 @@ public class KeepSolverRunningApiTests {
         Assert.assertEquals(1, smt.submit(cf.check_sat()));
         Assert.assertTrue(text(buf), text(buf).contains("There is no solver"));
     }
+
+    /** A submitted sequence halts at its first error; the solver keeps running */
+    @Test
+    public void aSequenceHaltsAtItsFirstError() {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        SMT smt = capturing(buf, "--solver", "test", "-q");
+        smt.keepSolverRunning = true;
+        smt.smtConfig.text = "(set-logic QF_UF)(declare-fun p () Bool)";
+        Assert.assertEquals(0, smt.exec());
+        // a parse error
+        Assert.assertEquals(1, smt.submit("(assert p))(check-sat)"));
+        Assert.assertFalse(text(buf), text(buf).contains("unknown"));
+        buf.reset();
+        // an error from the solver, as text and as commands
+        Assert.assertEquals(1, smt.submit("(assert q)(check-sat)"));
+        Assert.assertTrue(text(buf), text(buf).contains("Unknown constant symbol q"));
+        Assert.assertFalse(text(buf), text(buf).contains("unknown"));
+        buf.reset();
+        IExpr.IFactory f = smt.smtConfig.exprFactory;
+        ICommand.IFactory cf = smt.smtConfig.commandFactory;
+        Assert.assertEquals(1, smt.submit(cf.assertCommand(f.symbol("q")), cf.check_sat()));
+        Assert.assertFalse(text(buf), text(buf).contains("unknown"));
+        buf.reset();
+        // the solver is still running
+        Assert.assertEquals(0, smt.submit(cf.check_sat()));
+        Assert.assertEquals("unknown\n", text(buf));
+        smt.cleanup();
+    }
+
+    /** With a real solver, an error the solver returns halts the sequence, and the solver keeps running */
+    @Test
+    public void aRealSolverErrorHaltsTheSequence() {
+        String dir = System.getenv("SMT_SOLVER_DIR");
+        Assume.assumeTrue("z3-4.16.0 not present", dir != null && new File(dir, "z3-4.16.0").exists());
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        SMT smt = capturing(buf, "--solver", "z3-4.16.0", "-q");
+        smt.keepSolverRunning = true;
+        smt.smtConfig.text = "(set-logic QF_LIA)(declare-fun x () Int)";
+        Assert.assertEquals(0, smt.exec());
+        // z3 rejects get-unsat-core: :produce-unsat-cores is not set
+        Assert.assertEquals(1, smt.submit("(check-sat)(get-unsat-core)(assert (> x 0))(check-sat)"));
+        Assert.assertTrue(text(buf), text(buf).startsWith("sat\n"));
+        Assert.assertTrue(text(buf), text(buf).contains("unsat core construction is not enabled"));
+        Assert.assertFalse(text(buf), text(buf).contains("\nsat\n"));
+        buf.reset();
+        Assert.assertEquals(0, smt.submit("(check-sat)"));
+        Assert.assertEquals("sat\n", text(buf));
+        smt.cleanup();
+    }
 }

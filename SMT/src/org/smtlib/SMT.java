@@ -806,8 +806,9 @@ public class SMT {
 
     /**
      * Runs the commands of the text on the solver that exec() kept running (see {@link #keepSolverRunning}),
-     * exactly as script commands are run and reported, and returns an exit code with exec()'s meaning.
-     * Reports an error and returns 1 if no solver is running.
+     * as script commands are run and reported, and returns an exit code with exec()'s meaning. The commands
+     * stop at the first error (a parse or validation error, or an error the solver returns), and the solver
+     * keeps running unless it ended itself. Reports an error and returns 1 if no solver is running.
      */
     public int submit(String text) {
         if (!hasRunningSolver()) return 1;
@@ -917,7 +918,9 @@ public class SMT {
     /** Executes the commands on the solver, at the start of a script or continuing one; the
      *  solver is then ended, unless keepSolverRunning is set and the commands did not exit it */
     private int runCommands(CommandSource p, boolean atStart) {
-        boolean abortMode = smtConfig.abort;
+        // Commands submitted to a running solver stop at the first error, the solver kept running
+        boolean haltOnError = !atStart;
+        boolean abortMode = smtConfig.abort || haltOnError;
         // FIXME: if (smtConfig.verboseSolver)
         int retcode = 0;
         // :smt-lib-version may only be set as the first command of a script, or immediately
@@ -942,7 +945,7 @@ public class SMT {
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
-                                smtConfig.log.logDiag("Aborting because of a parsing error");
+                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
                                 break;
                             }
                             p.abortLine();
@@ -958,7 +961,7 @@ public class SMT {
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
-                                smtConfig.log.logDiag("Aborting because of a parsing error");
+                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
                                 break;
                             }
                             p.abortLine();
@@ -976,7 +979,7 @@ public class SMT {
                             command = null;
                             if (abortMode) {
                                 if (!smtConfig.interactive) {
-                                    smtConfig.log.logDiag("Aborting because of a validation error");
+                                    if (!haltOnError) smtConfig.log.logDiag("Aborting because of a validation error");
                                     break;
                                 }
                                 p.abortLine();
@@ -1051,7 +1054,7 @@ public class SMT {
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
-                                smtConfig.log.logDiag("Aborting because of a type-checking error");
+                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a type-checking error");
                                 break;
                             }
                             p.abortLine();
@@ -1062,7 +1065,7 @@ public class SMT {
                     smtConfig.topLevel = true;
                     if (abortMode) {
                         if (!smtConfig.interactive) {
-                            smtConfig.log.logDiag("Aborting because of a lexical error");
+                            if (!haltOnError) smtConfig.log.logDiag("Aborting because of a lexical error");
                             break;
                         }
                         p.abortLine();
