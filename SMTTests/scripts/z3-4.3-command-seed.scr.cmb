@@ -1,4 +1,4 @@
-#reading properties (own jar) from jar:file:$INSTALL/jSMTLIB.jar!/jsmtlib.properties
+#reading properties (own jar) from jar:file:$JAR_INSTALL/jSMTLIB.jar!/jsmtlib.properties
 #reading properties (jar sibling) from $INSTALL/jsmtlib.properties
 #reading properties (user home) from $HOME/jsmtlib.properties
 #Start parsing text input

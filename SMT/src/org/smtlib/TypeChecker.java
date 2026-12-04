@@ -79,6 +79,10 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     private final Deque<NamedFrame> namedFrames = new ArrayDeque<NamedFrame>();
 
+    /** Whether a :named term defines its label; false to re-check a term whose labels are already
+     *  defined (e.g. a definition's body inside an adapter's own axiom) */
+    public boolean defineLabels = true;
+
     /** The names under which a theory declares the sort of numeral, decimal and string literals
      *  (e.g. Ints' (NUMERAL Int)); each literal is sorted by looking its class's name up. */
     private static final ISymbol NUMERAL_SYM = new SMTExpr.Symbol("NUMERAL".intern());
@@ -1134,7 +1138,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     entry.label = true;
                     ISymbol open = frame.open != null ? frame.open : smtConfig.relax ? null : frame.letBound;
                     // only a well-sorted, closed term's label is added: it may outlive a failed command (#246)
-                    boolean duplicate = open == null && resultSort != null ? !symTable.add(entry, false, false)
+                    boolean duplicate = !defineLabels ? false
+                            : open == null && resultSort != null ? !symTable.add(entry, false, false)
                             : symTable.lookup((ISymbol)v) != null;
                     if (duplicate) {
                         result.add(smtConfig.responseFactory.error(v.pos(),"Symbol " + v.toString() + " is already defined"));
