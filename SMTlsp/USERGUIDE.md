@@ -154,8 +154,8 @@ next run of the document, until the document is closed, or until the server shut
 ends with `exit` leaves no session; batch runs keep none.) Further queries go to the session without
 running the document again:
 
-- after a `sat` answer, hovering over a declared or defined constant shows its value in the model
-  (`get-value`), and a **Show model** lens on the `check-sat` shows the whole model (`get-model`);
+- after a `sat` answer, hovering over a constant, or over a term (anywhere in it but an argument that is
+  a name), shows its value in the model (`get-value`), and a **Show model** lens on the `check-sat` shows the whole model (`get-model`);
 - after an `unsat` answer, a **Show unsat core** lens on the `check-sat` shows the unsat core
   (`get-unsat-core`);
 - the custom command `jsmtlib.query` sends any SMT-LIB commands to the session; they are processed and
@@ -169,8 +169,12 @@ The session is in the state at the end of the run, so values and cores concern t
 executed, and the server offers them only while nothing after that `check-sat` has changed the assertions
 (an `assert`, `push`, `pop`, declaration, or such a query). To inspect an earlier query, the **Run to here**
 lens on a `check-sat` runs the document only through that command, leaving the session at that point.
-Edits do not end a session, but its state belongs to the text that was run: a hover then notes that the
-value comes from before the document changed.
+Values (in hovers and inlay hints) are shown only for closed terms, those with no free names bound by
+`let`, a quantifier, `match` or a function definition, whose names are in scope at the end of the run, so
+not a name declared in a scope a later `pop` removed. Literals have none.
+Edits do not end a session, but its state belongs to the text that was run: values are shown only while
+that text is unchanged at the start of the document, and a hover then notes that the value comes from
+before the document changed.
 
 Values and cores need the options `:produce-models` and `:produce-unsat-cores`, set before `set-logic`;
 the server does not add them, so add them to your configuration, for example
@@ -256,7 +260,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/diagnostic` (pull) | Yes | For a client that declares pull support, diagnostics are not pushed: each pull returns the checking diagnostics of the latest text (checked at once if need be) and those of the last solver run, always as a full report. |
 | `workspace/diagnostic` | No | The server works per document. |
 | `workspace/diagnostic/refresh` (server to client) | Yes | Sent to a pulling client that supports it when a document's diagnostics change (a check, a run). |
-| `textDocument/hover` | Yes | On a symbol: its sort and where it is declared. Elsewhere in a term: the innermost term there and its sort (a long term is shown by its head). Always: the enclosing command, printed. On a constant, after a `sat` answer that still applies: its value in the session's model. |
+| `textDocument/hover` | Yes | On a symbol: its sort and where it is declared. Elsewhere in a term: the innermost term there and its sort (a long term is shown by its head). Always: the enclosing command, printed. After a `sat` answer that still applies: the value in the session's model of the constant there, or of the innermost term (from its head or anywhere but an argument name), if it is closed, not a literal, and its names are in scope at the end of the run. |
 | `textDocument/documentSymbol` | Yes | Declarations, definitions and `set-logic`, nested under the `push` level they are made at (a level not popped ends with the document). Each datatype lists its constructors, and each constructor its selectors; each datatype of a `declare-datatypes`, and each function of a `define-funs-rec`, is a symbol of its own. |
 | `textDocument/codeLens` | Yes | **Run** above each `check-sat` and `check-sat-assuming` (after a run, with that command's answer), **Run to here** above all but the last, and **Show model** or **Show unsat core** above the one whose answer the session still holds. |
 | `codeLens/resolve` | No | Lenses are complete when sent. |
@@ -282,7 +286,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `textDocument/formatting` | Yes | Pretty-prints the document in width 80, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
 | `textDocument/rangeFormatting` | Yes | The range is widened to the whole top-level commands it touches, which are formatted as the document is; a command sharing a line with another is moved onto its own line. |
 | `textDocument/onTypeFormatting` | No | |
-| `textDocument/inlayHint` | Yes | After a `sat` answer that still applies, each declared constant's value in the model, after its declaration. |
+| `textDocument/inlayHint` | Yes | After a `sat` answer that still applies, each declared constant's value in the model, after its declaration, if that declaration is in scope at the end of the run. |
 | `inlayHint/resolve` | No | Hints are complete when sent. |
 | `workspace/inlayHint/refresh` (server to client) | Yes | Sent with the code lens refresh, to clients that support it. |
 | `textDocument/inlineValue`, `workspace/inlineValue/refresh` | No | Debugger feature. |
