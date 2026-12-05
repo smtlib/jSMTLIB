@@ -267,17 +267,29 @@ final class Runs {
         return future;
     }
 
+    /** Values got by get-value, for one session and check-sat answer */
+    private record Values(SolverRunner session, int answer, Map<String, String> byTerm) {}
+    private final ConcurrentHashMap<String, Values> values = new ConcurrentHashMap<>();
+
     /**
-     * The value of a constant in the model of the document's session, as the solver prints it (or its
-     * error), if the session's last check-sat answered sat and nothing has changed the assertions since;
-     * else null
+     * The value of a term in the model of the document's session, as get-value prints it, if the session's
+     * last check-sat answered sat and nothing has changed the assertions since; else, or if get-value gives
+     * no value, null. Cached for each answer.
      */
-    CompletableFuture<String> modelValue(String uri, String symbol) {
+    CompletableFuture<String> modelValue(String uri, String term) {
         return CompletableFuture.supplyAsync(() -> {
             SolverRunner session = session(uri);
             if (session == null || !"sat".equals(session.lastAnswer())) return null;
-            SolverRunner.Result r = session.query("(get-value (" + symbol + "))");
-            return r == null ? null : RunReport.responses(r);
+            int answer = session.answerCount();
+            Values v = values.compute(uri, (k, old) -> old != null && old.session() == session
+                    && old.answer() == answer ? old : new Values(session, answer, new ConcurrentHashMap<>()));
+            String value = v.byTerm().computeIfAbsent(term, t -> {
+                SolverRunner.Result r = session.query("(get-value (" + t + "))");
+                boolean ok = r != null && r.responses().size() == 1
+                        && r.responses().get(0) instanceof org.smtlib.IResponse.IValueResponse;
+                return ok ? RunReport.responses(r) : "";
+            });
+            return value.isEmpty() ? null : value;
         }, executor);
     }
 

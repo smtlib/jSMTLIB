@@ -205,17 +205,19 @@ public final class SMTTextDocumentService implements TextDocumentService {
         org.smtlib.SMT smtForPrinting = new org.smtlib.SMT();
         String printed = smtForPrinting.smtConfig.defaultPrinter.toString(found);
         String base = symbolInfo(doc, pos) + "```smt2\n" + printed + "\n```";
-        String symbol = TextPositions.symbolAt(doc.text(), TextPositions.offset(doc.text(), pos));
-        if (symbol == null || !declaredConstants(doc).contains(symbol)) {
+        // after a sat answer, the value in the session's model of the closed term or constant there
+        SolverRunner session = runs.session(uri);
+        String run = session == null ? null : session.runText();
+        org.smtlib.IExpr term = run == null || !doc.text().startsWith(run) ? null
+                : new ModelTerms(doc, run.length()).termAt(pos);
+        if (term == null) {
             return CompletableFuture.completedFuture(new Hover(new MarkupContent(MarkupKind.MARKDOWN, base)));
         }
-        // after a sat answer, the constant's value in the model of the document's session
-        return runs.modelValue(uri, symbol).thenApply(value -> {
+        return runs.modelValue(uri, smtForPrinting.smtConfig.defaultPrinter.toString(term)).thenApply(value -> {
             String md = base;
             if (value != null) {
-                SolverRunner session = runs.session(uri);
-                boolean changed = session != null && !doc.text().equals(session.runText());
-                md += "\n\nIn the model of the last run" + (session == null ? "" : " (" + session.solverName() + ")")
+                boolean changed = !doc.text().equals(run);
+                md += "\n\nIn the model of the last run (" + session.solverName() + ")"
                         + (changed ? ", before the document changed" : "") + ":\n```smt2\n" + value + "\n```";
             }
             return new Hover(new MarkupContent(MarkupKind.MARKDOWN, md));
@@ -544,18 +546,6 @@ public final class SMTTextDocumentService implements TextDocumentService {
         return null;
     }
 
-    /** The constants the document declares or defines (functions of no arguments), as written */
-    private static java.util.Set<String> declaredConstants(ParsedDocument doc) {
-        org.smtlib.IPrinter printer = new org.smtlib.SMT().smtConfig.defaultPrinter;
-        java.util.Set<String> names = new java.util.HashSet<>();
-        for (ICommand cmd : doc.commands()) {
-            if (cmd instanceof ICommand.Ideclare_const c) names.add(printer.toString(c.symbol()));
-            else if (cmd instanceof ICommand.Ideclare_fun f && f.argSorts().isEmpty()) names.add(printer.toString(f.symbol()));
-            else if (cmd instanceof ICommand.Idefine_fun f && f.parameters().isEmpty()) names.add(printer.toString(f.symbol()));
-        }
-        return names;
-    }
-
     /** The offset just past the check-sat command that starts on the given line of the text, or -1 */
     int checkSatEnd(String uri, String text, int line) {
         ParsedDocument doc = documents.get(uri);
@@ -623,7 +613,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
     // -----------------------------------------------------------------------
 
     /** After a sat answer that still applies, each declared constant's value in the model, after its
-     *  declaration */
+     *  declaration, if that is in scope at the end of the run */
     @Override
     public CompletableFuture<List<InlayHint>> inlayHint(InlayHintParams params) {
         String uri = params.getTextDocument().getUri();
@@ -636,11 +626,12 @@ public final class SMTTextDocumentService implements TextDocumentService {
         return CompletableFuture.supplyAsync(() -> {
             List<InlayHint> hints = new ArrayList<>();
             org.smtlib.IPrinter printer = new org.smtlib.SMT().smtConfig.defaultPrinter;
+            ModelTerms scope = new ModelTerms(doc, session.runText().length());
             try {
                 for (ICommand cmd : doc.commands()) {
                     org.smtlib.IExpr.ISymbol sym = cmd instanceof ICommand.Ideclare_const c ? c.symbol()
                             : cmd instanceof ICommand.Ideclare_fun f && f.argSorts().isEmpty() ? f.symbol() : null;
-                    if (sym == null || cmd.pos() == null) continue;
+                    if (sym == null || cmd.pos() == null || !scope.visible(sym)) continue;
                     Range r = PositionUtils.toRange(cmd.pos());
                     if (!overlaps(r, params.getRange())) continue;
                     String value = explore.constantValue(session, printer.toString(sym));

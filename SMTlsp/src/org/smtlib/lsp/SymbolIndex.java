@@ -32,10 +32,13 @@ public final class SymbolIndex {
     }
 
     private final List<Occurrence> occurrences = new ArrayList<>();
+    /** The declaration of each identifier recorded, as type checking found it (a popped scope's links are
+     *  cleared afterwards) */
+    private final java.util.Map<IExpr.IIdentifier, IExpr.IIdentifier> links = new java.util.IdentityHashMap<>();
 
-    /** A term of the document other than an identifier: its range, sort as printed, text printed, and where
-     *  its sort is declared */
-    public record Term(Range range, String sort, String printed, SortTarget sortTarget) {}
+    /** A term of the document other than an identifier: its range, sort as printed, text printed, where
+     *  its sort is declared, and the term itself */
+    public record Term(Range range, String sort, String printed, SortTarget sortTarget, IExpr expr) {}
 
     /** The terms, in the order they were checked: each after the terms that contain it */
     private final List<Term> terms = new ArrayList<>();
@@ -178,6 +181,11 @@ public final class SymbolIndex {
         record(id, id);
     }
 
+    /** The declaration of an identifier of this document, as type checking found it, or null */
+    public IExpr.IIdentifier declarationOf(IExpr.IIdentifier id) {
+        return links.get(id);
+    }
+
     /** What the declaration declares, if it is a site in this document; else null */
     public Kind kind(IExpr.IIdentifier declaration) {
         return declaration == null ? null : kinds.get(declaration);
@@ -310,7 +318,7 @@ public final class SymbolIndex {
     private void term(IExpr t) {
         if (t.pos() == null || t.pos().source() != source || t.sort() == null) return;
         terms.add(new Term(PositionUtils.toRange(t.pos()), printer.toString(t.sort()), printer.toString(t),
-                sortTarget(t.sort())));
+                sortTarget(t.sort()), t));
     }
 
     /** The innermost term containing the position, or null */
@@ -327,6 +335,7 @@ public final class SymbolIndex {
 
     private void record(IExpr.IIdentifier id, IExpr.IIdentifier declaration) {
         if (id.pos() == null || id.pos().source() != source) return;
+        if (declaration != null) links.put(id, declaration);
         org.smtlib.ISort s = id instanceof IExpr ex ? ex.sort() : null;
         boolean sortName = kinds.get(id) == Kind.TYPE;
         occurrences.add(new Occurrence(id, PositionUtils.toRange(id.pos()), declaration,
