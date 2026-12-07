@@ -20,6 +20,12 @@ JUNIT_JAR     := $(LIBS)/junit-4.13.2.jar
 HAMCREST_JAR  := $(LIBS)/hamcrest-core-1.3.jar
 JUNIT_CP      := $(JUNIT_JAR):$(HAMCREST_JAR)
 
+## Solver executables for the tests that run a real solver (skipped where absent); CI may set it
+ifndef SMT_SOLVER_DIR
+  SMT_SOLVER_DIR := $(shell cd $(TESTROOT)/.. && . ./setup >/dev/null 2>&1 && cd "$$SMT_SOLVER_DIR" 2>/dev/null && pwd)
+endif
+export SMT_SOLVER_DIR
+
 JAVAC := javac
 JAVA  := java
 
@@ -33,7 +39,11 @@ TEST_SRCS  := $(shell find $(TESTROOT)/test -name '*.java')
 
 ## All test classes — each runs in its own JVM for isolation.
 TEST_CLASSES := \
+  LauncherTest \
   InitializeTest \
+  CheckingTest \
+  RunSolverTest \
+  GoldenTest \
   DiagnosticsTest \
   DocumentSymbolTest \
   WorkspaceSymbolTest \
@@ -51,15 +61,15 @@ all: run-tests
 libs:
 	bash $(LSPROOT)/fetch-jars $(LIBS) $(TESTROOT)/libs.sha256
 
-## Build the LSP server jar when sources are newer than the jar
-$(LSP_JAR): $(LSP_SRCS)
+## Build the LSP server jar (which contains jSMTLIB) when it is older than its sources or the jSMTLIB jar
+$(LSP_JAR): $(LSP_SRCS) $(SMTLIB_JAR)
 	$(MAKE) -C $(LSPROOT) jar
 
 ## Compile test infrastructure and test cases
 compile: libs $(LSP_JAR)
 	@mkdir -p $(CLASSES)
 	$(JAVAC) \
-	    -cp $(LSP_JAR):$(SMTLIB_JAR):$(LSP4J_CP):$(JUNIT_CP) \
+	    -cp $(LSP4J_CP):$(JUNIT_CP) \
 	    -d $(CLASSES) \
 	    $(INFRA_SRCS) $(TEST_SRCS)
 
@@ -73,7 +83,9 @@ $(RESULT_DIR)/%.log: $(RESULT_DIR)/.compiled
 	@echo "[TEST] $*"
 	@_start=$$(date +%s); \
 	if ( $(JAVA) \
-	      -cp "$(CLASSES):$(LSP_JAR):$(SMTLIB_JAR):$(LSP4J_CP):$(JUNIT_CP)" \
+	      -cp "$(CLASSES):$(LSP4J_CP):$(JUNIT_CP)" \
+	      -Dlsp.server.classpath="$(LSP_JAR)" \
+	      -Dlsp.tests.dir="$(TESTROOT)/tests" \
 	      org.junit.runner.JUnitCore \
 	      org.smtlib.lsp.test.$* \
 	  ) > $@ 2>&1; \

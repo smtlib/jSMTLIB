@@ -1,0 +1,5 @@
+> capabilities {"workspace":{"configuration":true,"didChangeConfiguration":{"dynamicRegistration":true}}}
+> initialize
+> requests
+  client/registerCapability {"registrations":[{"id":"jsmtlib-configuration","method":"workspace/didChangeConfiguration"}]}
+  workspace/configuration {"items":[{"section":"jsmtlib"}]}

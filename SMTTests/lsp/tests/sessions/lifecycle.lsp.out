@@ -1,0 +1,29 @@
+> open sat.smt2
+  (no diagnostics)
+> query sat.smt2 (check-sat)
+  error -32602: The document has no session (run it first): file:///lsp-tests/sat.smt2
+> run sat.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown
+> query sat.smt2 (assert (not p)) (check-sat)
+  solver test, exit 0, status unknown
+  1 response success
+  1 response unknown
+> query sat.smt2 (assert q)
+  solver test, exit 1, status unknown
+  1 error Unknown constant symbol q
+> log
+  | jSMTLIB run of test:
+  |   1 success
+  |   2 success
+  |   3 success
+  |   4 unknown
+> message
+  info: test: unknown
+> close sat.smt2
+  (no diagnostics)
+> query sat.smt2 (check-sat)
+  error -32602: The document has no session (run it first): file:///lsp-tests/sat.smt2

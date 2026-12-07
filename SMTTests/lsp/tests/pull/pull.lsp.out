@@ -1,0 +1,25 @@
+> capabilities {"textDocument":{"diagnostic":{}},"workspace":{"diagnostics":{"refreshSupport":true}}}
+> initialize
+> open error.smt2
+  (no diagnostics published)
+> pull error.smt2
+  report full
+  2:9-2:10 smtlib: Unknown constant symbol q
+> requests
+  workspace/diagnostic/refresh
+> run error.smt2
+  solver test, exit 1, status unknown
+  1 response success
+  2 error Unknown constant symbol q
+  3 response unknown
+> requests
+  workspace/diagnostic/refresh
+> pull error.smt2
+  report full
+  2:9-2:10 smtlib: Unknown constant symbol q
+  2:9-2:10 jsmtlib:test: Unknown constant symbol q
+> change error.smt2 errorEdited.smt2
+  (no diagnostics published)
+> pull error.smt2
+  report full
+  2:9-2:10 smtlib: Unknown constant symbol q

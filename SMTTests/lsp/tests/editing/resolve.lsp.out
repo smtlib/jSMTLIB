@@ -1,0 +1,23 @@
+> open resolve.smt2
+  4:1-4:2 error smtlib: Expected an identifier or reserved word here, not a eod
+> resolve resolve.smt2 3 15 -
+  | *theory Ints*
+  | 
+  | ```smt2
+  | (- Int Int)                   ; negation
+  | (- Int Int Int :left-assoc)   ; subtraction
+  | ```
+> resolve resolve.smt2 3 15 <=
+  | *theory Ints*
+  | 
+  | ```smt2
+  | (<= Int Int Bool :chainable)
+  | ```
+> resolve resolve.smt2 3 15 distinct
+  | *theory Core*
+  | 
+  | ```smt2
+  | (par (A) (distinct A A Bool :pairwise))
+  | ```
+> resolve resolve.smt2 3 15 k
+  (no documentation)

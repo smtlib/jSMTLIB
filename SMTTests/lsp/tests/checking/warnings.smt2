@@ -1,0 +1,6 @@
+(set-info :smt-lib-version 9.9)
+(set-logic QF_LIA)
+(declare-fun x () Int)
+(set-info :foo 1)
+(assert (> x 0))
+(check-sat)

@@ -1,0 +1,36 @@
+> open sorts.smt2
+  (no diagnostics)
+> typeDefinition sorts.smt2 7 16
+  4:22-4:23
+> typeDefinition sorts.smt2 7 37
+  2:15-2:16
+> typeDefinition sorts.smt2 7 48
+  2:15-2:16
+> typeDefinition sorts.smt2 15 16
+  14:22-14:26
+> typeDefinition sorts.smt2 10 19
+  2:15-2:16
+> typeDefinition sorts.smt2 10 31
+  2:15-2:16
+> typeDefinition sorts.smt2 7 45
+  3:14-3:15
+> typeDefinition sorts.smt2 5 17
+  2:15-2:16
+> typeDefinition sorts.smt2 11 16
+  (none)
+> message
+  info: Int is a sort of the theory Reals_Ints
+> typeDefinition sorts.smt2 9 12
+  (none)
+> message
+  info: BitVec is a theory sort
+> definition sorts.smt2 11 18
+  (none)
+> message
+  info: Int is a sort of the theory Reals_Ints
+> definition sorts.smt2 9 13
+  (none)
+> message
+  info: bvadd is a theory symbol
+> typeDefinition sorts.smt2 1 2
+  (none)

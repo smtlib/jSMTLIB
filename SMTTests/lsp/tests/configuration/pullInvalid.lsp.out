@@ -1,0 +1,8 @@
+> capabilities {"workspace":{"configuration":true}}
+> configuration {"args":["--timeout","abc"]}
+> initialize
+> message
+  error: jSMTLIB: jsmtlib.args not applied: The --timeout option expects a numeric value, in seconds: abc
+> open rdl.smt2
+  3:9-3:24 error smtlib: The rhs must be a numeral, a negated numeral, or (/ c n) with n a nonzero numeral: (< (- x x) 1.5)
+  4:11-4:15 warning smtlib: :foo is not a standard set-info attribute

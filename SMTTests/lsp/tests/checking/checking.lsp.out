@@ -1,0 +1,18 @@
+> open sortError.smt2
+  3:9-3:21 error smtlib: Argument 1 of and has sort Int, expected Bool
+> open undeclared.smt2
+  2:9-2:10 error smtlib: Unknown constant symbol p
+> open logicNotSet.smt2
+  1:1-1:12 error smtlib: The logic must be set before a check-sat command is issued
+> open laterCommands.smt2
+  2:9-2:10 error smtlib: Unknown constant symbol q
+  3:14-3:15 error smtlib: No sort specified for numeral
+> open rdl.smt2
+  3:9-3:24 error smtlib: The rhs must be a numeral, a negated numeral, or (/ c n) with n a nonzero numeral: (< (- x x) 1.5)
+  4:11-4:15 warning smtlib: :foo is not a standard set-info attribute
+> open warnings.smt2
+  1:28-1:31 warning smtlib: SMT-LIB version 9.9 is not one jSMTLIB knows; using V2.7
+  4:11-4:15 warning smtlib: :foo is not a standard set-info attribute
+> open unclosed.smt2
+  4:1-4:12 error smtlib: A function application must have at least one argument
+  3:9-5:2 error smtlib: Unexpected end of data while parsing a sequence of expressions

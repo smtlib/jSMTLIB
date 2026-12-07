@@ -1,0 +1,12 @@
+> open sat.smt2
+  (no diagnostics)
+> run sat.smt2 ["--timeout","abc"]
+  error -32602: The --timeout option expects a numeric value, in seconds: abc
+> run none.smt2
+  error -32602: The document is not open: file:///lsp-tests/none.smt2
+> request workspace/executeCommand {"command":"jsmtlib.runSolver","arguments":[]}
+  error -32602: jsmtlib.runSolver expects an argument { "uri": <document URI> }
+> request workspace/executeCommand {"command":"jsmtlib.noSuchCommand","arguments":[{"uri":"file:///lsp-tests/sat.smt2"}]}
+  error -32602: Unknown command: jsmtlib.noSuchCommand
+> request workspace/executeCommand {"command":"jsmtlib.cancelRun","arguments":[{"uri":"file:///lsp-tests/sat.smt2"}]}
+  false

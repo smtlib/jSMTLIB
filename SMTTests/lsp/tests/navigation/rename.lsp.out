@@ -1,0 +1,23 @@
+> open nav.smt2
+  (no diagnostics)
+> prepareRename nav.smt2 3 16
+  3:16-3:17 x
+> rename nav.smt2 3 16 xx
+  3:16-3:17 -> xx
+  5:15-5:16 -> xx
+  6:21-6:22 -> xx
+  7:41-7:42 -> xx
+  10:19-10:20 -> xx
+  12:12-12:13 -> xx
+> rename nav.smt2 6 16 z
+  6:16-6:17 -> z
+  6:29-6:30 -> z
+> rename nav.smt2 4 13 |the g|
+  4:13-4:14 -> |the g|
+  5:13-5:14 -> |the g|
+> prepareRename nav.smt2 5 10
+  error -32600: Only a symbol declared in this document can be renamed
+> rename nav.smt2 3 16 assert
+  error -32602: A reserved word cannot be a symbol: assert
+> rename nav.smt2 3 16 1abc
+  error -32602: Not an SMT-LIB symbol: 1abc

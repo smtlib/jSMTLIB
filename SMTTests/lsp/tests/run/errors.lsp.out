@@ -1,0 +1,12 @@
+> open error.smt2
+  2:9-2:10 error smtlib: Unknown constant symbol q
+> run error.smt2
+  solver test, exit 1, status unknown
+  1 response success
+  2 error Unknown constant symbol q
+  3 response unknown
+> diagnostics error.smt2
+  2:9-2:10 error smtlib: Unknown constant symbol q
+  2:9-2:10 error jsmtlib:test: Unknown constant symbol q
+> change error.smt2 errorEdited.smt2
+  2:9-2:10 error smtlib: Unknown constant symbol q

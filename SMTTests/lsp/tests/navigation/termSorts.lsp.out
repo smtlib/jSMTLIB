@@ -1,0 +1,60 @@
+> open terms.smt2
+  (no diagnostics)
+> hover terms.smt2 4 9
+  | `(> (+ x 1) (let ((y (* x 2))) (- y 3)))` : `Bool`
+  | 
+  | ```smt2
+  | (assert (> (+ x 1) (let ((y (* x 2))) (- y 3))))
+  | ```
+> hover terms.smt2 4 12
+  | `(+ x 1)` : `Int`
+  | 
+  | ```smt2
+  | (assert (> (+ x 1) (let ((y (* x 2))) (- y 3))))
+  | ```
+> hover terms.smt2 4 17
+  | `1` : `Int`
+  | 
+  | ```smt2
+  | (assert (> (+ x 1) (let ((y (* x 2))) (- y 3))))
+  | ```
+> hover terms.smt2 4 20
+  | `(let ((y (* x 2))) (- y 3))` : `Int`
+  | 
+  | ```smt2
+  | (assert (> (+ x 1) (let ((y (* x 2))) (- y 3))))
+  | ```
+> hover terms.smt2 5 9
+  | `(forall ((z Int)) (> (to_real (+ z 1)) r))` : `Bool`
+  | 
+  | ```smt2
+  | (assert (forall ((z Int)) (> (to_real (+ z 1)) r)))
+  | ```
+> hover terms.smt2 5 26
+  | `(forall ((z Int)) (> (to_real (+ z 1)) r))` : `Bool`
+  | 
+  | ```smt2
+  | (assert (forall ((z Int)) (> (to_real (+ z 1)) r)))
+  | ```
+> hover terms.smt2 5 30
+  | `(to_real (+ z 1))` : `Real`
+  | 
+  | ```smt2
+  | (assert (forall ((z Int)) (> (to_real (+ z 1)) r)))
+  | ```
+> hover terms.smt2 6 21
+  | `"abc"` : `String`
+  | 
+  | ```smt2
+  | (assert (= (str.len "abc") 3))
+  | ```
+> hover terms.smt2 9 12
+  | `(match l ((nil 0) ((cons h t) h)))` : `Int`
+  | 
+  | ```smt2
+  | (assert (= (match l ((nil 0) ((cons h t) h))) x))
+  | ```
+> hover terms.smt2 2 1
+  | ```smt2
+  | (declare-fun x () Int)
+  | ```

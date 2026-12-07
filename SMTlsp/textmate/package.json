@@ -1,0 +1,11 @@
+{
+  "name": "smtlib-textmate-grammar",
+  "private": true,
+  "description": "The SMT-LIB TextMate grammar shared by the jSMTLIB editor clients, and its tests",
+  "scripts": {
+    "test": "vscode-tmgrammar-test -g smtlib.tmLanguage.json 'test/*.smt2'"
+  },
+  "devDependencies": {
+    "vscode-tmgrammar-test": "0.1.3"
+  }
+}

@@ -1,0 +1,164 @@
+> open sorts.smt2
+  (no diagnostics)
+> definition sorts.smt2 3 19
+  2:15-2:16
+> definition sorts.smt2 4 46
+  2:15-2:16
+> definition sorts.smt2 5 17
+  2:15-2:16
+> definition sorts.smt2 10 22
+  2:15-2:16
+> references sorts.smt2 2 15
+  2:15-2:16
+  3:19-3:20
+  4:46-4:47
+  5:17-5:18
+  10:21-10:22
+> definition sorts.smt2 5 20
+  3:14-3:15
+> definition sorts.smt2 6 17
+  6:16-6:17
+> definition sorts.smt2 7 20
+  4:31-4:34
+> definition sorts.smt2 7 32
+  4:37-4:41
+> references sorts.smt2 4 33
+  4:31-4:34
+  7:20-7:23
+> definition sorts.smt2 7 55
+  4:43-4:45
+> definition sorts.smt2 11 18
+  (none)
+> definition sorts.smt2 8 21
+  (none)
+> definition sorts.smt2 9 13
+  (none)
+> highlight sorts.smt2 9 13
+  9:13-9:18
+  9:25-9:30
+> prepareRename sorts.smt2 9 13
+  error -32600: Only a symbol declared in this document can be renamed
+> hover sorts.smt2 2 15
+  | `U`, declared here
+  | 
+  | ```smt2
+  | (declare-sort U 0)
+  | ```
+> hover sorts.smt2 5 17
+  | `U`, declared on line 2
+  | 
+  | ```smt2
+  | (declare-fun f (U) V)
+  | ```
+> rename sorts.smt2 2 15 Elem
+  2:15-2:16 -> Elem
+  3:19-3:20 -> Elem
+  4:46-4:47 -> Elem
+  5:17-5:18 -> Elem
+  10:21-10:22 -> Elem
+> tokens sorts.smt2
+  1:2 keyword  set-logic
+  2:2 keyword  declare-sort
+  2:15 type declaration  U
+  2:17 number  0
+  3:2 keyword  define-sort
+  3:14 type declaration  V
+  3:19 type  U
+  4:2 keyword  declare-datatypes
+  4:22 type declaration  L
+  4:24 number  0
+  4:31 variable declaration readonly  nil
+  4:37 function declaration  cons
+  4:43 function declaration  hd
+  4:46 type  U
+  4:50 function declaration  tl
+  4:53 type  L
+  5:2 keyword  declare-fun
+  5:14 function declaration  f
+  5:17 type  U
+  5:20 type  V
+  6:2 keyword  declare-const
+  6:16 variable declaration readonly  l
+  6:18 type  L
+  7:2 keyword  assert
+  7:10 keyword  match
+  7:16 variable readonly  l
+  7:20 variable readonly  nil
+  7:32 function  cons
+  7:37 parameter declaration  h
+  7:39 parameter declaration  t
+  7:43 function defaultLibrary  =
+  7:46 function  f
+  7:48 parameter  h
+  7:52 function  f
+  7:55 function  hd
+  7:58 parameter  t
+  8:2 keyword  declare-const
+  8:16 variable declaration readonly  b
+  8:19 keyword  _
+  8:21 type defaultLibrary  BitVec
+  8:28 number  8
+  9:2 keyword  assert
+  9:10 function defaultLibrary  =
+  9:13 function defaultLibrary  bvadd
+  9:19 variable readonly  b
+  9:21 variable readonly  b
+  9:25 function defaultLibrary  bvadd
+  9:31 variable readonly  b
+  9:33 number  #x01
+  10:2 keyword  assert
+  10:10 keyword  forall
+  10:19 parameter declaration  x
+  10:21 type  U
+  10:26 function defaultLibrary  =
+  10:29 function  f
+  10:31 parameter  x
+  10:35 function  f
+  10:37 parameter  x
+  11:2 keyword  declare-const
+  11:16 variable declaration readonly  n
+  11:18 type defaultLibrary  Int
+  12:2 keyword  define-sort
+  12:14 type declaration  M
+  12:17 type declaration  X
+  12:21 type defaultLibrary  Array
+  12:27 type  X
+  12:29 type  X
+  13:2 keyword  declare-const
+  13:16 variable declaration readonly  m
+  13:19 type  M
+  13:21 type defaultLibrary  Int
+  14:2 keyword  declare-datatypes
+  14:22 type declaration  Pair
+  14:27 number  1
+  14:33 keyword  par
+  14:38 type declaration  T
+  14:43 function declaration  pair
+  14:49 function declaration  first
+  14:55 type  T
+  14:59 function declaration  second
+  14:66 type  T
+  15:2 keyword  declare-const
+  15:16 variable declaration readonly  pr
+  15:20 type  Pair
+  15:25 type defaultLibrary  Int
+> definition sorts.smt2 12 27
+  12:17-12:18
+> definition sorts.smt2 12 29
+  12:17-12:18
+> references sorts.smt2 12 17
+  12:17-12:18
+  12:27-12:28
+  12:29-12:30
+> definition sorts.smt2 14 55
+  14:38-14:39
+> definition sorts.smt2 14 66
+  14:38-14:39
+> references sorts.smt2 14 38
+  14:38-14:39
+  14:55-14:56
+  14:66-14:67
+> rename sorts.smt2 12 17 Elt
+  12:17-12:18 -> Elt
+  12:27-12:28 -> Elt
+  12:29-12:30 -> Elt

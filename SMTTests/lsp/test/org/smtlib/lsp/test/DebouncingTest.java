@@ -76,9 +76,9 @@ public class DebouncingTest extends ProtocolTestBase {
         nextNonEmptyDiagsForUri(URI, PARSE_TIMEOUT);
 
         // Fire valid content followed immediately by more invalid content
-        didChange(URI, 2, "(check-sat)\n");   // valid
-        didChange(URI, 3, "(check-sat)\n");   // valid
-        didChange(URI, 4, "(declare-fun f () Bool)\n(check-sat)\n");  // valid, final
+        didChange(URI, 2, "(set-logic QF_UF)\n(check-sat)\n");   // valid
+        didChange(URI, 3, "(set-logic QF_UF)\n(check-sat)\n");   // valid
+        didChange(URI, 4, "(set-logic QF_UF)\n(declare-fun f () Bool)\n(check-sat)\n");  // valid, final
 
         // Wait for the debounce to settle
         JsonObject last = null;

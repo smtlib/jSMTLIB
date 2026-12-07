@@ -1,0 +1,23 @@
+> requires z3-4.16.0
+> settings {"jsmtlib":{"args":["--solver","z3-4.16.0","--set-option",":produce-models true"]}}
+> open twoAnswers.smt2
+  (no diagnostics)
+> run twoAnswers.smt2
+  solver z3-4.16.0, exit 0, status unsat
+  1 response success
+  2 response success
+  3 response success
+  4 response sat
+  5 response success
+  6 response unsat
+> lenses twoAnswers.smt2
+  4:1-4:12 sat (z3-4.16.0)  Run z3-4.16.0
+  4:1-4:12 Run to here [through=3]
+  6:1-6:12 unsat (z3-4.16.0)  Run z3-4.16.0
+  6:1-6:12 Show unsat core [command="(get-unsat-core)"]
+> hover twoAnswers.smt2 3 12
+  | `x` : `Int`, declared on line 2
+  | 
+  | ```smt2
+  | (assert (> x 0))
+  | ```

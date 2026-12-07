@@ -1,0 +1,11 @@
+> open exits.smt2
+  (no diagnostics)
+> run exits.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown
+  5 response success
+> query exits.smt2 (check-sat)
+  error -32602: The document has no session (run it first): file:///lsp-tests/exits.smt2

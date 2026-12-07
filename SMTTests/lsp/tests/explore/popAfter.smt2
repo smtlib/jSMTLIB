@@ -1,0 +1,7 @@
+(set-logic QF_LIA)
+(declare-fun x () Int)
+(push 1)
+(assert (! (< x 0) :named neg))
+(assert (! (> x 0) :named pos))
+(check-sat)
+(pop 1)

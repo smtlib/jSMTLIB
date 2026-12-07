@@ -1,0 +1,63 @@
+> requires z3-4.16.0
+> settings {"jsmtlib":{"args":["--solver","z3-4.16.0","--set-option",":produce-models true"]}}
+> open lia.smt2
+  (no diagnostics)
+> run lia.smt2
+  solver z3-4.16.0, exit 0, status sat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response success
+  6 response success
+  7 response sat
+> hover lia.smt2 5 12
+  | `x` : `Int`, declared on line 2
+  | 
+  | ```smt2
+  | (assert (= x 7))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | 7
+  | ```
+> hover lia.smt2 6 13
+  | `y` : `Int`, declared on line 3
+  | 
+  | ```smt2
+  | (assert (> y x))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | 8
+  | ```
+> hover lia.smt2 4 13
+  | `z`, declared here
+  | 
+  | ```smt2
+  | (define-fun z () Int 3)
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | 3
+  | ```
+> lenses lia.smt2
+  7:1-7:12 sat (z3-4.16.0)  Run z3-4.16.0
+  7:1-7:12 Show model [command="(get-model)"]
+> query lia.smt2 (get-value (x y))
+  solver z3-4.16.0, exit 0, status sat
+  1 response ((x 7) (y 8))
+> query lia.smt2 (assert (< x 0))
+  solver z3-4.16.0, exit 0, status none
+  1 response success
+> hover lia.smt2 5 12
+  | `x` : `Int`, declared on line 2
+  | 
+  | ```smt2
+  | (assert (= x 7))
+  | ```
+> lenses lia.smt2
+  7:1-7:12 sat (z3-4.16.0)  Run z3-4.16.0

@@ -1,0 +1,14 @@
+smtlib-lsp.jar, the jSMTLIB language server, contains the following software, each under its own license.
+
+jSMTLIB (the language server and the jSMTLIB library)
+    Apache License 2.0 with LLVM Exceptions; text in META-INF/licenses/jSMTLIB/LICENSE.
+    https://github.com/smtlib/jSMTLIB
+
+Eclipse LSP4J (org.eclipse.lsp4j and org.eclipse.lsp4j.jsonrpc), version 1.0.0
+    Eclipse Public License, as stated in the about.html files shipped in its jars, included here as
+    META-INF/licenses/lsp4j/about.html and META-INF/licenses/lsp4j.jsonrpc/about.html.
+    https://github.com/eclipse-lsp4j/lsp4j
+
+Gson (com.google.gson), version 2.11.0
+    Apache License 2.0; the license text is part of META-INF/licenses/jSMTLIB/LICENSE.
+    https://github.com/google/gson

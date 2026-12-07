@@ -1,0 +1,29 @@
+> open messy.smt2
+  (no diagnostics)
+> rangeFormat messy.smt2 4 3 5 5
+  edit 3:1-5:87:
+  | (assert
+  |   (and (> x 0) ; same line
+  |     ; own line
+  |     (< x 10)
+  |     (> (+ x x x x x x x x x x x x) 0)
+  |     (< (* x x x x x x x x x x x x) 1000000)))
+> rangeFormat messy.smt2 2 25 2 26
+  edit 2:19-2:44:
+  | 
+  | (declare-fun x () Int)
+> rangeFormat messy.smt2 1 1 1 5
+  (no edits)
+> rangeFormat messy.smt2 6 1 6 5
+  (no edits)
+> rangeFormat messy.smt2 2 1 6 12
+  edit 2:1-6:12:
+  | (set-logic QF_NIA)
+  | (declare-fun x () Int)
+  | (assert
+  |   (and (> x 0) ; same line
+  |     ; own line
+  |     (< x 10)
+  |     (> (+ x x x x x x x x x x x x) 0)
+  |     (< (* x x x x x x x x x x x x) 1000000)))
+  | (check-sat)

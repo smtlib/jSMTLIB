@@ -1,0 +1,33 @@
+> open term.smt2
+  4:32-4:41 error smtlib: Integer expressions must be linear in this logic
+  5:36-5:41 error smtlib: Unexpected end of data while parsing a sequence of expressions
+> complete term.smt2 5 40
+  cx cy cap count cube
+> open theory.smt2
+  3:35-3:49 error smtlib: Unexpected end of data while parsing a sequence of expressions
+> complete theory.smt2 3 47
+  distinct div
+> open command.smt2
+  2:2-2:6 error smtlib: Unknown command: chec
+> complete command.smt2 2 6
+  check-sat check-sat-assuming
+> open anyCommand.smt2
+  2:2-2:3 error smtlib: Expected a symbol here, not a eod
+> complete anyCommand.smt2 2 2
+  assert check-sat check-sat-assuming declare-const declare-datatype declare-datatypes declare-fun declare-sort declare-sort-parameter define-const define-fun define-fun-rec define-funs-rec define-sort echo exit get-assertions get-assignment get-info get-model get-option get-proof get-unsat-assumptions get-unsat-core get-value pop push reset reset-assertions set-info set-logic set-option
+> open logic.smt2
+  1:16-1:17 error smtlib: Too many arguments or extraneous material after the command or missing right parenthesis
+> complete logic.smt2 1 16
+  QF_LIA QF_LRA
+> open option.smt2
+  1:23-1:24 error smtlib: Expected an attribute value here, instead of a eod
+> complete option.smt2 1 23
+  :produce-models
+> open info.smt2
+  1:13-1:14 error smtlib: Too many arguments or extraneous material after the command or missing right parenthesis
+> complete info.smt2 1 13
+  :name
+> open attribute.smt2
+  3:16-3:17 error smtlib: Unexpected end of data while parsing attributes
+> complete attribute.smt2 3 16
+  :named

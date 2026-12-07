@@ -1,0 +1,7 @@
+> open comments.smt2
+  (no diagnostics)
+> folding comments.smt2
+  lines 2-3 comment
+  lines 7-8 comment
+  lines 9-12
+  lines 14-15 comment

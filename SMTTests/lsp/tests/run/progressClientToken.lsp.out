@@ -1,0 +1,10 @@
+> open sat.smt2
+  (no diagnostics)
+> request workspace/executeCommand {"command":"jsmtlib.runSolver","workDoneToken":"client-token","arguments":[{"uri":"file:///lsp-tests/sat.smt2"}]}
+  {"solver":"test","exitCode":0,"status":"unknown","cancelled":false,"transcript":[{"line":0,"kind":"response","text":"success"},{"line":1,"kind":"response","text":"success"},{"line":2,"kind":"response","text":"success"},{"line":3,"kind":"response","text":"unknown"}]}
+> progress
+  begin title=Running test message=0 of 1 queries percentage=0 cancellable=true
+  report message=1 of 1 queries percentage=100
+  end message=test: unknown
+> requests
+  (no requests)

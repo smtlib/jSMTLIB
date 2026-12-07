@@ -1,0 +1,134 @@
+> requires z3-4.16.0
+> settings {"jsmtlib":{"args":["--solver","z3-4.16.0","--set-option",":produce-models true"]}}
+> open terms.smt2
+  (no diagnostics)
+> run terms.smt2
+  solver z3-4.16.0, exit 0, status sat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response success
+  6 response success
+  7 response success
+  8 response success
+  9 response success
+  10 response success
+  11 response success
+  12 response success
+  13 response sat
+> hover terms.smt2 9 10
+  | `=`, from the logic's theories
+  | 
+  | ```smt2
+  | (assert (= x 3))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | true
+  | ```
+> hover terms.smt2 9 12
+  | `x` : `Int`, declared on line 2
+  | 
+  | ```smt2
+  | (assert (= x 3))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | 3
+  | ```
+> hover terms.smt2 9 14
+  | `3` : `Int`
+  | 
+  | ```smt2
+  | (assert (= x 3))
+  | ```
+> hover terms.smt2 5 12
+  | `w` : `Int`, declared on line 4
+  | 
+  | ```smt2
+  | (assert (= w 5))
+  | ```
+> hover terms.smt2 4 16
+  | `w`, declared here
+  | 
+  | ```smt2
+  | (declare-const w Int)
+  | ```
+> hover terms.smt2 12 9
+  | `w` : `Bool`, declared on line 7
+  | 
+  | ```smt2
+  | (assert w)
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | true
+  | ```
+> hover terms.smt2 7 16
+  | `w`, declared here
+  | 
+  | ```smt2
+  | (declare-const w Bool)
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | true
+  | ```
+> hover terms.smt2 8 30
+  | `+`, from the logic's theories
+  | 
+  | ```smt2
+  | (define-fun f ((n Int)) Int (+ n 1))
+  | ```
+> hover terms.smt2 10 31
+  | `(* y 2)` : `Int`
+  | 
+  | ```smt2
+  | (assert (let ((y (+ x 1))) (> (* y 2) x)))
+  | ```
+> hover terms.smt2 11 43
+  | `f`, declared on line 8
+  | 
+  | ```smt2
+  | (assert (forall ((k Int)) (=> (> k x) (> (f k) 4))))
+  | ```
+> hover terms.smt2 10 19
+  | `+`, from the logic's theories
+  | 
+  | ```smt2
+  | (assert (let ((y (+ x 1))) (> (* y 2) x)))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | 4
+  | ```
+> hover terms.smt2 10 10
+  | `(let ((y (+ x 1))) (> (* y 2) x))` : `Bool`
+  | 
+  | ```smt2
+  | (assert (let ((y (+ x 1))) (> (* y 2) x)))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | true
+  | ```
+> hover terms.smt2 11 10
+  | `(forall ((k Int)) (=> (> k x) (> (f k) 4)))` : `Bool`
+  | 
+  | ```smt2
+  | (assert (forall ((k Int)) (=> (> k x) (> (f k) 4))))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | true
+  | ```
+> request textDocument/inlayHint {"textDocument":{"uri":"file:///lsp-tests/terms.smt2"},"range":{"start":{"line":0,"character":0},"end":{"line":13,"character":0}}}
+  [{"position":{"line":1,"character":21},"label":"= 3","paddingLeft":true},{"position":{"line":6,"character":22},"label":"= true","paddingLeft":true}]

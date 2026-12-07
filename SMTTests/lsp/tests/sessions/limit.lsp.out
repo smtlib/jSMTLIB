@@ -1,0 +1,38 @@
+> settings {"jsmtlib":{"maxSessions":1}}
+> open sat.smt2
+  (no diagnostics)
+> open twoQueries.smt2
+  (no diagnostics)
+> run sat.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown
+> run twoQueries.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown
+  5 response success
+  6 response success
+  7 response unknown
+> query sat.smt2 (check-sat)
+  error -32602: The document has no session (run it first): file:///lsp-tests/sat.smt2
+> query twoQueries.smt2 (check-sat)
+  solver test, exit 0, status unknown
+  1 response unknown
+> messages
+  info: test: unknown
+  info: test: unknown
+  info: unknown
+> settings {"jsmtlib":{"maxSessions":0}}
+> query twoQueries.smt2 (check-sat)
+  error -32602: The document has no session (run it first): file:///lsp-tests/twoQueries.smt2
+> settings {"jsmtlib":{"maxSessions":-1}}
+> message
+  error: jSMTLIB: jsmtlib.maxSessions not applied: jsmtlib.maxSessions must be a non-negative integer: -1
+> settings {"jsmtlib":{"maxSessions":"two"}}
+> message
+  error: jSMTLIB: jsmtlib.maxSessions not applied: jsmtlib.maxSessions must be a non-negative integer: "two"

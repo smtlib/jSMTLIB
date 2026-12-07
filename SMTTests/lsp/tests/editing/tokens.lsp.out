@@ -1,0 +1,38 @@
+> open colors.smt2
+  (no diagnostics)
+> tokens colors.smt2
+  1:1 comment  ; colors
+  2:2 keyword  set-logic
+  3:2 keyword  declare-fun
+  3:14 function declaration  f
+  3:17 type defaultLibrary  Int
+  3:22 type defaultLibrary  Int
+  4:2 keyword  declare-const
+  4:16 variable declaration readonly  c
+  4:18 type defaultLibrary  Int
+  5:2 keyword  define-fun
+  5:13 function declaration  g
+  5:17 parameter declaration  n
+  5:19 type defaultLibrary  Int
+  5:25 type defaultLibrary  Int
+  5:30 function defaultLibrary  +
+  5:32 parameter  n
+  5:35 function  f
+  5:37 variable readonly  c
+  6:2 keyword  assert
+  6:10 keyword  !
+  6:13 keyword  let
+  6:19 parameter declaration  y
+  6:21 number  2
+  6:26 function defaultLibrary  >
+  6:29 function  g
+  6:31 parameter  y
+  6:34 number  0
+  6:38 property  :named
+  7:2 keyword  set-info
+  7:11 property  :source
+  7:19 string  "s"
+  8:2 keyword  assert
+  8:10 function defaultLibrary  =
+  8:12 number  #b01
+  8:17 number  #b01

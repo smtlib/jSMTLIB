@@ -1,0 +1,5 @@
+(set-logic QF_UF)
+(declare-const p Bool)
+(declare-const q Bool)
+(assert (=> p q))
+(check-sat-assuming (p (not q)))

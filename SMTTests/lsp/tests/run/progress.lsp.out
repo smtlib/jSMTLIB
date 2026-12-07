@@ -1,0 +1,19 @@
+> capabilities {"window":{"workDoneProgress":true}}
+> open twoQueries.smt2
+  (no diagnostics)
+> run twoQueries.smt2
+  solver test, exit 0, status unknown
+  1 response success
+  2 response success
+  3 response success
+  4 response unknown
+  5 response success
+  6 response success
+  7 response unknown
+> progress
+  begin title=Running test message=0 of 2 queries percentage=0 cancellable=true
+  report message=1 of 2 queries percentage=50
+  report message=2 of 2 queries percentage=100
+  end message=test: unknown
+> requests
+  window/workDoneProgress/create {"token":"jsmtlib-1"}
