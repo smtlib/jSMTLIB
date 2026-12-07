@@ -19,6 +19,10 @@ Changes are made by pull request against the `dev` branch. `master` holds releas
   jSMTLIB's built-in test solver; `SMT_TEST_SOLVERS` adds real solvers, whose binaries come from the
   [Solvers](https://github.com/smtlib/Solvers) repository, located by `SMT_SOLVER_DIR`
   (see [SMTTests/README.md](SMTTests/README.md)).
+- Settings particular to your machine go in `include.mk` at the top of the checkout, which git ignores and
+  the Makefiles read if it exists (each Makefile lists, where it reads the file, the variables it uses).
+  Write them with `?=`, e.g. `SMT_SOLVER_DIR ?= /path/to/Solvers/Solvers-macos`, so the environment and the
+  make command line still override them. The file may be a symlink to one shared by several projects.
 - CI builds and tests each push to `dev` and `master` on Linux, macOS and Windows.
 - `make codeql` (in `SMT/`) runs CodeQL's security and code-quality queries locally and prints a summary (every finding in `SMT/temp/codeql/results.txt`); it needs the CodeQL CLI and python3.
   CI runs the security queries on each push to `dev` and `master`.

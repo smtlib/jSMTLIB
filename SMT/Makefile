@@ -1,3 +1,8 @@
+## Machine-specific settings: ../include.mk, a gitignored file (usually a symlink to a file shared
+## by several projects), read if present (see CONTRIBUTING.md). Variables used from it:
+##   CODEQL - the CodeQL command for 'make codeql' (default: codeql on the PATH)
+-include $(dir $(lastword $(MAKEFILE_LIST)))../include.mk
+
 .PHONY: build release test clean javadoc codeql
 
 build:

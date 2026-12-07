@@ -9,3 +9,6 @@ build
 # Claude Code's own local session/scheduling state (e.g. scheduled_tasks.lock) --
 # appears at multiple directory levels in this repo, machine/session-specific.
 .claude/
+
+# Machine-specific make settings (see CONTRIBUTING.md)
+include.mk

@@ -1,5 +1,11 @@
 SHELL = /bin/bash
 
+## Machine-specific settings: ../include.mk, a gitignored file (usually a symlink to a file shared
+## by several projects), read if present (see CONTRIBUTING.md). Variables used from it:
+##   SMT_SOLVER_DIR   - folder of this platform's solver binaries (default: from ./setup)
+##   SMT_TEST_SOLVERS - the solvers the tests run against (default: below)
+-include $(dir $(lastword $(MAKEFILE_LIST)))../include.mk
+
 ## Class files used for both the JaCoCo runtime agent and the report step.
 ## Must be the same in both places so that JaCoCo's CRC checks pass at report time.
 ## Default is the jar; override on the command line if you need .class files instead
