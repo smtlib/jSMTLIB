@@ -1,5 +1,11 @@
 SHELL = /bin/bash
 
+## Machine-specific settings: ../include.mk, a gitignored file (usually a symlink to a file shared
+## by several projects), read if present (see CONTRIBUTING.md). Variables used from it:
+##   SMT_SOLVER_DIR   - folder of this platform's solver binaries (default: from ./setup)
+##   SMT_TEST_SOLVERS - the solvers the tests run against (default: below)
+-include $(dir $(lastword $(MAKEFILE_LIST)))../include.mk
+
 ## Class files used for both the JaCoCo runtime agent and the report step.
 ## Must be the same in both places so that JaCoCo's CRC checks pass at report time.
 ## Default is the jar; override on the command line if you need .class files instead
@@ -21,8 +27,9 @@ endif
 export SMT_SOLVER_DIR
 
 ## The solvers to test against (space-separated names, read by runjunits/runtests and by
-## LogicTests.java/FileTests.java). Default is just the built-in pure-Java "test" solver,
-## which needs no external binary. Override on the command line or in the environment, e.g.:
+## LogicTests.java/FileTests.java). Default under make: the list below, i.e. every solver, each skipped
+## where its binary is missing (runjunits/runtests run alone default to just the built-in "test" solver).
+## Override on the command line, in the environment or in ../include.mk, e.g.:
 ##   make test SMT_TEST_SOLVERS="test z3-4.3 z3_4_8 cvc5"
 ## yices2 (bare) rather than pinning both yices2-2.6.5/yices2-2.7.0: resolves to whichever
 ## version jsmtlib.properties designates default for the current platform, avoiding

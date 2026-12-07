@@ -31,14 +31,16 @@ for which solvers the parameterized test classes (`FileTests`,
 against. (`LogicsWithPath`, which extends the separate, unparameterized
 `LogicsBase` instead, always runs against the built-in `test` solver only —
 see its own entry below.) It's a space-separated list of solver
-names (as configured in `jsmtlib.properties`); default is just `test`
-(the built-in pure-Java solver that needs no external binary),
-if not set to another default in the Makefile:
+names (as configured in `jsmtlib.properties`). Under `make` the default is every solver (the list in the
+Makefile; a solver whose binary is missing on the platform is skipped with a warning); `runjunits` and
+`runtests` run without make default to just `test` (the built-in pure-Java solver that needs no external
+binary):
 
 ```
-make test                                          # SMT_TEST_SOLVERS=test (default)
-make test SMT_TEST_SOLVERS="test z3-4.3"           # add a real solver
+make test                                          # every solver (the Makefile's default)
+make test SMT_TEST_SOLVERS="test z3-4.3"           # just these solvers
 SMT_TEST_SOLVERS="test z3-4.3" bash ./runjunits     # same, without make
+bash ./runjunits                                   # just test
 ```
 
 `runjunits` prints `Solvers: ...` at the start of every run so it's always
