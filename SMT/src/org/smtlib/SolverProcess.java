@@ -175,7 +175,11 @@ public class SolverProcess {
     }
 
     /** The JVM shutdown hook that kills the process if the JVM exits first; null when not running. */
-    protected Thread shutdownThread = null;
+    protected volatile Thread shutdownThread = null;
+
+    /** Orders a launch in start() against the shutdown hook, which sets shuttingDown (both guarded by this lock) */
+    private final Object startLock = new Object();
+    private boolean shuttingDown = false;
 
     /** Starts the process; if the argument is true, then also listens to its output until a prompt is read.
      * @param listen true if the process prints banner/greeting text of its own before it is ready to
@@ -189,27 +193,29 @@ public class SolverProcess {
      * solver adapters construct a fresh SolverProcess per start() rather than reusing one) */
     public void start(boolean listen) throws ProverException {
         if (process != null) throw new ProverException("SolverProcess.start() called on an already-started process");
+        // The hook is registered before the launch, so that no process outlives the JVM: when the JVM is
+        // already exiting, registration fails and nothing is launched. startLock orders the launch against
+        // the hook: either the launch comes first and the hook kills the process, or the hook comes first
+        // and the launch is refused.
+        Thread hook = new Thread(this::killOnShutdown, "solver-shutdown-hook");
         try {
-            startNanos = System.nanoTime();
-            process = discardErrorOutput
-                    ? new ProcessBuilder(app).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-                    : Runtime.getRuntime().exec(app);
+            Runtime.getRuntime().addShutdownHook(hook);
+        } catch (IllegalStateException e) {
+            throw new ProverException("not started: the JVM is shutting down", e);
+        }
+        shutdownThread = hook;
+        try {
+            synchronized (startLock) {
+                if (shuttingDown) throw new ProverException("not started: the JVM is shutting down");
+                startNanos = System.nanoTime();
+                process = discardErrorOutput
+                        ? new ProcessBuilder(app).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+                        : Runtime.getRuntime().exec(app);
+            }
             runNanos = process.onExit().thenApply(p -> System.nanoTime() - startNanos);
-            // Captured into a local rather than reading the 'process' field from within run():
-            // exit() nulls that field before this process has necessarily finished dying, and if
-            // the hook fires (JVM shutdown racing ahead of the async removal below) after that
-            // field is null, reading it from the field would NPE instead of harmlessly re-killing
-            // an already-dying process.
-            final Process p = process;
-            shutdownThread = new Thread() { public void run() { p.destroyForcibly(); }};
-            Runtime.getRuntime().addShutdownHook( shutdownThread );
-            // Removing the hook only when we ourselves call exit() would leave it (and the
-            // SolverProcess it closes over, per the comment on unregisterShutdownHook()) pinned
-            // in memory for the rest of the JVM's life if the process instead dies on its own
-            // (crash, killed externally, etc.), since nothing else calls exit() in that case.
-            // onExit() completes on process termination for any reason, so this is the one place
-            // that reliably detects "the process is gone" regardless of why.
-            process.onExit().thenRun(this::unregisterShutdownHook);
+            // Removed once the process has ended for any reason (exit(), a crash, an external kill),
+            // since the JVM's hook registry would otherwise pin this SolverProcess until the JVM exits
+            process.onExit().thenRun(() -> unregisterShutdownHook(hook));
             toProcess = new OutputStreamWriter(process.getOutputStream(), charset);
             errorOut = new StreamGobbler(process.getErrorStream(), null, charset);
             standardOut = new StreamGobbler(process.getInputStream(), s->endsWith(s,endMarker), charset);
@@ -221,14 +227,40 @@ public class SolverProcess {
             standardOut.start();
             if (listen) listen();
         } catch (IOException e) {
+            abandonStart(hook);
             // Java 21.0.3+ changed the IOException message format for exec failures from
             // "error=N, description" to "Exec failed, error: N (description) ".
             // Normalize to the older form so test output is stable across JVM versions.
             String msg = e.getMessage().replaceAll("Exec failed, error: (\\d+) \\((.+?)\\)\\s*$", "error=$1, $2");
             throw new ProverException(msg, e);
+        } catch (ProverException e) {
+            abandonStart(hook);
+            throw e;
         } catch (RuntimeException e) {
+            abandonStart(hook);
             throw new ProverException(e.getMessage(), e);
         }
+    }
+
+    /** The shutdown hook's action: refuses any later launch and kills the process if one is running. */
+    private void killOnShutdown() {
+        Process p;
+        synchronized (startLock) {
+            shuttingDown = true;
+            p = process;
+        }
+        if (p != null) p.destroyForcibly();
+    }
+
+    /** Undoes a start() that failed, so that it leaves nothing behind: kills the process, if it was
+     * launched, and removes the shutdown hook. */
+    private void abandonStart(Thread hook) {
+        Process p = process;
+        if (p != null) {
+            p.destroyForcibly();
+            process = null;
+        }
+        unregisterShutdownHook(hook);
     }
 
     boolean endsWith(StringBuilder sb, String endMarker) {
@@ -469,18 +501,14 @@ public class SolverProcess {
         }
     }
 
-    /** Removes the shutdown hook registered in start(), if it is still registered -- called once
-     * the process has actually terminated (see the onExit() registration in start()), whether
-     * that is because of our own destroyForcibly() call below or the process dying on its own.
-     * This is done rather than leaving the hook registered until the JVM actually exits so it
-     * doesn't keep this SolverProcess -- and the 'process' it closes over -- pinned in memory for
-     * the rest of the JVM's lifetime; the JVM's shutdown-hook registry holds a strong reference to
-     * every registered hook until it is explicitly removed. */
-    private void unregisterShutdownHook() {
-        if (shutdownThread != null) {
-            Runtime.getRuntime().removeShutdownHook(shutdownThread);
-            shutdownThread = null;
+    /** Removes the shutdown hook registered in start(): once the process has ended, or when start() fails. */
+    private void unregisterShutdownHook(Thread hook) {
+        try {
+            Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException e) {
+            // The JVM is exiting: the hook runs or has run, and finds nothing to kill
         }
+        if (shutdownThread == hook) shutdownThread = null;
     }
 
     /** Aborts the process; returns immediately if already stopped */
