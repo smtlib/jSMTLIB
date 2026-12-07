@@ -27,8 +27,9 @@ endif
 export SMT_SOLVER_DIR
 
 ## The solvers to test against (space-separated names, read by runjunits/runtests and by
-## LogicTests.java/FileTests.java). Default is just the built-in pure-Java "test" solver,
-## which needs no external binary. Override on the command line or in the environment, e.g.:
+## LogicTests.java/FileTests.java). Default under make: the list below, i.e. every solver, each skipped
+## where its binary is missing (runjunits/runtests run alone default to just the built-in "test" solver).
+## Override on the command line, in the environment or in ../include.mk, e.g.:
 ##   make test SMT_TEST_SOLVERS="test z3-4.3 z3_4_8 cvc5"
 ## yices2 (bare) rather than pinning both yices2-2.6.5/yices2-2.7.0: resolves to whichever
 ## version jsmtlib.properties designates default for the current platform, avoiding
