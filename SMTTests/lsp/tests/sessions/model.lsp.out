@@ -20,7 +20,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | ((x 7))
+  | 7
   | ```
 > hover lia.smt2 6 13
   | `y` : `Int`, declared on line 3
@@ -31,7 +31,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | ((y 8))
+  | 8
   | ```
 > hover lia.smt2 4 13
   | `z`, declared here
@@ -42,7 +42,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | ((z 3))
+  | 3
   | ```
 > lenses lia.smt2
   7:1-7:12 sat (z3-4.16.0)  Run z3-4.16.0

@@ -270,11 +270,12 @@ final class Runs {
     /** Values got by get-value, for one session and check-sat answer */
     private record Values(SolverRunner session, int answer, Map<String, String> byTerm) {}
     private final ConcurrentHashMap<String, Values> values = new ConcurrentHashMap<>();
+    private final org.smtlib.IPrinter printer = new org.smtlib.SMT().smtConfig.defaultPrinter;
 
     /**
-     * The value of a term in the model of the document's session, as get-value prints it, if the session's
-     * last check-sat answered sat and nothing has changed the assertions since; else, or if get-value gives
-     * no value, null. Cached for each answer.
+     * The value (alone, not get-value's term-value pair) of a term in the model of the document's session, if
+     * the session's last check-sat answered sat and nothing has changed the assertions since; else, or if
+     * get-value gives no value, null. Cached for each answer.
      */
     CompletableFuture<String> modelValue(String uri, String term) {
         return CompletableFuture.supplyAsync(() -> {
@@ -286,8 +287,11 @@ final class Runs {
             String value = v.byTerm().computeIfAbsent(term, t -> {
                 SolverRunner.Result r = session.query("(get-value (" + t + "))");
                 boolean ok = r != null && r.responses().size() == 1
-                        && r.responses().get(0) instanceof org.smtlib.IResponse.IValueResponse;
-                return ok ? RunReport.responses(r) : "";
+                        && r.responses().get(0) instanceof org.smtlib.IResponse.IValueResponse vr
+                        && vr.values().size() == 1;
+                if (!ok) return "";
+                var pair = ((org.smtlib.IResponse.IValueResponse) r.responses().get(0)).values().get(0);
+                return printer.toString(pair.second());
             });
             return value.isEmpty() ? null : value;
         }, executor);

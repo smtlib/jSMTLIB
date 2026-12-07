@@ -26,7 +26,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | (((= x 3) true))
+  | true
   | ```
 > hover terms.smt2 9 12
   | `x` : `Int`, declared on line 2
@@ -37,7 +37,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | ((x 3))
+  | 3
   | ```
 > hover terms.smt2 9 14
   | `3` : `Int`
@@ -66,7 +66,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | ((w true))
+  | true
   | ```
 > hover terms.smt2 7 16
   | `w`, declared here
@@ -77,7 +77,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | ((w true))
+  | true
   | ```
 > hover terms.smt2 8 30
   | `+`, from the logic's theories
@@ -106,7 +106,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | (((+ x 1) 4))
+  | 4
   | ```
 > hover terms.smt2 10 10
   | `(let ((y (+ x 1))) (> (* y 2) x))` : `Bool`
@@ -117,7 +117,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | (((let ((y (+ x 1))) (> (* y 2) x)) true))
+  | true
   | ```
 > hover terms.smt2 11 10
   | `(forall ((k Int)) (=> (> k x) (> (f k) 4)))` : `Bool`
@@ -128,7 +128,7 @@
   | 
   | In the model of the last run (z3-4.16.0):
   | ```smt2
-  | (((forall ((k Int)) (=> (> k x) (> (f k) 4))) true))
+  | true
   | ```
 > request textDocument/inlayHint {"textDocument":{"uri":"file:///lsp-tests/terms.smt2"},"range":{"start":{"line":0,"character":0},"end":{"line":13,"character":0}}}
   [{"position":{"line":1,"character":21},"label":"= 3","paddingLeft":true},{"position":{"line":6,"character":22},"label":"= true","paddingLeft":true}]

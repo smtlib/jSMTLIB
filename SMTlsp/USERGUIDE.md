@@ -237,7 +237,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `$/progress` (server to client) | Yes | Progress of solver runs: queries answered of those in the document, or, for a batch run, documents finished of those requested; cancellable. Solvers report no progress of their own. Uses the request's `workDoneToken` if it has one. |
 | `$/setTrace`, `$/logTrace` | No | The server's log goes to stderr. |
 | `client/registerCapability` | Yes | Registers for `workspace/didChangeConfiguration` with clients that support dynamic registration. |
-| `client/unregisterCapability` | No | |
+| `client/unregisterCapability` | No | No use case for it. |
 | `telemetry/event` | No | |
 
 ### Document synchronization
