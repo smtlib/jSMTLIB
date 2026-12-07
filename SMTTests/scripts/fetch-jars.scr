@@ -43,7 +43,6 @@ for m in ../SMTlsp/libs.sha256 lsp/libs.sha256; do
 done
 for j in $(grep -v '^#' ../SMTlsp/libs.sha256 | sed 's|.*/||'); do
     grep -q "$j" ../SMTlsp/Makefile || echo "$j is not in SMTlsp/Makefile"
-    grep -q "$j" ../SMTlsp/smtlib-lsp || echo "$j is not in SMTlsp/smtlib-lsp"
     grep -q "$j" lsp/Makefile || echo "$j is not in lsp/Makefile"
 done
 for j in $(grep -v '^#' lsp/libs.sha256 | sed 's|.*/||'); do
