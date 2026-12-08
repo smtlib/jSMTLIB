@@ -1,0 +1,646 @@
+%% Based on a TeXnicCenter-Template by Tino Weinkauf.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%% TODO 
+%%   fix fonts - which font; do headings also change?
+%%   fix Tex path to find fonts; pick a font
+%%   printed vs. displayed hyperlinks
+%%   hypersetup customization?
+%%   widen margins - DONE  
+%%   use oneside or twoside? 10, 11 12pt ?
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% HEADER
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[12pt,oneside]{report}
+
+
+%% Language %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage[USenglish]{babel} %francais, polish, spanish, ...
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage[ansinew]{inputenc}
+\usepackage{makeidx}	  %% needed to create an index
+\usepackage{hyperref}   %% sets hyperlinks within a pdf
+\usepackage{rotating}
+\usepackage{threeparttable}
+\usepackage{verbatim}
+
+%%\usepackage{lmodern} %Type1-font for non-english texts and characters
+
+
+%% Packages for Graphics & Figures %%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{graphicx} %%For loading graphic files
+%\usepackage{subfig} %%Subfigures inside a figure
+%\usepackage{tikz} %%Generate vector graphics from within LaTeX
+
+\usepackage{mathptmx} %% Times fonts, for math as well
+%% NOT WORKING?: \usepackage{mathpazo} %% Palatino fonts
+%% NO: \usepackage{bookman} %% Bookman fonts for text, no change for math
+%%\usepackage{newcent} %% NewCentury fonts for text, no change for math
+%% Others: avant chancery charter helvet lucida palatino pslatex utopia times
+
+%% DOES NOT SEEM TO WORK: \usepackage{fullpage}  %% Makes margins 1"
+
+%% Please note:
+%% Images can be included using \includegraphics{filename}
+%% resp. using the dialog in the Insert menu.
+%% 
+%% The mode "LaTeX => PDF" allows the following formats:
+%%   .jpg  .png  .pdf  .mps
+%% 
+%% The modes "LaTeX => DVI", "LaTeX => PS" und "LaTeX => PS => PDF"
+%% allow the following formats:
+%%   .eps  .ps  .bmp  .pict  .pntg
+
+
+%% Commands for changing the Standardtexts %%%%%%%%%%%%%%%%%%
+%\renewcommand{\ccname}{Copies}
+%\renewcommand{\phonemsg}{Telephone}
+%\renewcommand{\signmsgold}{Our signs}
+%\renewcommand{\signmsgnew}{Our signs, our mail from}
+%\renewcommand{\yourmailmsg}{Your signs, Your mail from}
+%\renewcommand{\psname}{PS}
+%\renewcommand{\enclname}{\tt Anlage(n)}
+\DeclareFontShape{OT1}{cmtt}{bx}{n}{<5><6><7><8><9><10><10.95><12><14.4><17.28><20.74><24.88>cmttb10}{}
+
+\newcommand{\bs}{{\tt \char'134}}
+
+\newcommand{\success}{{\tt success}}
+\newcommand{\unsupported}{{\tt unsupported}}
+\newcommand{\keyword}{{\it <keyword>}}
+\newcommand{\attrvalue}{{\it <attr-value>}}
+\newcommand{\constant}{{\it <constant>}}
+\newcommand{\attribute}{{\it <attribute>}}
+\newcommand{\expr}{{\it <expr>}}
+\newcommand{\sym}{{\it <symbol>}}
+\newcommand{\ssym}{{\it <simple-symbol>}}
+\newcommand{\qsym}{{\it <quoted-symbol>}}
+\newcommand{\numeral}{{\it <numeral>}}
+\newcommand{\decimal}{{\it <decimal>}}
+\newcommand{\binary}{{\it <binary>}}
+\newcommand{\hex}{{\it <hex>}}
+\newcommand{\ID}{{\it <identifier>}}
+\newcommand{\sexpr}{{\it <S-expression>}}
+\newcommand{\Bool}{{\tt Bool}}
+\newcommand{\Int}{{\tt Int}}
+\newcommand{\Real}{{\tt Real}}
+\newcommand{\Sort}{{\it <sort-expr>}}
+\newcommand{\getinfo}{{\tt get-info}}
+\newcommand{\strng}{{\it <string>}} %% \string causes big problems
+\newcommand{\boxspace}{\vspace*{6pt}}
+\newcommand{\boxedexample}[1]{\boxspace \\ \fbox{\parbox{6.30in}{\tt #1}}\boxspace\\*}
+\newcommand{\boxedexampleA}[1]{\boxspace \\ \fbox{\parbox{6.00in}{\tt #1}}\boxspace\\*}
+\newcommand{\boxedexampleB}[1]{\boxspace \\ \fbox{\parbox{5.5in}{\tt #1}}\boxspace\\*}
+\newcommand{\boxedexamplefile}[1]{\boxspace \\ \fbox{\parbox{6.30in}{\tt \verbatiminput{#1}}}\boxspace\\*}
+
+\newcommand{\nospace}{\setlength{\itemsep}{0in}\setlength{\parsep}{0in}\setlength{\parskip}{0in}\setlength{\topsep}{0in}}
+\newcommand{\bae}[1]{\begin{array}{l}\\#1\\\end{array}}
+
+\newcommand{\logand}{{\wedge}}
+\newcommand{\logor}{{\vee}}
+\newcommand{\imp}{{\Rightarrow}}
+\newcommand{\inequiv}{{\neq}}
+\newcommand{\smt}{{\tt \$\{SMTLIB\}}}
+\newcommand{\cht}{\char'136}
+\makeindex
+
+%% The adjustment amounts depend on the font
+%% -.5 for 12pt, -.875 for 10pt
+%% FIXME: should these be set instead of adjusted?
+\addtolength{\oddsidemargin}{-.5in}
+\addtolength{\evensidemargin}{-.5in}
+\addtolength{\textwidth}{1.0in}
+\addtolength{\topmargin}{-.5in}
+\addtolength{\textheight}{1.0in}
+\begin{document}
+
+\title{The jSMTLIB User Guide}
+
+\author{David R. Cok \\ GrammaTech, Inc. }
+
+\date{Version 0.1 \\ 31 December 2010 \\ \vspace*{.5in}
+The most recent version of this document is available at \url{http://www.grammatech.com/resources/smt/jSMTLIBUserGuide.pdf}.\\
+ \vspace*{2.5in}
+\parbox{6.30in}{Copyright (c) 2010 by David R. Cok. Permission is granted to make and distribute copies of this document for educational or research purposes, provided that the copyright notice and permission notice are preserved and acknowledgment is given in publications. 
+Modified versions of the document may not be made.
+Incorporating this document within a larger collection, or distributing it for commercial purposes, or including it as part or all of a product for sale is allowed only by separate written permission from the author.}}
+
+
+\maketitle
+
+
+
+\tableofcontents
+%%\listoftables
+
+\setlength{\parskip}{2ex plus 0.5ex minus 0.2ex}
+\setlength{\parindent}{0ex}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\pagebreak
+
+
+\section*{Version History}
+\addcontentsline{toc}{chapter}{Version History}
+
+\begin{tabular}{llp{4in}}
+2010-12-31 & Version 0.0.draft & Initial draft
+\end{tabular}
+
+\section*{Note}
+\addcontentsline{toc}{chapter}{Note}
+This document almost certainly contains errors, as does the software it discusses. 
+If you notice errors, please bring them to the author's attention and they will be corrected 
+in a future edition.
+The software is accompanied by this disclaimer:
+
+{\small
+SOFTWARE DISCLAIMER OF WARRANTY/LIMITATION ON LIABILITY \& REMEDIES.  Author does not warrant that the SOFTWARE will meet your requirements, that operation of the SOFTWARE will be uninterrupted or error-free, or that all SOFTWARE errors will be corrected.  
+THERE IS NO WARRANTY FOR THE SOFTWARE, TO THE EXTENT PERMITTED BY APPLICABLE LAW.  EXCEPT WHEN OTHERWISE STATED IN WRITING, THE AUTHOR AND/OR OTHER PARTIES PROVIDE THE PROGRAM "AS IS AND WITH ALL FAULTS," WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS, IMPLIED OR STATUTORY (IF ANY), INCLUDING, BUT NOT LIMITED TO, ANY IMPLIED WARRANTIES, DUTIES OR CONDITIONS OF MERCHANTABILITY, OF FITNESS FOR A PARTICULAR PURPOSE, OF RELIABILITY OR AVAILABILITY, OF ACCURACY OR COMPLETENESS OF RESPONSES, OF RESULTS, OF WORKMANLIKE EFFORT, OF LACK OF VIRUSES, AND OF LACK OF NEGLIGENCE, ALL WITH REGARD TO THE SOFTWARE, AND THE PROVISION OF OR FAILURE TO PROVIDE SUPPORT OR OTHER SERVICES, INFORMATION, SOFTWARE, AND RELATED CONTENT THROUGH THE SOFTWARE OR OTHERWISE ARISING OUT OF THE USE OF THE SOFTWARE.  THERE IS NO WARRANTY OR CONDITION OF TITLE, QUIET ENJOYMENT, QUIET POSSESSION, CORRESPONDENCE TO DESCRIPTION OR NON-INFRINGEMENT WITH REGARD TO THE SOFTWARE.
+IN NO EVENT, UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING, WILL AUTHOR AND/OR ANY OTHER PARTY THAT PROVIDES THE SOFTWARE AS PERMITTED HEREIN, BE LIABLE TO YOU FOR ANY DAMAGES, INCLUDING ANY GENERAL, SPECIAL, CONSEQUENTIAL, INDIRECT OR SIMILAR DAMAGES, INCLUDING, BUT NOT LIMITED TO, ANY ECONOMIC LOSS OR LOST DATA ARISING OUT OF THE USE OR INABILITY TO USE THE SOFTWARE OR ANY DATA SUPPLIED THEREWITH OR ARISING FROM ANY BREACH OF THIS AGREEMENT OR ANY OBLIGATIONS UNDER THIS AGREEMENT OR THE LICENSE GRANTED, EVEN IF AUTHOR OR ANYONE ELSE HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES, EVEN IN THE EVENT OF FAULT, TORT (INCLUDING NEGLIGENCE), MISREPRESENTATION, OR STRICT LIABILITY, OR FOR ANY CLAIM BY ANY OTHER PARTY.  
+
+If the disclaimer of warranty and limitation of liability provided herein cannot be given local legal effect according to their terms, reviewing courts shall apply the controlling law that most closely approximates an absolute waiver of all civil liability in connection with the SOFTWARE.
+}
+
+
+
+%%\part{Part the first}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Introduction}
+
+\section{SMT solvers, the SMT-LIB language, and jSMTLIB}
+
+This document is a User Guide for the jSMTLIB software package. That package can be used as an application, as a network service, as a
+Java API, and as an Eclipse plug-in. It is useful as a parser and type-checker for SMT-LIB scripts, and as a translator of
+SMT-LIB scripts to the input languages of non-SMT-LIB-conforming SMT solvers.
+There is also a validation test suite that checks if an SMT solver  conforms to SMT-LIB v.2.
+
+The SMT-LIB language is described on the SMT-LIB website at \url{http://www.smt-lib.org} and in the SMT-LIB tutorial at
+\url{http://www.grammatech.com/resources/smt/SMTLIBTutorial.pdf}. It is a standard language for interacting with SMT solvers, which are software programs that solve logical constraint
+problems and are particularly appropriate for reasoning about software programs. The SMT-LIB language has been instrumental in
+the SMTCOMP, an annual public competition among various groups implementing SMT solvers; that competition has spurred significantly improved
+performance and capability in SMT solvers.
+
+The jSMTLIB software package was produced and is maintained in conjunction with the SMTLIB Tutorial as an aid to users new to
+SMT-LIB and the use of SMT solvers. This User Guide supports the jSMTLIB software.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Mechanics}
+
+The document employs a few definitions and typographical conventions; these are described here.
+
+A {\em conforming} SMT solver is one whose behavior obeys the SMT-LIB v.2 standard.  Such a solver may do more than the standard requires, but not less.  For example, it may define more options or more commands, or it may be less restrictive in interpreting commands.  However, any legal SMT-LIB v2 input must be accepted without complaint and yield the defined response.
+
+This document is only concerned with SMT-LIB version 2; references to SMT-LIB are simply an abbreviated reference to version 2 of the language.
+
+{\bf Verbatim characters.} Text written using a monospaced font, e.g. {\tt font}, represents character sequences that are to be interpreted verbatim. Typically, they are SMT-LIB input or output or fragments of SMT-LIB commands or shell commands in a computer OS.
+
+{\bf Semantic categories.} Character sequences such as {\it <path>}~or {\it <int>}~(using italics and enclosed in angle brackets) denote various semantic categories.  For example, {\it <path>}~typically denotes a file-system path to a given file or directory.
+These are not to be written verbatim, but are to be replaced by appropriate text.
+
+{\bf Examples.} The tutorial includes a number of examples, shown as text enclosed in a frame.  For example, 
+\boxedexample{
+> (set-logic QF\_UF) \\
+success \\
+> (set-logic QF\_UF) \\
+(error "The logic has already been set")
+}\\
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Download and Installation}
+
+There are a number of components related to the jSMTLIB software that can be separately downloaded;
+current versions of each of them are available from \url{http://www.grammatech.com/resources/smt}.
+Although they are distributed from GrammaTech's web site, this service is simply for the convenience of
+people interested in SMT solvers and SMT-LIB; these documents and software are not products of GrammaTech,
+and GrammaTech does not support or warranty them.
+
+The following materials are available:
+\begin{itemize}\nospace
+\item an SMT-LIB tutorial:\\*
+\url{http://www.grammatech.com/resources/smt/SMTLIBTutorial.pdf}
+\item the jSMTLIB software package:\\*
+\url{http://www.grammatech.com/resources/smt/jSMTLIB.tar}
+
+\item this user guide to the jSMTLIB software and plug-in:\\*
+\url{http://www.grammatech.com/resources/smt/jSMTLIBUserGuide.pdf}
+\item an Eclipse update site for an Eclipse plug-in for the jSMTLIB software:\\*
+\url{http://www.grammatech.com/resources/smt/jSMTLIB-UpdateSite}
+\end{itemize}
+
+The jSMTLIB software package is downloaded as a .tar file from \\*
+\centerline{\url{http://www.grammatech.com/resources/smt/jSMTLIB.tar}.}
+The tar file contains the following items:
+\begin{itemize} \nospace
+\item an executable Java jar file: jSMTLIB.jar
+\item a LICENSE file, granting permission to use the software for not-for-profit, academic uses
+\item a copy of this user guide, as a .pdf file
+\end{itemize}
+
+Installation simply consists of un-tarring the file into a directory of your choice,
+which will be designated in the sequel as \smt, as in (on UNIX or MacOS X or Cygwin)
+\boxedexample{
+mkdir -p {\it <directory>} \\
+cd {\it <directory>} \\
+cp {\it <download>}/jSMTLIB.tar . \\
+tar xf jSMTLIB.tar
+}
+or
+\boxedexample{
+SMTLIB={\it <directory>} \\
+mkdir -p \smt \\
+cd \smt \\
+cp {\it <download>}/jSMTLIB.tar . \\
+tar xf jSMTLIB.tar
+}
+Here, {\it <directory>} represents the absolute path to the installation directory that you chose and
+{\it <download>} is the directory into which the tar file was downloaded.
+
+On Windows, simply move the downloaded jSMTLIB.tar file into a new directory that you have made;
+then use 7-zip or a similar application to unpack the file into its consitutents.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{jSMTLIB as an SMT-LIB front-end application}
+
+\section{Purpose of the application}
+
+As an application, jSMTLIB reads, checks and executes an SMT-LIB {\it script}. An SMT-LIB {\it script} is a sequence of
+SMT-LIB commands.  The application reads each command in turn, parses and type-checks it, issues any error messages, and, if error-free, 
+executes the command. The script can be provided in a file or directly input by the user at a input prompt.
+
+If the jSMTLIB application is coupled with an {\it SMT solver}, then the execution of the script will normally result in the
+solving of a logical constraint problem posed by the commands in the script.  
+
+%% TBD - examples
+
+\section{Running the application}
+
+This section describes running the jSMTLIB application from a command-line; it presumes 
+\begin{itemize}\nospace
+\item you are using UNIX, MacOS, or Cygwin under Windows
+\item you have an installation of Java 1.6 as your default Java VM (available at as the {\tt java} command)
+\item you are interacting with the OS through a bash shell (though translation to other shells is straightforward)
+\end{itemize}
+If you want to use a GUI to interact with the library, see section \ref{Eclipse}.
+
+The command to run the jSMTLIB application consists of a command with typical options and files specified as arguments.
+Command options begin with double hyphens, with short-hand (one hyphen and one letter) abbreviations for some options.
+
+\paragraph{Command.} The Java application is run with this command:\\
+\boxedexample{
+java -jar \smt/jSMTLIB.jar {\it <options>} {\it <files>}
+}
+
+The permitted options are described in section \ref{Options}.
+
+\paragraph{Input.} 
+You may specify input scripts either by
+\begin{itemize}\nospace
+\item including the file system path to the file on the command line, or
+\item providing the input text directly through the process's standard input, or
+\item providing the script directly as text using the {\tt --text} option described below (section \ref{Text}), or
+\item providing the input through a network connection (section \ref{Network}).
+\end{itemize}
+
+\paragraph{Input files on the command line.}
+
+To process a specific file, put the file system path ({\it <path>}) to the file on the command-line.
+The contents of the file will be interpreted as an SMT-LIB command script.
+\boxedexample{
+java -jar \smt/jSMTLIB.jar {\it <options>} {\it <path>}
+}
+If more than one file is listed, the files are processed in order and individually (that is, not as one concatenated file).
+For example, given an input file {\tt p.smt2} containing
+\boxedexample{
+(set-logic )\\
+(set-logic QF\_UF)\\
+(exit)
+}
+The command
+\boxedexample{
+java -jar \smt/jSMTLIB.jar p.smt2
+}
+produces the output
+\boxedexample{
+(set-logic )\\
+\hspace*{5.5em}\cht\\
+(error "Expected a symbol here, not a )")\\
+success\\
+success
+}
+The first command has an intentional error, to demonstrate that in such a case, the tool echoes the offending text and issues an error message.
+The two succeeding commands each respond with a {\tt success} response.
+
+\paragraph{Input from standard input.}
+If no files are listed (and no {\tt --text} or {\tt --port} options are present), then the tool reads its input from its standard input.
+This allows a user to directly interact with the tool.  The tool will prompt for input with the {\tt >\ } prompt.  Typically 
+one command is given per line, but in fact, input can be spread across lines --- line breaks can be placed between any tokens
+of the input. If a prompt for new input is given while in the middle of a command, the prompt {\tt ...> } is printed.
+
+To start the tool, issue this command (using the desired combination of options):
+\boxedexample{
+java -jar \smt/jSMTLIB.jar {\it <options>}
+}
+
+Here is an example, in which the bold font shows user input:
+\boxedexample{
+java -jar \smt/jSMTLIB.jar {\it <options>}\\
+> {\bf (set-logic QF\_UF)}\\
+success\\
+> {\bf (quit)}\\
+\hspace*{1.2em}\cht\cht\cht\cht\\
+(error "Unknown command: quit")\\
+> {\bf (}\\
+...>{\bf exit}\\
+...>{\bf )}\\
+success
+}
+The first command, the set-logic command, receives a {\tt success} response, indicating it executed successfully.
+The next command, {\tt quit}, is not a valid command; the application responds by indicating the location of the\
+error and an error message in SMT-LIB format. The last command, {\tt (exit)}, is split across three lines to 
+demonstrate the {\tt ...>} prompt that issued while in a command.
+
+\paragraph{Redirected input.} Input to standard-in can also be supplied by redirection from a file:
+\boxedexample{
+java -jar \smt/jSMTLIB.jar {\it <options>} < {\it <path>}
+}
+The application does not distinguish between input received in this manner from that received directly by typing.
+However, the error location information will not have text to point to, so this manner of supplying input is
+somewhat inconvenient.  You might as well simply leave out the redirection character and have the input file 
+be a command-line parameter:
+\boxedexample{
+java -jar \smt/jSMTLIB.jar {\it <options>}  {\it <path>}
+}
+
+
+\section{Running in client-server mode}
+\label{Network}
+
+The tool can also be run as a network service.  In particular this allows the input to be sent from a conventional shell script.
+An SMT-LIB script does not have any control-flow constructs.  For example, you cannot write an SMT-LIB script to 
+do something different depending on whether a check for satisfiability of a set of assertions responds that the set is satisfiable or
+unsatisfiable.  Rather than implementing such constructs in SMT-LIB, the client-server capability described here allows one to 
+interact with the jSMTLIB application from a conventional shell. 
+
+\noindent
+This interaction operates as follows. One starts a service as a background process, listening on a given network port. Then 
+jSMTLIB client processes send SMT-LIB commands (specified on the client process's command-line) to the service. The service processes
+the commands and sends responses back to the client.  The client echoes the response to the user and a command shell can use the
+response in making control decisions or in forming subsequent input. In the current
+implementation, the client and service must be executing on the same machine.
+
+\noindent
+To start the service, one selects an otherwise unused port number (say {\tt 5678} for these examples) and issues this command:
+\boxedexample{
+java -jar \smt/jSMTLIB.jar {\it <options>} --port 5678 \&
+}
+The final \& is so that the command runs in the background.
+
+\noindent
+Then commands can be sent to this service from a client process using ordinary shell commands (in this case {\tt bash} commands).  
+Here the user input lines begin with the \$ character (the shell prompt string in this case); the responses from the server are
+echoed back to the user, prefixed by {\tt SMT: }.
+\boxedexample{
+\$ CMD="java -cp \smt/jSMTLIB.jar org.smtlib.Driver --port 5678"\\
+\$ \$\{CMD\} "(set-logic QF\_UF)"\\
+SMT: success\\
+\$ \$\{CMD\} "(get-option :print-success)"\\
+SMT: true\\
+\$ \$\{CMD\} "(exit)"\\
+SMT: success
+}
+There are a few items to note:
+\begin{itemize}\nospace
+\item The final exit command causes the service to terminate.
+\item Different clients communicating on the same port will send SMT-LIB commands to the same service, as if the SMT-LIB commands were simply interleaved.
+\item Different service processes must use different port numbers.
+\item The SMT-LIB text that is given on the shell command-line is typically enclosed in single- or double-quotes to avoid interpretation by the shell command-line processor.
+\item The client commands may include multiple SMT-LIB commands in the same command-line argument; however a command-line argument may not
+contain partial SMT-LIB commands.
+\item The client commands may have multiple command-line arguments --- each is treated as SMT-LIB text to be sent to the service in turn.
+\item You have the full resources of the shell script language you are using to create the command-line arguments (that are the SMT-LIB commands). This allows reacting to errors or to the satisfiability or unsatisfiability results produced by the solver.
+\item return codes
+\item TBD error handling
+\item TBD Driver command-line options
+\item TBD return codes
+\end{itemize}
+
+\subsection{Input using quoted text on the command-line}
+\label{Text}
+
+One additional method of supplying a command script to the application is using the {\tt --text} option.
+The {\tt --text} option requires an argument; that argument is used as the text of an SMT-LIB script, directly placed on the command-line.
+An example is given in the discussion of the {\tt --text} option below.
+
+\section{Command options}
+\label{Options}
+
+The command-line tool has a number of command-line options that control its behavior, as summarized in Table \ref{Tab:Options}. Each has a full-name, beginning with two 
+hyphen characters; some of the options also have an equivalent short form, beginning with one hyphen. Some of the options have a required argument; some take no argument.
+
+\begin{table}
+\begin{tabular}{|l|l|p{3.5in}|}
+\hline
+Long form & Short form & Description \\
+\hline
+--help & -h & usage information \\
+--version & -v & version information \\
+--text {\it <string>} & & text to use as the SMT-LIB script \\
+--port {\it <int>} & & network port on which to listen \\
+--solver {\it <name>}& -s  {\it <name>}& which solver to use (default is type-checking only) \\
+--exec  {\it <path>}& -e  {\it <path>}& path to the solver executable \\
+--logics {\it <directory>} & -L {\it <directory>} & directory containing logic definitions (default is to use internal definitions)\\
+--out {\it <file>} & & path to file to which to append regular output \\
+--diag {\it <file>} & & path to file to which to append diagnostic output\\
+--nosuccess & -q & turn off echoing of {\tt success} response \\
+--noshow & & do not show error locations, just error messages \\
+--echo & & enable echoing of commands to the output as they are processed \\
+--verbose {\it int} & & set the verbosity level \\
+--relax & & enable some extensions to SMT-LIB \\
+\hline
+\end{tabular}
+\caption{Summary of command-line options}
+\label{Tab:Options}
+\end{table}
+%% TBD - also -logic? --smtlib ?
+
+\subsection{General information}
+
+\paragraph{--help {\rm or} -h} This option prints (to the standard output) a lengthy message describing the use of the command and all of the options and then exits the application.
+
+\paragraph{--version} This option prints a brief message showing the current version of the software and then exits the application.
+
+\subsection{Source of input}
+
+The application can receive input through the standard input or command-line files, through a text string on the command-line, or through a network port. If {\tt --text} is specified, it is used; otherwise if {\tt --port} is specified, it is used; otherwise if one or more files
+are listed on the command-line, they are used; otherwise the standard input is prompted for input.
+
+\paragraph{--text {\it <string>}} The argument is interpreted as text and processed as a script of SMT-LIB commands.  For example,
+\boxedexample{
+java -jar \smt/jSMTLIB.jar --text '(set-logic QF\_UF)(exit)'
+}
+produces
+\boxedexample{
+success\\
+success
+}
+and
+\boxedexample{
+java -jar \smt/jSMTLIB.jar --text '(set-logic QF\_UF)(ex)'
+}
+produces
+\boxedexample{
+success\\
+(set-logic QF\_UF)(et)\\
+\hspace*{9em}\cht\cht\\
+(error "Unknown command: et")
+}
+It is not allowed to also specify the {\tt --port} option; if files are listed on the command-line they are ignored during command-line use.
+
+\paragraph{--port {\it <int>}} This option directs the application to listen on the given network port for input to process. The application 
+will accept input and respond to the port with its output until it receives and responds to a {\tt (exit)} command, at which point it will 
+terminate.  This mode of operation is described in section \ref{Network}.
+
+\subsection{Specifying the back-end solver}
+
+The jSMTLIB application is simply a front-end. It can parse and type-check SMT-LIB scripts, but it does not do any actual constraint solving.
+However, it does have adapters that enable it to translate strict SMT-LIB input into the input language of other non-SMT-LIB-conforming solvers.
+The combination then becomes an SMT-LIB-conforming solver.
+If you have a SMT-LIB-conforming solver, you can use it directly to process SMT-LIB scripts; even then the jSMTLIB application may be useful
+as a light-weight checker for SMT-LIB scripts.  If you have a non-SMT-LIB-conforming solver, an appropriate adapter (cf. section \ref{adapters}) may
+make it possible for the solver to be used with SMT-LIB scripts.
+
+To use a solver through an adapter you need the name {\it <name>} of the solver (which corresponds to the name of Java class implementing the adapter) and 
+the absolute file-system path to the executable {\it <exec-path>} on your system. If no solver is specified, the application only does parsing
+and type-checking of the SMT-LIB script.
+
+Table \ref{Tab:Adapters} lists the solvers for which adapters are currently available. The solvers themselves are not supplied with jSMTLIB. (They may require licenses from their authors.)
+
+\begin{table}
+\begin{tabular}{|l|p{5in}|}
+\hline
+Solver & Available from \\
+\hline
+Simplify 1.5.4 & \url{https://mobius.ucd.ie/repos/src/mobius.esc/escjava/trunk/ESCTools/Escjava/release/master/bin/} \\
+Yices 1.0.28 & \url{http://yices.csl.sri.com/} \\
+CVC3 2.2 & \url{http://cs.nyu.edu/acsys/cvc3/} \\
+Z3 2.11 & \url{http://research.microsoft.com/en-us/um/redmond/projects/z3/} \\
+\hline
+\end{tabular}
+\caption{Solvers for which adapters are available}
+\label{Tab:Adapters}
+\end{table}
+
+\paragraph{--solver {\it <name>} {\rm or}  -s {\it <name>}} This option specifies the name of the solver to use. It must be accompanied by the {\tt --exec} option, except in the case where {{\it <name>} is {\tt test}; in that case only type-checking is performed (equivalent to the 
+default option). The currently supported solvers are {\tt simplify}, {\tt yices}, {\tt cvc}, and {\tt z3}.
+
+
+\paragraph{--exec {\it <exec-path>} {\rm or} -e {\it <exec-path>}} This option specifies the file-system path to the executable file for the
+solver on your system.  It must be accompanied by the {\tt --solver} option.
+
+[ TBD: Not yet implemented: Reading the locations of the executable files from a properties file.] 
+
+\paragraph{--logics {\it <directory>} {\rm or} -L {\it <directory>}} By default, the tool uses an internal set of logic and theory definitions.
+This option directs the tool to look in the given directory for such definitions. A {\tt (set-logic {\it <name>})} command will fail if the
+tool does not find a {\tt {\it <name>}.smt2} file in the given directory (or by default, in the tool's internal files). Some aspects of logics and theories have to be hard-coded into the interpreters, so adding a new theory or logic is not as simple as adding a new definition file, though that is a required step.
+
+\paragraph{--logic {\it <name>} {\rm or} -l {\it name}} TBD
+
+\subsection{Control of output location}
+
+An SMT-LIB tool sends its error and successful command responses to what is called the regular-output-channel; it sends any diagnostic
+information to a diagnostic-output-channel.  By default these are the standard output and standard error streams of the process. These
+can be redirected by SMT-LIB commands to a user-specified file. They can also be set initially to user-specified files using these two options.
+
+\paragraph{--out {\it <filename>}}  This option sets the regular-output-channel to append to the given file, creating the file if necessary.
+\paragraph{--diag {\it <filename>}}  This option sets the diagnostic-output-channel to append to the given file, creating the file if necessary.
+
+Neither option creates the containing directories.
+
+\subsection{Filtering of output content}
+
+\paragraph{--nosuccess {\rm or} -q} This option omits the printing of {\tt success} in response to the successful execution of commands
+that give that response.  Any error messages or non-error responses that are not {\tt success} are still printed. This option is equivalent to
+sending the command {\tt (set-option :print-success false)} at the beginning of the SMT-LIB script.
+
+\paragraph{--verbose {\it <int>}} This option enables diagnostic printing from the application and any back-end solver. The option requires
+a non-negative integer argument.  The default value is 0 and corresponds to no diagnostic printing at all. Generally, increasing values of
+the argument should enable increasing amounts of input, but that behavior is solver dependent. The application itself does not distinguish
+between different positive values.  The option is equivalent to setting the {\tt :verbosity} option in SMT-LIB with the given argument (that is,
+sending the command {\tt (set-option :verbosity {\it <int>})}.
+
+\paragraph{--echo} This option enables the echoing of commands just before they are executed.  When a file is listed on the command-line, the responses
+to each command are sent to the output, but ordinarily the original command is not. This can make it difficult to know which commands in a lengthy
+script have been executed. Echoing the input commands provides an indication of progress. When commands are typed directly to standard input,
+such echoing is not necessary because the input is evident. If a command is malformed and does not parse successfully, it will not be
+echoed to the output.
+
+\paragraph{--noshow} This option disables the showing of error location and only outputs the error message itself. This can make the output
+less verbose and also makes the output strictly conform to the SMT-LIB standard, but generally also makes it harder to identify the error.
+[TBD - may change the implementation to put the location information in the text of the message when --noshow is active.]
+
+\subsection{Extensions}
+\label{Extensions}
+
+\paragraph{--relax} This option relaxes strict conformity to the SMT-LIB standard and enables some extensions. The extensions enabled currently are these:
+\begin{itemize}\nospace
+\item Allowing some additional commands: TBD
+\item Allowing SMT-LIB command names as symbols (rather than as reserved words)
+
+\end{itemize}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%TBD: Notes:
+%%
+%%- response to errors
+%%
+%%- aborting input
+%%
+%%- fix presentation of -- everywhere
+%%
+%%- strict smtlib behavior
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{SMT adapters and solvers}
+\label{adapters}
+
+{\it Information to be provided in a future edition.} %% TBD
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{jSMTLIB as an API}
+\label{API}
+
+{\it Information to be provided in a future edition.} %% TBD
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Programmatically extending the application or the API}
+
+{\it Information to be provided in a future edition.} %% TBD
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{The Eclipse plug-in for jSMTLIB}
+\label{Eclipse}
+
+{\it Information to be provided in a future edition.} %% TBD
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%\bibliographystyle{plain}
+%%\bibliography{../bibliography/cok}
+
+\pagebreak
+{\it An index will be added in a future edition of the user guide.} %% TBD
+
+%%\printindex
+
+\end{document}
+
+%% TBD - each command should have a table of possible errors

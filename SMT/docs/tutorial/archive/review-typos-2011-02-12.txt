@@ -1,0 +1,36 @@
+Top of page 28:
+  "The value of this example expression is true since <there> are specific 
+  integer values for x and y that are solutions to the two inequalities."
+  /*
+     Not sure about this one though, as English is not my native language.
+  */
+
+Page 36:
+  (...) The form of the command is this:
+  (define-sort <symbol> (<symbol>+) <sort-expr>)
+  /* 
+    It is actually "<symbol>*", as demonstrated by the example 3 lines under:
+    "For example, (define-sort I () Int) "
+  */
+
+Bottom of page 39:
+  When the (check-sat) operation produces an <a> sat response
+
+Page 42 (example):
+  (assert (not (=> (or (! p :named P) (! q :named Q)) (! r :named R)))
+  /* One missing parenthesis at the end */
+
+Bottom of page 43 (example):
+  (assert (not (=> p r)))
+  /* Missing parenthesis */
+
+Page 45 (example):
+  (assert (! (not (=> q s))) NQS))
+  /* It is actually (assert (! (not (=> q s)) NQS)) (too many parenthesis) */
+
+Top of page 56:
+  For the most part, an SMT-LIB user need only know about logics (...)
+  /* 
+     "a SMT-LIB user only needs to know about logics..."
+     But again English is not my native language
+  */

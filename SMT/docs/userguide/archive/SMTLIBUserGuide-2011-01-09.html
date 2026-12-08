@@ -1,0 +1,1054 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN"
+           "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html>
+<meta name="GENERATOR" content="TtHgold 4.00">
+ <style type="text/css"> div.p { margin-top: 7pt;}</style>
+ <style type="text/css"><!--
+ td div.comp { margin-top: -0.6ex; margin-bottom: -1ex;}
+ td div.comb { margin-top: -0.6ex; margin-bottom: -.6ex;}
+ td div.hrcomp { line-height: 0.9; margin-top: -0.8ex; margin-bottom: -1ex;}
+ td div.norm {line-height:normal;}
+ span.roman {font-family: serif; font-style: normal; font-weight: normal;} 
+ span.overacc2 {position: relative;  left: .8em; top: -1.2ex;}
+ span.overacc1 {position: relative;  left: .6em; top: -1.2ex;} --></style>
+ 
+
+ 	          
+<title> The jSMTLIB User Guide</title>
+ 
+<h1 align="center">The jSMTLIB User Guide </h1>
+
+<div class="p"><!----></div>
+
+<h3 align="center">David R. Cok <br />GrammaTech, Inc.  </h3>
+
+<div class="p"><!----></div>
+
+<h3 align="center">Version 0.4 <br />2 January 2011 <br /><br /><br /><br />
+The most recent version of this document is available at <a href="http://www.grammatech.com/resources/smt/jSMTLIBUserGuide.pdf"><tt>http://www.grammatech.com/resources/smt/jSMTLIBUserGuide.pdf</tt></a>.<br />
+ <br /><br /><br /><br /><br /><br /><br /><br /><br /><br /><br /><br /><br /><br /><br /><br /><br />
+<br /><table align="left" border="0"><tr><td width="632">
+Copyright (c) 2010-2011 by David R. Cok. Permission is granted to make and distribute copies of this document for educational or research purposes, provided that the copyright notice and permission notice are preserved and acknowledgment is given in publications. 
+Modified versions of the document may not be made.
+Incorporating this document within a larger collection, or distributing it for commercial purposes, or including it as part or all of a product for sale is allowed only by separate written permission from the author.</td></tr></table><!--hbox-->
+ </h3>
+
+<div class="p"><!----></div>
+
+<h1>Contents </h1>
+
+
+<a href="#tth_chAp1"
+>1&nbsp; Introduction</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc1.1"
+>1.1&nbsp; SMT solvers, the SMT-LIB language, and jSMTLIB</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc1.2"
+>1.2&nbsp; Mechanics</a><br />
+<a href="#tth_chAp2"
+>2&nbsp; Download and Installation</a><br />
+<a href="#tth_chAp3"
+>3&nbsp; jSMTLIB as an SMT-LIB front-end application</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.1"
+>3.1&nbsp; Purpose of the application</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.2"
+>3.2&nbsp; Running the application</a><br />
+
+
+
+
+
+
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.3"
+>3.3&nbsp; Running in client-server mode</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.3.1"
+>3.3.1&nbsp; Input using quoted text on the command-line</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4"
+>3.4&nbsp; Command options</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.1"
+>3.4.1&nbsp; General information</a><br />
+
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.2"
+>3.4.2&nbsp; Source of input</a><br />
+
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.3"
+>3.4.3&nbsp; Specifying the back-end solver</a><br />
+
+
+
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.4"
+>3.4.4&nbsp; Control of output location</a><br />
+
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.5"
+>3.4.5&nbsp; Filtering of output content</a><br />
+
+
+
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.6"
+>3.4.6&nbsp; Extensions</a><br />
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.7"
+>3.4.7&nbsp; Properties file</a><br />
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="#tth_sEc3.4.8"
+>3.4.8&nbsp; Errors, error behavior, and error recovery</a><br />
+<a href="#tth_chAp4"
+>4&nbsp; SMT adapters and solvers</a><br />
+<a href="#tth_chAp5"
+>5&nbsp; jSMTLIB as an API</a><br />
+<a href="#tth_chAp6"
+>6&nbsp; Programmatically extending the application or the API</a><br />
+<a href="#tth_chAp7"
+>7&nbsp; The Eclipse plug-in for jSMTLIB</a><br />
+<a href="#tth_sEcindex">Index</a><br />
+
+<div class="p"><!----></div>
+
+
+<div class="p"><!----></div>
+
+<h2>Version History</h2>
+
+
+<div class="p"><!----></div>
+
+<table>
+<tr><td align="left">2011-01-02 </td><td align="left">Version 0.4 </td><td width="451">Relatively complete, matching feature-complete version 0.4 of the software </td></tr>
+<tr><td align="left">2010-12-31 </td><td align="left">Version 0.1 </td><td width="451">Initial draft
+</td></tr></table>
+
+
+<div class="p"><!----></div>
+
+<h2>Note</h2>
+
+This document almost certainly contains errors, as does the software it discusses. 
+If you notice errors, please bring them to the author's attention and they will be corrected 
+in a future edition.
+The software is accompanied by this disclaimer:
+
+<div class="p"><!----></div>
+<font size="-1">SOFTWARE DISCLAIMER OF WARRANTY/LIMITATION ON LIABILITY &amp; REMEDIES.  Author does not warrant that the SOFTWARE will meet your requirements, that operation of the SOFTWARE will be uninterrupted or error-free, or that all SOFTWARE errors will be corrected.  
+THERE IS NO WARRANTY FOR THE SOFTWARE, TO THE EXTENT PERMITTED BY APPLICABLE LAW.  EXCEPT WHEN OTHERWISE STATED IN WRITING, THE AUTHOR AND/OR OTHER PARTIES PROVIDE THE PROGRAM &#196;S IS AND WITH ALL FAULTS," WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESS, IMPLIED OR STATUTORY (IF ANY), INCLUDING, BUT NOT LIMITED TO, ANY IMPLIED WARRANTIES, DUTIES OR CONDITIONS OF MERCHANTABILITY, OF FITNESS FOR A PARTICULAR PURPOSE, OF RELIABILITY OR AVAILABILITY, OF ACCURACY OR COMPLETENESS OF RESPONSES, OF RESULTS, OF WORKMANLIKE EFFORT, OF LACK OF VIRUSES, AND OF LACK OF NEGLIGENCE, ALL WITH REGARD TO THE SOFTWARE, AND THE PROVISION OF OR FAILURE TO PROVIDE SUPPORT OR OTHER SERVICES, INFORMATION, SOFTWARE, AND RELATED CONTENT THROUGH THE SOFTWARE OR OTHERWISE ARISING OUT OF THE USE OF THE SOFTWARE.  THERE IS NO WARRANTY OR CONDITION OF TITLE, QUIET ENJOYMENT, QUIET POSSESSION, CORRESPONDENCE TO DESCRIPTION OR NON-INFRINGEMENT WITH REGARD TO THE SOFTWARE.
+IN NO EVENT, UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING, WILL AUTHOR AND/OR ANY OTHER PARTY THAT PROVIDES THE SOFTWARE AS PERMITTED HEREIN, BE LIABLE TO YOU FOR ANY DAMAGES, INCLUDING ANY GENERAL, SPECIAL, CONSEQUENTIAL, INDIRECT OR SIMILAR DAMAGES, INCLUDING, BUT NOT LIMITED TO, ANY ECONOMIC LOSS OR LOST DATA ARISING OUT OF THE USE OR INABILITY TO USE THE SOFTWARE OR ANY DATA SUPPLIED THEREWITH OR ARISING FROM ANY BREACH OF THIS AGREEMENT OR ANY OBLIGATIONS UNDER THIS AGREEMENT OR THE LICENSE GRANTED, EVEN IF AUTHOR OR ANYONE ELSE HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES, EVEN IN THE EVENT OF FAULT, TORT (INCLUDING NEGLIGENCE), MISREPRESENTATION, OR STRICT LIABILITY, OR FOR ANY CLAIM BY ANY OTHER PARTY.  
+
+<div class="p"><!----></div>
+If the disclaimer of warranty and limitation of liability provided herein cannot be given local legal effect according to their terms, reviewing courts shall apply the controlling law that most closely approximates an absolute waiver of all civil liability in connection with the SOFTWARE.
+</font>
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+
+ <h1><a name="tth_chAp1">
+Chapter 1 </a><br />Introduction</h1>
+
+<div class="p"><!----></div>
+ <h2><a name="tth_sEc1.1">
+1.1</a>&nbsp;&nbsp;SMT solvers, the SMT-LIB language, and jSMTLIB</h2>
+
+<div class="p"><!----></div>
+This document is a User Guide for the jSMTLIB software package. That package can be used as an application, as a network service, as a
+Java API, and as an Eclipse plug-in. It is useful as a parser and type-checker for SMT-LIB scripts, and as a translator of
+SMT-LIB scripts to the input languages of non-SMT-LIB-conforming SMT solvers.
+There is also a validation test suite that checks if an SMT solver  conforms to SMT-LIB v.2.
+
+<div class="p"><!----></div>
+The SMT-LIB language is described on the SMT-LIB website at <a href="http://www.smt-lib.org"><tt>http://www.smt-lib.org</tt></a> and in the SMT-LIB tutorial at
+<a href="http://www.grammatech.com/resources/smt/SMTLIBTutorial.pdf"><tt>http://www.grammatech.com/resources/smt/SMTLIBTutorial.pdf</tt></a>. It is a standard language for interacting with SMT solvers, which are software programs that solve logical constraint
+problems and are particularly appropriate for reasoning about software programs. The SMT-LIB language has been instrumental in
+the SMTCOMP, an annual public competition among various groups implementing SMT solvers; that competition has spurred significantly improved
+performance and capability in SMT solvers.
+
+<div class="p"><!----></div>
+The jSMTLIB software package was produced and is maintained in conjunction with the SMTLIB Tutorial as an aid to users new to
+SMT-LIB and the use of SMT solvers. This User Guide supports the jSMTLIB software.
+
+<div class="p"><!----></div>
+
+ <h2><a name="tth_sEc1.2">
+1.2</a>&nbsp;&nbsp;Mechanics</h2>
+
+<div class="p"><!----></div>
+The document employs a few definitions and typographical conventions; these are described here.
+
+<div class="p"><!----></div>
+A <em>conforming</em> SMT solver is one whose behavior obeys the SMT-LIB v.2 standard.  Such a solver may do more than the standard requires, but not less.  For example, it may define more options or more commands, or it may be less restrictive in interpreting commands.  However, any legal SMT-LIB v2 input must be accepted without complaint and yield the defined response.
+
+<div class="p"><!----></div>
+This document is only concerned with SMT-LIB version 2; references to SMT-LIB are simply an abbreviated reference to version 2 of the language.
+
+<div class="p"><!----></div>
+<b>Verbatim characters.</b> Text written using a monospaced font, e.g. <tt>font</tt>, represents character sequences that are to be interpreted verbatim. Typically, they are SMT-LIB input or output or fragments of SMT-LIB commands or shell commands in a computer OS.
+
+<div class="p"><!----></div>
+<b>Semantic categories.</b> Character sequences such as <i>&lt;path&#62;</i>&nbsp;or <i>&lt;int&#62;</i>&nbsp;(using italics and enclosed in angle brackets) denote various semantic categories.  For example, <i>&lt;path&#62;</i>&nbsp;typically denotes a file-system path to a given file or directory.
+These are not to be written verbatim, but are to be replaced by appropriate text.
+
+<div class="p"><!----></div>
+<b>Examples.</b> The tutorial includes a number of examples, shown as text enclosed in a frame.  For example, 
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+&#62; (set-logic QF_UF) <br />
+success <br />
+&#62; (set-logic QF_UF) <br />
+(error "The logic has already been set")
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br /><br />
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+ <h1><a name="tth_chAp2">
+Chapter 2 </a><br />Download and Installation</h1>
+
+<div class="p"><!----></div>
+There are a number of components related to the jSMTLIB software that can be separately downloaded;
+current versions of each of them are available from <a href="http://www.grammatech.com/resources/smt"><tt>http://www.grammatech.com/resources/smt</tt></a>.
+Although they are distributed from GrammaTech's web site, this service is simply for the convenience of
+people interested in SMT solvers and SMT-LIB; these documents and software are not products of GrammaTech,
+and GrammaTech does not support or warranty them.
+
+<div class="p"><!----></div>
+The following materials are available:
+
+<ul>
+<li> an SMT-LIB tutorial:<br />
+<a href="http://www.grammatech.com/resources/smt/SMTLIBTutorial.pdf"><tt>http://www.grammatech.com/resources/smt/SMTLIBTutorial.pdf</tt></a>
+<div class="p"><!----></div>
+</li>
+
+<li> the jSMTLIB software package:<br />
+<a href="http://www.grammatech.com/resources/smt/jSMTLIB.tar"><tt>http://www.grammatech.com/resources/smt/jSMTLIB.tar</tt></a>
+<div class="p"><!----></div>
+</li>
+
+<li> this user guide to the jSMTLIB software and plug-in:<br />
+<a href="http://www.grammatech.com/resources/smt/jSMTLIBUserGuide.pdf"><tt>http://www.grammatech.com/resources/smt/jSMTLIBUserGuide.pdf</tt></a>
+<div class="p"><!----></div>
+</li>
+
+<li> an Eclipse update site for an Eclipse plug-in for the jSMTLIB software:<br />
+<a href="http://www.grammatech.com/resources/smt/jSMTLIB-UpdateSite"><tt>http://www.grammatech.com/resources/smt/jSMTLIB-UpdateSite</tt></a>
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+The jSMTLIB software package is downloaded as a .tar file from <br />
+
+<table align="center" border="0"><tr><td>
+<a href="http://www.grammatech.com/resources/smt/jSMTLIB.tar"><tt>http://www.grammatech.com/resources/smt/jSMTLIB.tar</tt></a>.</td></tr></table><!--hboxt-->
+The tar file contains the following items:
+
+<ul> 
+<li> an executable Java jar file: jSMTLIB.jar
+<div class="p"><!----></div>
+</li>
+
+<li> a LICENSE file, granting permission to use the software for not-for-profit, academic uses
+<div class="p"><!----></div>
+</li>
+
+<li> a copy of this user guide, as a .pdf file
+<div class="p"><!----></div>
+</li>
+
+<li> <tt>jsmtlib.properties-template</tt>-you should edit this file for your own system configuration
+and save it as <tt>jsmtlib.properties</tt>, as described in section <a href="#Properties">3.4.7</a>.
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+Installation simply consists of un-tarring the file into a directory of your choice,
+which will be designated in the sequel as <tt>${SMTLIB}</tt>, as in (on UNIX or MacOS X or Cygwin)
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+mkdir -p <i>&lt;directory&#62;</i> <br />
+cd <i>&lt;directory&#62;</i> <br />
+cp <i>&lt;download&#62;</i>/jSMTLIB.tar . <br />
+tar xf jSMTLIB.tar
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+or
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+SMTLIB=<i>&lt;directory&#62;</i> <br />
+mkdir -p <tt>${SMTLIB}</tt><br />
+cd <tt>${SMTLIB}</tt><br />
+cp <i>&lt;download&#62;</i>/jSMTLIB.tar . <br />
+tar xf jSMTLIB.tar
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+Here, <i>&lt;directory&#62;</i> represents the absolute path to the installation directory that you chose and
+<i>&lt;download&#62;</i> is the directory into which the tar file was downloaded.
+
+<div class="p"><!----></div>
+On Windows, simply move the downloaded jSMTLIB.tar file into a new directory that you have made;
+then use 7-zip or a similar application to unpack the file into its consitutents.
+
+<div class="p"><!----></div>
+
+ <h1><a name="tth_chAp3">
+Chapter 3 </a><br />jSMTLIB as an SMT-LIB front-end application</h1>
+
+<div class="p"><!----></div>
+ <h2><a name="tth_sEc3.1">
+3.1</a>&nbsp;&nbsp;Purpose of the application</h2>
+
+<div class="p"><!----></div>
+As an application, jSMTLIB reads, checks and executes an SMT-LIB <i>script</i>. An SMT-LIB <i>script</i> is a sequence of
+SMT-LIB commands.  The application reads each command in turn, parses and type-checks it, issues any error messages, and, if error-free, 
+executes the command. The script can be provided in a file or directly input by the user at a input prompt.
+
+<div class="p"><!----></div>
+If the jSMTLIB application is coupled with an <i>SMT solver</i>, then the execution of the script will normally result in the
+solving of a logical constraint problem posed by the commands in the script.  
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+ <h2><a name="tth_sEc3.2">
+3.2</a>&nbsp;&nbsp;Running the application</h2>
+
+<div class="p"><!----></div>
+This section describes running the jSMTLIB application from a command-line; it presumes 
+
+<ul>
+<li> you are using UNIX, MacOS, or Cygwin under Windows
+<div class="p"><!----></div>
+</li>
+
+<li> you have an installation of Java 1.6 as your default Java VM (available at as the <tt>java</tt> command)
+<div class="p"><!----></div>
+</li>
+
+<li> you are interacting with the OS through a bash shell (though translation to other shells is straightforward)
+<div class="p"><!----></div>
+</li>
+</ul>
+If you want to use a GUI to interact with the library, see section <a href="#Eclipse">7</a>.
+
+<div class="p"><!----></div>
+The command to run the jSMTLIB application consists of a command with typical options and files specified as arguments.
+Command options begin with double hyphens, with short-hand (one hyphen and one letter) abbreviations for some options.
+
+<div class="p"><!----></div>
+
+<b>Command.&nbsp;&nbsp;</b> The Java application is run with this command:<br />
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar <i>&lt;options&#62;</i> <i>&lt;files&#62;</i>
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+
+<div class="p"><!----></div>
+The permitted options are described in section <a href="#Options">3.4</a>.
+
+<div class="p"><!----></div>
+
+<b>Input.&nbsp;&nbsp;</b> 
+You may specify input scripts either by
+
+<ul>
+<li> including the file system path to the file on the command line, or
+<div class="p"><!----></div>
+</li>
+
+<li> providing the input text directly through the process's standard input, or
+<div class="p"><!----></div>
+</li>
+
+<li> providing the script directly as text using the <tt>-text</tt> option described below (section <a href="#Text">3.3.1</a>), or
+<div class="p"><!----></div>
+</li>
+
+<li> providing the input through a network connection (section <a href="#Network">3.3</a>).
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+
+<b>Input files on the command line.&nbsp;&nbsp;</b>
+
+<div class="p"><!----></div>
+To process a specific file, put the file system path (<i>&lt;path&#62;</i>) to the file on the command-line.
+The contents of the file will be interpreted as an SMT-LIB command script.
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar <i>&lt;options&#62;</i> <i>&lt;path&#62;</i>
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+If more than one file is listed, the files are processed in order and individually (that is, not as one concatenated file).
+For example, given an input file <tt>p.smt2</tt> containing
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+(set-logic )<br />
+(set-logic QF_UF)<br />
+(exit)
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+The command
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar p.smt2
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+produces the output
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+(set-logic )<br />
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'136<br />
+(error &#203;xpected a symbol here, not a )")<br />
+success<br />
+success
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+The first command has an intentional error, to demonstrate that in such a case, the tool echoes the offending text and issues an error message.
+The two succeeding commands each respond with a <tt>success</tt> response.
+
+<div class="p"><!----></div>
+
+<b>Input from standard input.&nbsp;&nbsp;</b>
+If no files are listed (and no <tt>-text</tt> or <tt>-port</tt> options are present), then the tool reads its input from its standard input.
+This allows a user to directly interact with the tool.  The tool will prompt for input with the <tt>&#62;&nbsp;</tt> prompt.  Typically 
+one command is given per line, but in fact, input can be spread across lines - line breaks can be placed between any tokens
+of the input. If a prompt for new input is given while in the middle of a command, the prompt <tt>...&#62; </tt> is printed.
+
+<div class="p"><!----></div>
+To start the tool, issue this command (using the desired combination of options):
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar <i>&lt;options&#62;</i>
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+
+<div class="p"><!----></div>
+Here is an example, in which the bold font shows user input:
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+<b>java -jar ${SMTLIB}/jSMTLIB.jar <i>&lt;options&#62;</i></b><br />
+&#62; <b>(set-logic QF_UF)</b><br />
+success<br />
+&#62; <b>(quit)</b><br />
+&nbsp;&nbsp;&nbsp;&nbsp;'136'136'136'136<br />
+(error &#220;nknown command: quit")<br />
+&#62; <b>(</b><br />
+...&#62;<b>exit</b><br />
+...&#62;<b>)</b><br />
+success
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+The first command, the set-logic command, receives a <tt>success</tt> response, indicating it executed successfully.
+The next command, <tt>quit</tt>, is not a valid command; the application responds by indicating the location of the&nbsp;error and an error message in SMT-LIB format. The last command, <tt>(exit)</tt>, is split across three lines to 
+demonstrate the <tt>...&#62;</tt> prompt that issued while in a command.
+
+<div class="p"><!----></div>
+Sometimes in interactive mode, the parser has difficulty recovering from an error and insists (by showing the
+secondary prompt <tt>...&#62;</tt>) that it is in the middle of parsing a command. To forcibly reset the parser to
+the beginning of a command, type a control-X.
+
+<div class="p"><!----></div>
+In interactive mode, an end-of-input indication (a quick pseudo-exit command) can be input with either a
+control-D or control-Z character.  Whether these are received and acted on by jSMTLIB may depend on your
+operating system and shell.
+
+<div class="p"><!----></div>
+
+<b>Redirected input.&nbsp;&nbsp;</b> Input to standard-in can also be supplied by redirection from a file:
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar <i>&lt;options&#62;</i> &lt; <i>&lt;path&#62;</i>
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+The application does not distinguish between input received in this manner from that received directly by typing.
+However, the error location information will not have text to point to, so this manner of supplying input is
+somewhat inconvenient.  You might as well simply leave out the redirection character and have the input file 
+be a command-line parameter:
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar <i>&lt;options&#62;</i>  <i>&lt;path&#62;</i>
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+
+<div class="p"><!----></div>
+
+<b>Exit values&nbsp;&nbsp;</b> When the application terminates it provides an exit value to the operating system. That value is 0
+if the application ran without errors and 1 if a command-line or script processing error occured.<a href="#tthFtNtAAB" name="tthFrefAAB"><sup>1</sup></a>
+
+<div class="p"><!----></div>
+ <h2><a name="tth_sEc3.3">
+3.3</a>&nbsp;&nbsp;Running in client-server mode</h2>
+<a name="Network">
+</a>
+
+<div class="p"><!----></div>
+The tool can also be run as a network service.  In particular this allows the input to be sent from a conventional shell script.
+An SMT-LIB script does not have any control-flow constructs.  For example, you cannot write an SMT-LIB script to 
+do something different depending on whether a check for satisfiability of a set of assertions responds that the set is satisfiable or
+unsatisfiable.  Rather than implementing such constructs in SMT-LIB, the client-server capability described here allows one to 
+interact with the jSMTLIB application from a conventional shell. 
+
+<div class="p"><!----></div>
+This interaction operates as follows. One starts a service as a background process, listening on a given network port. Then 
+jSMTLIB client processes send SMT-LIB commands (specified on the client process's command-line) to the service. The service processes
+the commands and sends responses back to the client.  The client echoes the response to the user and a command shell can use the
+response in making control decisions or in forming subsequent input. In the current
+implementation, the client and service must be executing on the same machine.
+
+<div class="p"><!----></div>
+To start the service, one selects an otherwise unused port number (say <tt>5678</tt> for these examples) and issues this command:
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar <i>&lt;options&#62;</i> -port 5678 &amp;
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+The final &amp; is so that the command runs in the background.
+
+<div class="p"><!----></div>
+Then commands can be sent to this service from a client process using ordinary shell commands (in this case <tt>bash</tt> commands).  
+Here the user input lines begin with the $ character (the shell prompt string in this case); the responses from the server are
+echoed back to the user, prefixed by <tt>SMT: </tt>.
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+$ CMD="java -cp <tt>${SMTLIB}</tt>/jSMTLIB.jar org.smtlib.Driver -port 5678"<br />
+$ ${CMD} "(set-logic QF_UF)"<br />
+SMT: success<br />
+$ ${CMD} "(get-option :print-success)"<br />
+SMT: true<br />
+$ ${CMD} "(exit)"<br />
+SMT: success
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+There are a few items to note:
+
+<ul>
+<li> The final exit command causes the service to terminate.
+<div class="p"><!----></div>
+</li>
+
+<li> Different clients communicating on the same port will send SMT-LIB commands to the same service, as if the SMT-LIB commands were simply interleaved.
+<div class="p"><!----></div>
+</li>
+
+<li> Different service processes must use different port numbers.
+<div class="p"><!----></div>
+</li>
+
+<li> The SMT-LIB text that is given on the shell command-line is typically enclosed in single- or double-quotes to avoid interpretation by the shell command-line processor.
+<div class="p"><!----></div>
+</li>
+
+<li> The client commands may include multiple SMT-LIB commands in the same command-line argument; however a command-line argument may not
+contain partial SMT-LIB commands.
+<div class="p"><!----></div>
+</li>
+
+<li> The client commands may have multiple command-line arguments - each is treated as SMT-LIB text to be sent to the service in turn.
+<div class="p"><!----></div>
+</li>
+
+<li> You have the full resources of the shell script language you are using to create the command-line arguments (that are the SMT-LIB commands). This allows reacting to errors or to the satisfiability or unsatisfiability results produced by the solver.
+<div class="p"><!----></div>
+</li>
+
+<li> return codes
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+The Driver program has these command-line options:
+
+<ul>
+<li> -h or -help : print help information
+<div class="p"><!----></div>
+</li>
+
+<li> -v or -verbose : print diagnostic information
+<div class="p"><!----></div>
+</li>
+
+<li> -q or -nosuccess : do not print <tt>success</tt> responses
+<div class="p"><!----></div>
+</li>
+
+<li> -p <i>&lt;int&#62;</i> or -port <i>&lt;int&#62;</i> : the (required) port number on which to communicate
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+It returns these integer exit values:
+
+<ul> 
+<li> 0: if the response was <tt>success</tt>
+<div class="p"><!----></div>
+</li>
+
+<li> 2: if the response was <tt>sat</tt> to a check-sat command
+<div class="p"><!----></div>
+</li>
+
+<li> 3: if the response was <tt>unsat</tt> to a check-sat command
+<div class="p"><!----></div>
+</li>
+
+<li> 4: if the response was <tt>unknown</tt> to a check-sat command
+<div class="p"><!----></div>
+</li>
+
+<li> 5: if the response was some other non-error response
+<div class="p"><!----></div>
+</li>
+
+<li> 10: an SMT-LIB error
+<div class="p"><!----></div>
+</li>
+
+<li> 11: a command-line error
+<div class="p"><!----></div>
+</li>
+
+<li> 12: an unexpected exception
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.3.1">
+3.3.1</a>&nbsp;&nbsp;Input using quoted text on the command-line</h3>
+<a name="Text">
+</a>
+
+<div class="p"><!----></div>
+One additional method of supplying a command script to the application is using the <tt>-text</tt> option.
+The <tt>-text</tt> option requires an argument; that argument is used as the text of an SMT-LIB script, directly placed on the command-line.
+An example is given in the discussion of the <tt>-text</tt> option below.
+
+<div class="p"><!----></div>
+ <h2><a name="tth_sEc3.4">
+3.4</a>&nbsp;&nbsp;Command options</h2>
+<a name="Options">
+</a>
+
+<div class="p"><!----></div>
+The command-line tool has a number of command-line options that control its behavior, as summarized in Table <a href="#Tab:Options">3.1</a>. Each has a full-name, beginning with two 
+hyphen characters; some of the options also have an equivalent short form, beginning with one hyphen. Some of the options have a required argument; some take no argument.
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+<a name="tth_tAb3.1">
+</a> 
+<table border="1">
+<tr><td align="left">Long form </td><td align="left">Short form </td><td width="351">Description </td></tr>
+<tr><td align="left">-help </td><td align="left">-h </td><td width="351">usage information </td></tr>
+<tr><td align="left">-version </td><td align="left"></td><td width="351">version information </td></tr>
+<tr><td align="left">-text <i>&lt;string&#62;</i> </td><td align="left"></td><td width="351">text to use as the SMT-LIB script </td></tr>
+<tr><td align="left">-port <i>&lt;int&#62;</i> </td><td align="left"></td><td width="351">network port on which to listen </td></tr>
+<tr><td align="left">-solver <i>&lt;name&#62;</i></td><td align="left">-s  <i>&lt;name&#62;</i></td><td width="351">which solver to use (default is type-checking only) </td></tr>
+<tr><td align="left">-exec  <i>&lt;path&#62;</i></td><td align="left">-e  <i>&lt;path&#62;</i></td><td width="351">path to the solver executable </td></tr>
+<tr><td align="left">-logics <i>&lt;directory&#62;</i> </td><td align="left">-L <i>&lt;directory&#62;</i> </td><td width="351">directory containing logic definitions (default is to use internal definitions)</td></tr>
+<tr><td align="left">-out <i>&lt;file&#62;</i> </td><td align="left"></td><td width="351">path to file to which to append regular output </td></tr>
+<tr><td align="left">-diag <i>&lt;file&#62;</i> </td><td align="left"></td><td width="351">path to file to which to append diagnostic output</td></tr>
+<tr><td align="left">-nosuccess </td><td align="left">-q </td><td width="351">turn off echoing of <tt>success</tt> response </td></tr>
+<tr><td align="left">-noshow </td><td align="left"></td><td width="351">do not show error locations, just error messages </td></tr>
+<tr><td align="left">-echo </td><td align="left"></td><td width="351">enable echoing of commands to the output as they are processed </td></tr>
+<tr><td align="left">-verbose <i>&lt;int&#62;</i> </td><td align="left">-v <i>&lt;int&#62;</i></td><td width="351">set the verbosity level </td></tr>
+<tr><td align="left">-relax </td><td align="left"></td><td width="351">enable some extensions to SMT-LIB </td></tr></table>
+
+
+<center>Table 3.1: Summary of command-line options</center>
+<a name="Tab:Options">
+</a>
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.1">
+3.4.1</a>&nbsp;&nbsp;General information</h3>
+
+<div class="p"><!----></div>
+
+<b>-help <span class="roman">or</span> -h&nbsp;&nbsp;</b> This option prints (to the standard output) a lengthy message describing the use of the command and all of the options and then exits the application.
+
+<div class="p"><!----></div>
+
+<b>-version&nbsp;&nbsp;</b> This option prints a brief message showing the current version of the software and then exits the application.
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.2">
+3.4.2</a>&nbsp;&nbsp;Source of input</h3>
+
+<div class="p"><!----></div>
+The application can receive input through the standard input or command-line files, through a text string on the command-line, or through a network port. If <tt>-text</tt> is specified, it is used; otherwise if <tt>-port</tt> is specified, it is used; otherwise if one or more files
+are listed on the command-line, they are used; otherwise the standard input is prompted for input.
+
+<div class="p"><!----></div>
+
+<b>-text <i>&lt;string&#62;</i>&nbsp;&nbsp;</b> The argument is interpreted as text and processed as a script of SMT-LIB commands.  For example,
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar -text '(set-logic QF_UF)(exit)'
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+produces
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+success<br />
+success
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+and
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+java -jar <tt>${SMTLIB}</tt>/jSMTLIB.jar -text '(set-logic QF_UF)(ex)'
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+produces
+<br /><br /><table align="left" border="1"><tr><td width="0" align="center">
+<br /><table align="left" border="0"><tr><td width="632">
+<tt>
+success<br />
+(set-logic QF_UF)(et)<br />
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'136'136<br />
+(error &#220;nknown command: et")
+</tt></td></tr></table><!--hbox-->
+</td></tr></table><!--hbox-->
+<br />
+It is not allowed to also specify the <tt>-port</tt> option; if files are listed on the command-line they are ignored during command-line use.
+
+<div class="p"><!----></div>
+
+<b>-port <i>&lt;int&#62;</i>&nbsp;&nbsp;</b> This option directs the application to listen on the given network port for input to process. The application 
+will accept input and respond to the port with its output until it receives and responds to a <tt>(exit)</tt> command, at which point it will 
+terminate.  This mode of operation is described in section <a href="#Network">3.3</a>.
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.3">
+3.4.3</a>&nbsp;&nbsp;Specifying the back-end solver</h3>
+
+<div class="p"><!----></div>
+The jSMTLIB application is simply a front-end. It can parse and type-check SMT-LIB scripts, but it does not do any actual constraint solving.
+However, it does have adapters that enable it to translate strict SMT-LIB input into the input language of other non-SMT-LIB-conforming solvers.
+The combination then becomes an SMT-LIB-conforming solver.
+If you have a SMT-LIB-conforming solver, you can use it directly to process SMT-LIB scripts; even then the jSMTLIB application may be useful
+as a light-weight checker for SMT-LIB scripts.  If you have a non-SMT-LIB-conforming solver, an appropriate adapter (cf. section <a href="#adapters">4</a>) may
+make it possible for the solver to be used with SMT-LIB scripts.
+
+<div class="p"><!----></div>
+To use a solver through an adapter you need the name <i>&lt;name&#62;</i> of the solver (which corresponds to the name of Java class implementing the adapter) and 
+the absolute file-system path to the executable <i>&lt;exec-path&#62;</i> on your system. If no solver is specified, the application only does parsing
+and type-checking of the SMT-LIB script.
+
+<div class="p"><!----></div>
+Table <a href="#Tab:Adapters">3.2</a> lists the solvers for which adapters are currently available. The solvers themselves are not supplied with jSMTLIB. (They may require licenses from their authors.)
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+<a name="tth_tAb3.2">
+</a>  <font size="-1">
+<table border="1">
+<tr><td align="left">Solver </td><td width="501">Available from </td></tr>
+<tr><td align="left">Simplify 1.5.4 </td><td width="501"><a href="https://mobius.ucd.ie/repos/src/mobius.esc/escjava/trunk/ESCTools/Escjava/release/master/bin/"><tt>https://mobius.ucd.ie/repos/src/mobius.esc/escjava/trunk/ESCTools/Escjava/release/master/bin/</tt></a> </td></tr>
+<tr><td align="left">Yices 1.0.28 </td><td width="501"><a href="http://yices.csl.sri.com/"><tt>http://yices.csl.sri.com/</tt></a> </td></tr>
+<tr><td align="left">CVC3 2.2 </td><td width="501"><a href="http://cs.nyu.edu/acsys/cvc3/"><tt>http://cs.nyu.edu/acsys/cvc3/</tt></a> </td></tr>
+<tr><td align="left">Z3 2.11 </td><td width="501"><a href="http://research.microsoft.com/en-us/um/redmond/projects/z3/"><tt>http://research.microsoft.com/en-us/um/redmond/projects/z3/</tt></a> </td></tr></table>
+
+
+<center>Table 3.2: Solvers for which adapters are available</center>
+<a name="Tab:Adapters">
+</a>
+</font>
+<div class="p"><!----></div>
+
+<b>-solver <i>&lt;name&#62;</i> <span class="roman">or</span>  -s <i>&lt;name&#62;</i>&nbsp;&nbsp;</b> This option specifies the name of the solver to use. If no solver is specified,
+the application does just parsing and typechecking.
+The currently supported solvers are <tt>simplify</tt>, <tt>yices</tt>, <tt>cvc</tt>, and <tt>z3</tt>.
+
+<div class="p"><!----></div>
+
+<b>-exec <i>&lt;exec-path&#62;</i> <span class="roman">or</span> -e <i>&lt;exec-path&#62;</i>&nbsp;&nbsp;</b> This option specifies the file-system path to the executable file for the
+solver on your system.  If the value is not specified on the command-line, it is taken from the <tt>jsmtlib.properties</tt> file (cf. section <a href="#Properties">3.4.7</a>).
+
+<div class="p"><!----></div>
+
+<b>-logics <i>&lt;directory&#62;</i> <span class="roman">or</span> -L <i>&lt;directory&#62;</i>&nbsp;&nbsp;</b> By default, the tool uses an internal set of logic and theory definitions.
+This option directs the tool to look in the given directory for such definitions. A <tt>(set-logic <i>&lt;name&#62;</i>)</tt> command will fail if the
+tool does not find a <tt><i>&lt;name&#62;</i>.smt2</tt> file in the given directory (or by default, in the tool's internal files). Some aspects of logics and theories have to be hard-coded into the interpreters, so adding a new theory or logic is not as simple as adding a new definition file, though that is a required step.
+
+<div class="p"><!----></div>
+
+<b>-abort&nbsp;&nbsp;</b> This option sets the tool behavior to immediate exit (section <a href="#Errors">3.4.8</a>). 
+In <tt>immediate-exit</tt> mode, the tool will abort processing a script (in batch mode) or the line of text (in interactive mode) upon encountering the
+first error. Without this option, the behavior is <tt>continued-execution</tt>, in which the tool does its best to recover from the error and
+continue processing the input text.
+Type-checking mode always continues after errors, despite this option.
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.4">
+3.4.4</a>&nbsp;&nbsp;Control of output location</h3>
+
+<div class="p"><!----></div>
+An SMT-LIB tool sends its error and successful command responses to what is called the regular-output-channel; it sends any diagnostic
+information to a diagnostic-output-channel.  By default these are the standard output and standard error streams of the process. These
+can be redirected by SMT-LIB commands to a user-specified file. They can also be set initially to user-specified files using these two options.
+
+<div class="p"><!----></div>
+
+<b>-out <i>&lt;filename&#62;</i>&nbsp;&nbsp;</b>  This option sets the regular-output-channel to append to the given file, creating the file if necessary.
+
+<div class="p"><!----></div>
+<b>-diag <i>&lt;filename&#62;</i>&nbsp;&nbsp;</b>  This option sets the diagnostic-output-channel to append to the given file, creating the file if necessary.
+
+<div class="p"><!----></div>
+Neither option creates the containing directories.
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.5">
+3.4.5</a>&nbsp;&nbsp;Filtering of output content</h3>
+
+<div class="p"><!----></div>
+
+<b>-nosuccess <span class="roman">or</span> -q&nbsp;&nbsp;</b> This option omits the printing of <tt>success</tt> in response to the successful execution of commands
+that give that response.  Any error messages or non-error responses that are not <tt>success</tt> are still printed. This option is equivalent to
+sending the command <tt>(set-option :print-success false)</tt> at the beginning of the SMT-LIB script.
+
+<div class="p"><!----></div>
+
+<b>-verbose <i>&lt;int&#62;</i> <span class="roman">or</span>  -v <i>&lt;int&#62;</i>&nbsp;&nbsp;</b> This option enables diagnostic printing from the application and any back-end solver. The option requires
+a non-negative integer argument.  The default value is 0 and corresponds to no diagnostic printing at all. Generally, increasing values of
+the argument should enable increasing amounts of input, but that behavior is solver dependent. The application itself does not distinguish
+between different positive values.  The option is equivalent to setting the <tt>:verbosity</tt> option in SMT-LIB with the given argument (that is,
+sending the command <tt>(set-option :verbosity <i>&lt;int&#62;</i>)</tt>.
+
+<div class="p"><!----></div>
+
+<b>-echo&nbsp;&nbsp;</b> This option enables the echoing of commands just before they are executed.  When a file is listed on the command-line, the responses
+to each command are sent to the output, but ordinarily the original command is not. This can make it difficult to know which commands in a lengthy
+script have been executed. Echoing the input commands provides an indication of progress. When commands are typed directly to standard input,
+such echoing is not necessary because the input is evident. If a command is malformed and does not parse successfully, it will not be
+echoed to the output.
+
+<div class="p"><!----></div>
+
+<b>-noshow&nbsp;&nbsp;</b> This option disables the showing of error location and only outputs the error message itself. This can make the output
+less verbose and also makes the output strictly conform to the SMT-LIB standard, but generally also makes it harder to locate the error in the text.
+[TBD - may change the implementation to put the location information in the text of the message when <tt>-noshow</tt> is enabled.]
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.6">
+3.4.6</a>&nbsp;&nbsp;Extensions</h3>
+<a name="Extensions">
+</a>
+
+<div class="p"><!----></div>
+
+<b>-relax&nbsp;&nbsp;</b> This option relaxes strict conformity to the SMT-LIB standard and enables some extensions. The extensions enabled currently are these:
+
+<ul>
+<li> Allowing some additional commands: <tt>what</tt>, <tt>exec</tt>
+<div class="p"><!----></div>
+</li>
+
+<li> Allowing SMT-LIB command names as symbols (rather than as reserved words)
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.7">
+3.4.7</a>&nbsp;&nbsp;Properties file</h3>
+<a name="Properties">
+</a>
+
+<div class="p"><!----></div>
+The application also uses a properties file to determine some default settings that may be
+system dependent. The file is named
+<tt>jsmtlib.properties</tt>.  The applications looks for and loads properties from files named
+<tt>jsmtlib.properties</tt> from the following locations, in order, with values set in later files
+overriding those in earlier files:
+
+<ul>
+<li> on the application's classpath
+<div class="p"><!----></div>
+</li>
+
+<li> in the directory in which the jSMTLIB.jar file resides
+<div class="p"><!----></div>
+</li>
+
+<li> in the user's home directory (as given by the Java property <tt>user.home</tt>)
+<div class="p"><!----></div>
+</li>
+
+<li> in the current working directory
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+The distribution contains a template for the properties file, named <tt>jsmtlib.properties-template</tt>.
+That file contains a list and description of all of the properties that have been defined. You should
+make a copy of the template file, rename it as <tt>jsmtlib.properties</tt>, edit it to reflect your
+own system configuration, and store it in one of the locations listed above.
+
+<div class="p"><!----></div>
+The most useful values to add to the properties files are the file system locations of solver
+executables. Once you have installed the solvers on your system, their locations are generally
+stable; putting those locations in the properties file avoids having to put them on the command-line.
+
+<div class="p"><!----></div>
+     <h3><a name="tth_sEc3.4.8">
+3.4.8</a>&nbsp;&nbsp;Errors, error behavior, and error recovery</h3>
+<a name="Errors">
+</a>
+
+<div class="p"><!----></div>
+Errors can occur because of invalid tokens (lexer errors), incorrectly constructed commands or expressions (parsing errors),
+incorrect use of sorts (type errors), or run-time errors in the course of executing the SMT solver (run-time errors).
+The application does its best to recover from errors and to proceed. In type-checking, this enables finding as many errors
+in one pass as possible.
+
+<div class="p"><!----></div>
+
+<ul>
+<li> Type-checking errors are always recoverable.  The command in which the error occurred is skipped, and processing can continue
+with the next command.
+<div class="p"><!----></div>
+</li>
+
+<li> Lexer and parsing errors are generally recoverable; the parser may become confused if there are mismatched parentheses or
+unclosed strings or quoted symbols.
+<div class="p"><!----></div>
+</li>
+
+<li> Run-time errors are generally not recoverable.
+<div class="p"><!----></div>
+</li>
+</ul>
+
+<div class="p"><!----></div>
+Errors are reported with standard SMT-LIB error responses.  The SMT-LIB standard only accommodates a single error response
+per command, so in a text-based application, only one of perhaps multiple errors will be reported. (The Eclipse GUI does not
+have this limitation).  By default, error messages are accompanied with text showing the error location;
+the <tt>-noshow</tt> option allows the user to request that the error location be suppressed, showing only the message.
+
+<div class="p"><!----></div>
+The SMT-LIB standard prescribes two modes of responding to errors: <tt>continued-execution</tt> and <tt>immediate-exit</tt>. 
+Continued-execution is the default behavior; immediate-exit behavior can be chosen with the <tt>-abort</tt> command-line option.
+When the application is operating as a type-checking tool (and not doing any back-end solving), it always operates in continued-execution mode.
+
+<div class="p"><!----></div>
+<b>continued-execution</b>: In this mode, a command containing an
+error has no effect on the solver state; the application does its best to continue with any following commands.
+
+<div class="p"><!----></div>
+<b>immediate-exit</b>: In this mode, execution of a command script halts immediately upon the first error. This mode makes the most
+sense for batch processing of an entire file, because an error in the script generally will require correction and reprocessing-
+processing a script with errors is often a waste of time. In interactive mode, however, the user has the opportunity to enter a
+corrected command, if an error is inadvertently entered. Thus in interactive mode, <tt>immediate-exit</tt> is interpreted as aborting
+the processing of any text on the same line as the error.
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+
+ <h1><a name="tth_chAp4">
+Chapter 4 </a><br />SMT adapters and solvers</h1>
+<a name="adapters">
+</a>
+
+<div class="p"><!----></div>
+<i>Information to be provided in a future edition.</i> 
+<div class="p"><!----></div>
+
+ <h1><a name="tth_chAp5">
+Chapter 5 </a><br />jSMTLIB as an API</h1>
+<a name="API">
+</a>
+
+<div class="p"><!----></div>
+<i>Information will be provided in a future edition.</i> 
+<div class="p"><!----></div>
+
+ <h1><a name="tth_chAp6">
+Chapter 6 </a><br />Programmatically extending the application or the API</h1>
+
+<div class="p"><!----></div>
+<i>Information will be provided in a future edition.</i> 
+<div class="p"><!----></div>
+
+ <h1><a name="tth_chAp7">
+Chapter 7 </a><br />The Eclipse plug-in for jSMTLIB</h1>
+<a name="Eclipse">
+</a>
+
+<div class="p"><!----></div>
+An Eclipse plug-in that encapsulates the jSMTLIB application is available from the
+update site: <a href="http://www.grammatech.com/resources/smt/jSMTLIB-UpdateSite"><tt>http://www.grammatech.com/resources/smt/jSMTLIB-UpdateSite</tt></a>.
+
+<div class="p"><!----></div>
+<i>More detailed information will be provided in a future edition.</i> 
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+<i>An index will be added in a future edition of the user guide.</i> 
+<div class="p"><!----></div>
+
+<div class="p"><!----></div>
+<hr /><h3>Footnotes:</h3>
+
+<div class="p"><!----></div>
+<a name="tthFtNtAAB"></a><a href="#tthFrefAAB"><sup>1</sup></a>The set of error codes may be changed or expanded in the future.
+<br /><br /><hr /><small>File translated from
+T<sub><font size="-1">E</font></sub>X
+by <a href="http://hutchinson.belmont.ma.us/tth/">
+T<sub><font size="-1">T</font></sub>Hgold</a>,
+version 4.00.<br />On 09 Jan 2011, 16:35.</small>
+</html>

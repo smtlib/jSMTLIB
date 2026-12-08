@@ -27,6 +27,8 @@ Changes are made by pull request against the `dev` branch. `master` holds releas
 - CI builds and tests each push to `dev` and `master` on Linux, macOS and Windows.
 - `make codeql` (in `SMT/`) runs CodeQL's security and code-quality queries locally and prints a summary (every finding in `SMT/temp/codeql/results.txt`); it needs the CodeQL CLI and python3.
   CI runs the security queries on each push to `dev` and `master`.
+- The SMT-LIB tutorial and the User Guide are LaTeX documents in `SMT/docs/` ([SMT/docs/README.md](SMT/docs/README.md)).
+  `make docs` (in `SMT/`) builds their PDFs; it needs `pdflatex` and `makeindex` (e.g. TeX Live). CI does not build them.
 
 ## Requirements for a pull request
 

@@ -1,0 +1,16 @@
+# LaTeX byproducts and the built PDFs (see Makefile); the archive's PDFs are tracked
+/*/*.aux
+/*/*.log
+/*/*.toc
+/*/*.out
+/*/*.idx
+/*/*.ind
+/*/*.ilg
+/*/*.lot
+/*/*.tcp
+/*/*.tps
+/*/*.fls
+/*/*.fdb_latexmk
+/*/*.blg
+/*/*.synctex.gz
+/*/*.pdf
