@@ -31,13 +31,14 @@ with their original dates.
 Older material, kept unchanged in each `archive/` folder:
 
 - `tutorial/archive/`
-  - `SMTLIBTutorial-0.0-draft-2010-12-20.tex`, `SMTLIBTutorial-0.2-draft-2010-12-25.tex`: drafts
+  - `SMTLIBTutorial-0.0-draft-2010-12-20.tex`, `SMTLIBTutorial-0.2-draft-2010-12-25.tex`: drafts; the 0.2 draft's
+    bibliography `SMTLIBTutorial-0.2-draft-2010-12-25.bbl` and PDF `SMTLIBTutorial-0.2-draft-2010-12-26.pdf`
   - `SMTLIBTutorial-1.0-2011-01-24.tex`, `SMTLIBTutorial-1.0-2011-02-13.pdf`: version 1.0
   - `SMTLIBTutorial-2013-11-23.pdf`: the PDF published from 2013 to 2026
   - `review-Tinelli-2011-01.rtf`: Cesare Tinelli's review of the December 2010 draft, by email
   - `review-typos-2011-02-12.txt`: a reader's typo report on version 1.0 (fixed in the current source)
   - `notes-SMTLIB-issues-2010-09.docx`: early notes on SMT-LIB and implementation issues
-  - `example-expand-definitions-2010-12.txt`, `example-get-value-2010-12.txt`: example sessions
+  - `example-get-value-2010-12.txt`: an example session
 - `userguide/archive/`
   - `SMTLIBUserGuide-0.1-2011-01-01.tex`: version 0.1
   - `SMTLIBUserGuide-2011-01-09.html`: an HTML rendering (TtH) of the January 2011 version
