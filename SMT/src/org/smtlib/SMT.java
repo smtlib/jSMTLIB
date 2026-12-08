@@ -1578,6 +1578,7 @@ public class SMT {
             usage();
             return null;
         }
+        solverCreated(solver);
 
         try {
             //if (smtConfig.verbose != 0) smtConfig.log.logDiag("#SMT START " + solver);
@@ -1592,6 +1593,11 @@ public class SMT {
             return null;
         }
         return solver;
+    }
+
+    /** Called by {@link #startSolver} with the solver it created, before starting it, so that a subclass can
+     *  stop a start that never finishes (with {@link ISolver#forceExit}) */
+    protected void solverCreated(ISolver solver) {
     }
 
     /** Helper function to log a command-line error */
