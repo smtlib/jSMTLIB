@@ -84,6 +84,24 @@ public class RunSolverTest extends ProtocolTestBase {
         assertTrue(resp.toString(), resp.getAsJsonObject("result").get("cancelled").getAsBoolean());
     }
 
+    /** Cancelled while the solver is starting: --seed makes the start wait for the solver's answer on every
+     *  platform (on Linux z3's start also waits, for a print-success answer) */
+    @Test
+    public void cancelRunDuringStartStopsTheSolver() throws Exception {
+        String silent = silentSolver();
+        startServer();
+        openAndCheck(URI, SAT);
+        int id = sendRun(URI, "[\"--solver\",\"z3-4.16.0\",\"--seed\",\"1\",\"--exec\",\"" + silent + "\"]");
+        assertSolverProcesses(1);
+        int cancel = client.sendRequest("workspace/executeCommand",
+                "{\"command\":\"jsmtlib.cancelRun\",\"arguments\":[{\"uri\":\"" + URI + "\"}]}");
+        assertNotNull(client.responseTo(cancel, SHORT_TIMEOUT, TimeUnit.SECONDS));
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("the cancelled run must answer; stderr:\n" + stderr(), resp);
+        assertTrue(resp.toString(), resp.getAsJsonObject("result").get("cancelled").getAsBoolean());
+        assertNoSolverProcesses();
+    }
+
     @Test
     public void cancelRequestStopsTheSolver() throws Exception {
         String silent = silentSolver();

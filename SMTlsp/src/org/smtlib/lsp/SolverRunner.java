@@ -186,9 +186,14 @@ public final class SolverRunner {
         @Override
         public ISolver startSolver(SMT.Configuration config, String solvername, String executable) {
             if (cancelled) return null;
-            running = super.startSolver(config, solvername, executable);
-            if (cancelled && running != null) running.forceExit();
-            return running;
+            return super.startSolver(config, solvername, executable);
+        }
+
+        /** Recorded before the solver starts, so that cancel stops a start that waits on the solver */
+        @Override
+        protected void solverCreated(ISolver solver) {
+            running = solver;
+            if (cancelled) solver.forceExit();
         }
 
         @Override

@@ -11,7 +11,8 @@ import org.smtlib.SolverProcess;
 
 /**
  * A SolverProcess that fails to start reports a ProverException that keeps the failure as its
- * cause (#205 item 7). A JUnit test: the cause is visible only through the API.
+ * cause (#205 item 7), and one that was stopped first does not start. A JUnit test: these are visible only
+ * through the API.
  */
 public class SolverProcessStartFailureTest {
 
@@ -31,6 +32,22 @@ public class SolverProcessStartFailureTest {
     public void missingExecutableKeepsIOException() {
         Throwable cause = startFailure(new String[]{"no-such-solver-executable-205"});
         Assert.assertTrue(String.valueOf(cause), cause instanceof IOException);
+    }
+
+    /** exit() before start() (a cancel that comes while the solver is being set up) means start() launches
+     *  nothing, so no process outlives the cancel */
+    @Test
+    public void startAfterExitLaunchesNothing() {
+        SolverProcess p = new SolverProcess(new String[]{"sleep", "60"}, "\n", null);
+        p.exit();
+        try {
+            p.start(false);
+            Assert.fail("start() after exit() launched " + p);
+        } catch (SolverProcess.ProverException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains("stopped"));
+        } finally {
+            p.exit();
+        }
     }
 
     @Test
