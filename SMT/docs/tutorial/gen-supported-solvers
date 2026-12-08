@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """Generate the "Supported SMT solvers" table from a checkout of the Solvers repo.
 
-Writes two files, both fully generated -- edit this script, not them:
+Writes either or both of these, fully generated -- edit this script, not them:
 
-  tex/supported-solvers.tex   a bare LaTeX tabular, \input by the "Supported SMT
-                              solvers" appendix of tex/SMTLIBTutorial.tex
-  supported-solvers.html      the same table plus the appendix's prose, published
-                              at https://smtlib.github.io/jSMTLIB/ and linked
-                              from index.html. HTML rather than Markdown: GitHub
-                              Pages runs Jekyll, and Jekyll serves a .md file
-                              without YAML front matter as raw text.
+  --tex FILE    a bare LaTeX tabular, \input by the "Supported SMT solvers"
+                appendix of SMTLIBTutorial.tex (`make solver-table` here)
+  --html FILE   the same table plus the appendix's prose, published as
+                supported-solvers.html on the gh-pages branch. HTML rather
+                than Markdown: GitHub Pages runs Jekyll, and Jekyll serves a
+                .md file without YAML front matter as raw text.
 
-Usage:  ./gen-supported-solvers [path-to-Solvers-repo]
+Usage:  ./gen-supported-solvers [--tex FILE] [--html FILE] [path-to-Solvers-repo]
 
 The path may also come from $SOLVERS_DIR; otherwise a few usual locations are
 tried. The repo itself is https://github.com/SMTLIB/Solvers.
 """
 
+import argparse
 import os
 import re
 import sys
@@ -37,17 +37,17 @@ PLATFORMS = [
 # version part, so they are excluded without needing to be listed here.
 ENTRY = re.compile(r"^(?P<name>.+?)-(?P<version>\d[0-9.]*)(?P<suffix>\.exe|\.jar)?$")
 
+# Relative to this script, in SMT/docs/tutorial: siblings of the checkout.
 CANDIDATES = [
-    "../OpenJML21/Solvers",
-    "../Solvers",
-    "../../Solvers",
+    "../../../../OpenJML21/Solvers",
+    "../../../../Solvers",
 ]
 
 
-def find_solvers_dir(argv):
+def find_solvers_dir(arg):
     """Locate the Solvers checkout: argument, then $SOLVERS_DIR, then guesses."""
-    if len(argv) > 1:
-        cand = [argv[1]]
+    if arg:
+        cand = [arg]
     elif os.environ.get("SOLVERS_DIR"):
         cand = [os.environ["SOLVERS_DIR"]]
     else:
@@ -167,7 +167,7 @@ def write_md(path, found, rows):
         out.append("| `%s-%s` | " % (name, version) + " | ".join(marks) + " |")
     out.append("")
     out.append("*This table is generated from the contents of the Solvers repository;")
-    out.append("see `gen-supported-solvers` in the gh-pages branch.*")
+    out.append("see `SMT/docs/tutorial/gen-supported-solvers` in the jSMTLIB repository.*")
     out.append("")
     with open(path, "w") as f:
         f.write("\n".join(out))
@@ -218,26 +218,31 @@ def write_html(path, found, rows):
         out.append("<tr><td><tt>%s-%s</tt></td>%s</tr>" % (name, version, cells))
     out.append("</table>")
     out.append("<p><em>This page is generated from the contents of the Solvers repository;")
-    out.append("see <tt>gen-supported-solvers</tt> in the gh-pages branch.</em></p>")
+    out.append("see <tt>SMT/docs/tutorial/gen-supported-solvers</tt> in the jSMTLIB repository.</em></p>")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
 
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    solvers_dir = find_solvers_dir(sys.argv)
+    ap = argparse.ArgumentParser(description="Generate the supported-solvers table.")
+    ap.add_argument("--tex", help="write the LaTeX table for the tutorial appendix")
+    ap.add_argument("--html", help="write the HTML page for GitHub Pages")
+    ap.add_argument("solvers_dir", nargs="?", help="the Solvers checkout")
+    args = ap.parse_args()
+    if not (args.tex or args.html):
+        ap.error("nothing to do: give --tex, --html or both")
+    solvers_dir = find_solvers_dir(args.solvers_dir)
     found = scan(solvers_dir)
     rows = order(found)
 
-    tex = os.path.join(here, "tex", "supported-solvers.tex")
-    html = os.path.join(here, "supported-solvers.html")
-    write_tex(tex, found, rows, solvers_dir)
-    write_html(html, found, rows)
-
     print("Solvers repo: %s" % solvers_dir)
     print("%d solver versions across %d platforms" % (len(rows), len(PLATFORMS)))
-    print("wrote %s" % tex)
-    print("wrote %s" % html)
+    if args.tex:
+        write_tex(args.tex, found, rows, solvers_dir)
+        print("wrote %s" % args.tex)
+    if args.html:
+        write_html(args.html, found, rows)
+        print("wrote %s" % args.html)
 
 
 if __name__ == "__main__":
