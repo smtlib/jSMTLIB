@@ -55,6 +55,12 @@ endif
 SMT_TEST_SOLVERS ?=test z3-4.3 cvc5-1.3.2 z3-4.5.0 z3-4.6.0 z3-4.7.1 z3-4.8.12 z3-4.10.2 z3-4.12.6 z3-4.14.1 z3-4.16.0 z3-5.1.0 yices2 smtinterpol-2.5 bitwuzla simplify $(if $(filter $(PLATFORM_ARCH),$(ALTERGO_PLATFORMS)),altergo)
 export SMT_TEST_SOLVERS
 
+## Warns (without stopping) when ../SMT/jSMTLIB.jar is missing or older than a file in ../SMT/src: the tests
+## run whatever jar is there and do not rebuild it (make build does)
+STALE_JAR_CHECK = if [ ! -f ../SMT/jSMTLIB.jar ]; then echo "WARNING: ../SMT/jSMTLIB.jar does not exist: run make build"; \
+	elif [ -n "$$(find ../SMT/src -newer ../SMT/jSMTLIB.jar -type f -print -quit)" ]; then \
+	echo "WARNING: ../SMT/jSMTLIB.jar is older than its sources: these tests use the old build (run make build)"; fi
+
 test tests:
 	$(MAKE) junit-tests
 
@@ -64,9 +70,11 @@ test-only: SMT_TEST_SOLVERS := test
 test-only: junit-tests
 
 script-tests:
+	@$(STALE_JAR_CHECK)
 	bash ./runscripts
 
 smt-tests:
+	@$(STALE_JAR_CHECK)
 	bash ./runtests
 
 ## Run the smt-tests suite against each solver in SMT_TEST_SOLVERS, one at a time,
@@ -102,7 +110,8 @@ time-solvers:
 	echo; echo "=== time-solvers summary ($$log) ==="; cat "$$summary"
 
 junit-tests:
-	bash ./runjunits
+	@$(STALE_JAR_CHECK)
+	@bash ./runjunits; status=$$?; $(STALE_JAR_CHECK); exit $$status
 
 clean:
 	$(MAKE) -C ../SMT clean
