@@ -3,7 +3,7 @@
 ##   CODEQL - the CodeQL command for 'make codeql' (default: codeql on the PATH)
 -include $(dir $(lastword $(MAKEFILE_LIST)))../include.mk
 
-.PHONY: build release test clean javadoc codeql
+.PHONY: build release test clean javadoc codeql docs
 
 build:
 	./buildRelease
@@ -40,6 +40,10 @@ javadoc:
 	    -subpackages org.smtlib \
 	    src/APIExample.java
 	$(JAR) cf jSMTLIB-javadoc.jar -C doc .
+
+## The PDFs of the SMT-LIB tutorial and the User Guide, from docs/ (needs pdflatex; see docs/Makefile)
+docs:
+	$(MAKE) -C docs
 
 ## CodeQL's security and code-quality queries on jSMTLIB, run locally (see codeql-local); needs the
 ## CodeQL CLI on the PATH or CODEQL=<path to codeql>, and python3
