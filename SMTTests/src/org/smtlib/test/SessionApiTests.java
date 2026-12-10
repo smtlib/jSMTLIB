@@ -351,9 +351,13 @@ public class SessionApiTests {
     public void solverDirSettingIsUsedAndListed() throws Exception {
         Assume.assumeFalse("shell scripts", WINDOWS);
         script("fake-1.2", "exit 0");
+        script("loose-1.0", "exit 0");
         File plain = tmp.newFile("plain-3.4");
         try (SmtSession s = SmtSession.open()) {
             s.setSolverDir(tmp.getRoot().getPath());
+            s.setProperties(props(PREFIX + "fake.capabilities", "strings", PREFIX + "plain.capabilities", "strings"));
+            // a binary whose name has no entries and no adapter class at any level is not a known solver
+            Assert.assertEquals(Reason.UNKNOWN_SOLVER, s.describe("loose-1.0").problem());
             SolverInfo i = s.describe("fake-1.2");
             Assert.assertTrue(i.whyNot(), i.usable());
             Assert.assertEquals(new File(tmp.getRoot(), "fake-1.2").getPath(), new File(i.executable()).getPath());

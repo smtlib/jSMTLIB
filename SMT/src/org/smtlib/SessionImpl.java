@@ -236,8 +236,7 @@ final class SessionImpl implements SmtSession {
         String whyNot = null;
         if (!name.equals(Utils.TEST_SOLVER)) {
             boolean execIsLaunched = command == null || command.get(0).equals(exec);
-            // A name with no entries or class at any level is still known if an executable of that name exists
-            if (!r.known() && (exec == null || !exists(exec))) {
+            if (!r.known()) {
                 problem = SolverStartException.Reason.UNKNOWN_SOLVER;
                 whyNot = "no solver is known by the name " + name;
             } else if (exec != null && !exists(exec)) {
