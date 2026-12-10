@@ -75,10 +75,18 @@ final class SolverNames {
         return false;
     }
 
-    /** Resolves the name; the executable given (or null) takes the place of the name's own
-     * @throws ISolver.CreationException if a level's .adapter property names a class that is not found
+    /** The full name of an adapter class given by the user: a name with no package is in org.smtlib.solvers */
+    static String adapterClassName(String adapter) {
+        return adapter.indexOf('.') >= 0 ? adapter : "org.smtlib.solvers." + adapter;
+    }
+
+    /** Resolves the name; the executable and adapter given (each may be null) take the place of those the
+     *  name resolves to, and either makes the name known
+     * @throws ISolver.CreationException if the adapter given, or one a level's .adapter property names, is not
+     *         found
      * @throws IllegalArgumentException if a .capabilities entry is not valid */
-    Resolution resolve(String name, /*@Nullable*/ String executable) throws ISolver.CreationException {
+    Resolution resolve(String name, /*@Nullable*/ String executable, /*@Nullable*/ String givenAdapter)
+            throws ISolver.CreationException {
         if (name.equals(Utils.TEST_SOLVER)) {
             return new Resolution(org.smtlib.solvers.Solver_test.class.getName(), org.smtlib.solvers.Solver_test.class,
                     null, null, true, capabilities(name));
@@ -87,6 +95,14 @@ final class SolverNames {
         boolean known = executable != null;
         String adapterName = null;
         Class<?> adapter = null;
+        if (givenAdapter != null) {
+            adapterName = adapterClassName(givenAdapter);
+            adapter = classLookup.apply(adapterName);
+            if (adapter == null) {
+                throw new ISolver.CreationException("Could not find the adapter class " + adapterName + " given for "
+                        + name);
+            }
+        }
         List<String> command = null;
         for (String level : levels) {
             known |= hasEntries(level);

@@ -26,6 +26,8 @@ final class SessionImpl implements SmtSession {
     private volatile /*@Nullable*/ Properties overlay = null;
     private volatile /*@Nullable*/ String solverDir = null;
     private final List<Log.IListener> listeners = new CopyOnWriteArrayList<>();
+    /** The --adapter argument: the default solver's adapter class; null if not given */
+    private final /*@Nullable*/ String defaultAdapter;
 
     private final Set<SolverHandleImpl> handles = new LinkedHashSet<>();
     private final Set<Starting> starting = new LinkedHashSet<>();
@@ -40,7 +42,24 @@ final class SessionImpl implements SmtSession {
 
     SessionImpl(List<String> args) {
         base = new SMT.Configuration();
-        applyArgs(base, args); // also reads the properties files, as the CLI does
+        // --adapter is the session's own argument; the rest are the CLI's
+        List<String> rest = new ArrayList<>();
+        String adapter = null;
+        for (int i = 0; i < args.size(); i++) {
+            if (args.get(i).equals("--adapter")) {
+                if (i + 1 == args.size() || args.get(i + 1).isBlank()) {
+                    throw new IllegalArgumentException("--adapter needs the name of an adapter class");
+                }
+                adapter = args.get(++i);
+            } else {
+                rest.add(args.get(i));
+            }
+        }
+        applyArgs(base, rest); // also reads the properties files, as the CLI does
+        if (adapter != null && base.solvername.equals(Utils.TEST_SOLVER)) {
+            throw new IllegalArgumentException("If you specify an adapter, you must also specify a solver");
+        }
+        defaultAdapter = adapter;
         fileProps = base.props;
         base.log.clearListeners();
         base.log.addListener(forwarder);
@@ -204,19 +223,19 @@ final class SessionImpl implements SmtSession {
         }
         names.remove(Utils.TEST_SOLVER);
         List<SolverInfo> list = new ArrayList<>();
-        for (String n : names) list.add(describe(n, null, props));
+        for (String n : names) list.add(describe(n, null, null, props));
         return list;
     }
 
     @Override
     public SolverInfo describe(String solverName) {
-        return describe(solverName, null, properties());
+        return describe(solverName, null, null, properties());
     }
 
-    SolverInfo describe(String name, /*@Nullable*/ String executable, Properties props) {
+    SolverInfo describe(String name, /*@Nullable*/ String executable, /*@Nullable*/ String adapter, Properties props) {
         SolverNames.Resolution r;
         try {
-            r = names(props).resolve(name, executable);
+            r = names(props).resolve(name, executable, adapter);
         } catch (ISolver.CreationException e) {
             return new SolverInfo(name, null, null, null, SolverStartException.Reason.ADAPTER_MISSING,
                     e.getMessage(), names(props).capabilities(name));
@@ -291,24 +310,30 @@ final class SessionImpl implements SmtSession {
 
     @Override
     public SolverHandle start(/*@Nullable*/ String solverName) throws SolverStartException {
-        if (solverName == null) return startNamed(base.solvername, base.executable);
-        return startNamed(solverName, null);
+        if (solverName == null) return startNamed(base.solvername, base.executable, defaultAdapter);
+        return startNamed(solverName, null, null);
     }
 
     @Override
     public SolverHandle start(/*@Nullable*/ String solverName, String executable) throws SolverStartException {
-        if (solverName == null && base.solvername.equals(Utils.TEST_SOLVER)) {
-            throw new SolverStartException(SolverStartException.Reason.UNKNOWN_SOLVER,
-                    "an executable was given but no solver name (the default solver is test, which runs no executable)",
-                    null);
-        }
-        return startNamed(solverName == null ? base.solvername : solverName, executable);
+        return start(solverName, executable, null);
     }
 
-    private SolverHandle startNamed(String name, /*@Nullable*/ String executable) throws SolverStartException {
+    @Override
+    public SolverHandle start(/*@Nullable*/ String solverName, /*@Nullable*/ String executable,
+            /*@Nullable*/ String adapter) throws SolverStartException {
+        if (solverName == null && base.solvername.equals(Utils.TEST_SOLVER)) {
+            throw new SolverStartException(SolverStartException.Reason.UNKNOWN_SOLVER,
+                    "an executable or adapter was given but no solver name (the default solver is test)", null);
+        }
+        return startNamed(solverName == null ? base.solvername : solverName, executable, adapter);
+    }
+
+    private SolverHandle startNamed(String name, /*@Nullable*/ String executable, /*@Nullable*/ String adapter)
+            throws SolverStartException {
         if (isClosed()) throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the session is closed", null);
         Properties props = properties();
-        SolverInfo info = describe(name, executable, props);
+        SolverInfo info = describe(name, executable, adapter, props);
         if (info.problem() != null) throw new SolverStartException(info.problem(), info.whyNot(), info);
 
         SMT.Configuration config;

@@ -24,8 +24,9 @@ import java.util.Properties;
 public interface SmtSession extends AutoCloseable {
 
     /** Opens a session; reads the jsmtlib.properties files. The arguments are jsmtlib command-line options
-     *  (e.g. {@code --solver}, {@code --timeout}, {@code --seed}, {@code --smtlib}); options that name inputs
-     *  are recorded but run nothing.
+     *  (e.g. {@code --solver}, {@code --exec}, {@code --timeout}, {@code --seed}, {@code --smtlib}), and
+     *  {@code --adapter <class>}, the default solver's adapter (which needs {@code --solver}); options that
+     *  name inputs are recorded but run nothing.
      * @throws IllegalArgumentException if the arguments are not valid */
     static SmtSession open(String... args) {
         return new SessionImpl(List.of(args));
@@ -84,7 +85,7 @@ public interface SmtSession extends AutoCloseable {
     // Solvers
 
     /** Starts the solver; the authoritative check of whether it can be started. A null name is the default
-     *  solver, with the {@code --exec} argument, if one was given.
+     *  solver, with the {@code --exec} and {@code --adapter} arguments, if they were given.
      *  @throws SolverStartException with the reason, if it could not be started */
     SolverHandle start(/*@Nullable*/ String solverName) throws SolverStartException;
 
@@ -94,6 +95,14 @@ public interface SmtSession extends AutoCloseable {
      *  @throws SolverStartException with the reason, if it could not be started; UNKNOWN_SOLVER if the name
      *          is null and the default solver is {@code test}, which runs no executable */
     SolverHandle start(/*@Nullable*/ String solverName, String executable) throws SolverStartException;
+
+    /** Starts the solver with this executable and adapter (each may be null) in place of those its name
+     *  resolves to, so that a solver with no jsmtlib.properties entry can be run. An adapter class name with
+     *  no package is in {@code org.smtlib.solvers}.
+     *  @throws SolverStartException with the reason, if it could not be started; ADAPTER_MISSING if the
+     *          adapter is not found */
+    SolverHandle start(/*@Nullable*/ String solverName, /*@Nullable*/ String executable, /*@Nullable*/ String adapter)
+            throws SolverStartException;
 
     /** The live handles */
     List<SolverHandle> handles();

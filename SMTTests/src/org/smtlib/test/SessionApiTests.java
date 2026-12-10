@@ -307,6 +307,44 @@ public class SessionApiTests {
         }
     }
 
+    /** A solver with no jsmtlib.properties entry runs when its adapter and executable are named */
+    @Test
+    public void newSolverRunsByNamingItsAdapterAndExecutable() throws Exception {
+        Assume.assumeFalse("shell scripts", WINDOWS);
+        File echo = script("echoing", "while read line; do echo success; done");
+        try (SolverHandle h = session.start("brandnew-1.0", echo.getPath(), "Solver_z3_recent")) {
+            Assert.assertEquals("org.smtlib.solvers.Solver_z3_recent", h.info().adapterClass());
+            Assert.assertEquals(echo.getPath(), h.info().executable());
+        }
+        try {
+            session.start("brandnew-1.0", echo.getPath(), "NoSuchAdapter");
+            Assert.fail("started");
+        } catch (SolverStartException e) {
+            Assert.assertEquals(Reason.ADAPTER_MISSING, e.reason());
+        }
+        try {
+            session.start("brandnew-1.0", null, "Solver_smt");
+            Assert.fail("started");
+        } catch (SolverStartException e) {
+            Assert.assertEquals(Reason.NOT_FOUND, e.reason());
+        }
+        try (SmtSession s = SmtSession.open("--solver", "brandnew-1.0", "--adapter", "org.smtlib.solvers.Solver_smt",
+                "--exec", echo.getPath())) {
+            try (SolverHandle h = s.start(null)) {
+                Assert.assertEquals("org.smtlib.solvers.Solver_smt", h.info().adapterClass());
+            }
+        }
+        try (SmtSession s = SmtSession.open()) {
+            Assume.assumeTrue("a default solver is configured", s.defaultSolver().equals("test"));
+        }
+        try {
+            SmtSession.open("--adapter", "Solver_smt").close();
+            Assert.fail("opened");
+        } catch (IllegalArgumentException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains("solver"));
+        }
+    }
+
     /** #260 decision 18: a session's factories, printer and parsers are used from many threads at once, each
      *  thread also running its own solver */
     @Test
