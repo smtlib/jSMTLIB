@@ -345,6 +345,25 @@ public class SessionApiTests {
         }
     }
 
+    /** #259: the jsmtlib.properties files are read once per process; reload reads them again for later sessions */
+    @Test
+    public void propertiesFilesAreReadOncePerProcess() throws Exception {
+        try (SmtSession a = SmtSession.open(); SmtSession b = SmtSession.open()) {
+            Assert.assertSame(fileProps(a), fileProps(b));
+            a.reload();
+            Assert.assertNotSame(fileProps(a), fileProps(b));
+            try (SmtSession c = SmtSession.open()) {
+                Assert.assertSame(fileProps(a), fileProps(c));
+            }
+        }
+    }
+
+    private static Object fileProps(SmtSession s) throws Exception {
+        java.lang.reflect.Field f = s.getClass().getDeclaredField("fileProps");
+        f.setAccessible(true);
+        return f.get(s);
+    }
+
     /** #260 decision 18: a session's factories, printer and parsers are used from many threads at once, each
      *  thread also running its own solver */
     @Test

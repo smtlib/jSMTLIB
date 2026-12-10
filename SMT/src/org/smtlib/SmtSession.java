@@ -23,7 +23,7 @@ import java.util.Properties;
  */
 public interface SmtSession extends AutoCloseable {
 
-    /** Opens a session; reads the jsmtlib.properties files. The arguments are jsmtlib command-line options
+    /** Opens a session; the jsmtlib.properties files are read when the first session opens. The arguments are jsmtlib command-line options
      *  (e.g. {@code --solver}, {@code --exec}, {@code --timeout}, {@code --seed}, {@code --smtlib}), and
      *  {@code --adapter <class>}, the default solver's adapter (which needs {@code --solver}); options that
      *  name inputs are recorded but run nothing.
@@ -44,7 +44,8 @@ public interface SmtSession extends AutoCloseable {
     /** Sets properties to lay over those read from the jsmtlib.properties files (a copy is kept); null for none */
     void setProperties(/*@Nullable*/ Properties props);
 
-    /** Re-reads the jsmtlib.properties files */
+    /** Re-reads the jsmtlib.properties files, which are otherwise read once per process; sessions opened later
+     *  also get the new contents, other open sessions keep what they had */
     void reload();
 
     /** The default solver name: the {@code --solver} argument, else the {@code org.smtlib.default-solver}

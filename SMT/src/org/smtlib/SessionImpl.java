@@ -21,8 +21,17 @@ final class SessionImpl implements SmtSession {
 
     /** The configuration the session's parsers use and each start clones; logs to {@link #listeners} */
     private final SMT.Configuration base;
-    /** The properties read from the files */
+    /** The properties read from the files: those of {@link #fileProperties}, when the session opened or reloaded */
     private volatile Properties fileProps;
+
+    /** The properties files' contents, read once per process (#259); replaced by a reload */
+    private static /*@Nullable*/ Properties sharedFileProps = null;
+
+    /** The properties files' contents, read now if they have not been or if reread is set; not to be modified */
+    private static synchronized Properties fileProperties(boolean reread) {
+        if (sharedFileProps == null || reread) sharedFileProps = new SMT.Configuration().readProperties();
+        return sharedFileProps;
+    }
     private volatile /*@Nullable*/ Properties overlay = null;
     private volatile /*@Nullable*/ String solverDir = null;
     private final List<Log.IListener> listeners = new CopyOnWriteArrayList<>();
@@ -55,12 +64,14 @@ final class SessionImpl implements SmtSession {
                 rest.add(args.get(i));
             }
         }
-        applyArgs(base, rest); // also reads the properties files, as the CLI does
+        fileProps = fileProperties(false);
+        base.props = new Properties();
+        base.props.putAll(fileProps); // so that the CLI does not read the files again
+        applyArgs(base, rest);
         if (adapter != null && base.solvername.equals(Utils.TEST_SOLVER)) {
             throw new IllegalArgumentException("If you specify an adapter, you must also specify a solver");
         }
         defaultAdapter = adapter;
-        fileProps = base.props;
         base.log.clearListeners();
         base.log.addListener(forwarder);
     }
@@ -119,7 +130,7 @@ final class SessionImpl implements SmtSession {
 
     @Override
     public void reload() {
-        fileProps = base.readProperties();
+        fileProps = fileProperties(true);
     }
 
     @Override
