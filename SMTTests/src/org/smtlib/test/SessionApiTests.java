@@ -5,6 +5,10 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -22,15 +26,14 @@ import org.smtlib.IExpr;
 import org.smtlib.IParser;
 import org.smtlib.IResponse;
 import org.smtlib.Log;
-import org.smtlib.RunOptions;
 import org.smtlib.RunResult;
-import org.smtlib.SessionOptions;
 import org.smtlib.SmtSession;
 import org.smtlib.SolverHandle;
+import org.smtlib.SolverCapabilities.Capability;
+import org.smtlib.SolverCapabilities.Support;
 import org.smtlib.SolverInfo;
 import org.smtlib.SolverStartException;
 import org.smtlib.SolverStartException.Reason;
-import org.smtlib.StartOptions;
 
 /** The session API (#260): SmtSession, SolverHandle and their supporting types */
 public class SessionApiTests {
@@ -92,7 +95,7 @@ public class SessionApiTests {
     public void testSolverRunsAScript() throws Exception {
         try (SolverHandle h = session.start("test")) {
             Assert.assertEquals(SolverHandle.State.READY, h.state());
-            RunResult r = h.run(SCRIPT, "t.smt2", RunOptions.defaults());
+            RunResult r = h.run(SCRIPT, "t.smt2", false, null);
             Assert.assertEquals(r.errors().toString(), 0, r.exitCode());
             Assert.assertEquals(4, r.executed().size());
             Assert.assertEquals(CheckSatOutcome.UNKNOWN, h.lastCheckSat());
@@ -108,12 +111,12 @@ public class SessionApiTests {
         // (assert y) gets an error response; the last command does not parse
         String text = "(set-logic QF_LIA)(assert y)(declare-fun x () Int)(check-sat)(assert";
         List<String> seen = new ArrayList<>();
-        RunOptions.CommandListener l = new RunOptions.CommandListener() {
+        SolverHandle.CommandListener l = new SolverHandle.CommandListener() {
             @Override public void executed(ICommand c, IResponse r) { seen.add(r.isError() ? "error" : "ok"); }
             @Override public void rejected(ICommand c, IResponse.IError e) { seen.add("rejected"); }
         };
         try (SolverHandle h = session.start("test")) {
-            RunResult r = h.run(text, null, RunOptions.defaults().withListener(l));
+            RunResult r = h.run(text, null, false, l);
             Assert.assertEquals(1, r.exitCode());
             Assert.assertEquals(2, r.errors().size());
             Assert.assertFalse(r.stopped());
@@ -121,7 +124,7 @@ public class SessionApiTests {
         }
         seen.clear();
         try (SolverHandle h = session.start("test")) {
-            RunResult r = h.run(text, null, RunOptions.defaults().withListener(l).withStopAtFirstError(true));
+            RunResult r = h.run(text, null, true, l);
             Assert.assertTrue(r.stopped());
             Assert.assertEquals(List.of("ok", "error"), seen);
         }
@@ -143,7 +146,7 @@ public class SessionApiTests {
     @Test
     public void exitCommandEndsTheHandle() throws Exception {
         SolverHandle h = session.start("test");
-        h.run("(exit)(set-logic QF_LIA)", null, RunOptions.defaults());
+        h.run("(exit)(set-logic QF_LIA)", null, false, null);
         Assert.assertEquals(SolverHandle.State.EXITED, h.state());
         Assert.assertTrue(h.push(1).isError());
         Assert.assertTrue(session.handles().isEmpty());
@@ -168,7 +171,8 @@ public class SessionApiTests {
     @Test
     public void sessionListenerGetsParseErrors() throws Exception {
         List<String> errors = new ArrayList<>();
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withListener(new Collect(errors)))) {
+        try (SmtSession s = SmtSession.open()) {
+            s.addListener(new Collect(errors));
             s.parser("(assert", null).parseCommand();
             Assert.assertFalse(errors.isEmpty());
         }
@@ -192,16 +196,16 @@ public class SessionApiTests {
 
     @Test
     public void knownSolverWithMissingExecutableIsNotFound() throws Exception {
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withProperties(
-                props(PREFIX + "ghost.exec", tmp.getRoot() + "/ghost-1.0")))) {
+        try (SmtSession s = SmtSession.open()) {
+            s.setProperties(props(PREFIX + "ghost.exec", tmp.getRoot() + "/ghost-1.0"));
             Assert.assertEquals(Reason.NOT_FOUND, s.describe("ghost").problem());
         }
     }
 
     @Test
     public void missingAdapterClassIsReported() throws Exception {
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withProperties(
-                props(PREFIX + "odd.adapter", "no.such.Adapter")))) {
+        try (SmtSession s = SmtSession.open()) {
+            s.setProperties(props(PREFIX + "odd.adapter", "no.such.Adapter"));
             Assert.assertEquals(Reason.ADAPTER_MISSING, s.describe("odd").problem());
             try {
                 s.start("odd");
@@ -213,34 +217,133 @@ public class SessionApiTests {
     }
 
     @Test
-    public void aliasesResolveToTheirTarget() throws Exception {
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withProperties(
-                props(PREFIX + "checker.alias", "middle", PREFIX + "middle.alias", "test")))) {
-            SolverInfo i = s.describe("checker");
-            Assert.assertEquals("test", i.canonicalName());
-            Assert.assertTrue(i.usable());
-            try (SolverHandle h = s.start("checker")) {
-                Assert.assertEquals(0, h.run(SCRIPT, null, RunOptions.defaults()).exitCode());
+    public void architectureKeyOverridesPlatformKey() throws Exception {
+        String root = tmp.getRoot().getPath();
+        try (SmtSession s = SmtSession.open()) {
+            s.setProperties(props(
+                PREFIX + "multi.exec", root + "/plain",
+                PREFIX + "multi.exec." + platform(), root + "/os",
+                PREFIX + "multi.exec." + platform() + "-" + arch(), root + "/arch"));
+            Assert.assertEquals(root + "/arch", s.describe("multi").executable());
+        }
+    }
+
+    /** #259 rules: adapter, command and capabilities from the most specific level; the executable is not
+     *  inherited; a family or series picks its default version by .exec */
+    @Test
+    public void namesResolveThroughTheirLevels() throws Exception {
+        String cvc5 = "org.smtlib.solvers.Solver_cvc5";
+        String recent = "org.smtlib.solvers.Solver_z3_recent";
+        try (SmtSession s = SmtSession.open()) {
+            s.setSolverDir(tmp.getRoot().getPath());
+            s.setProperties(props(
+                    PREFIX + "fam.adapter", cvc5,
+                    PREFIX + "fam.exec", "fam-1.0",
+                    PREFIX + "fam.capabilities", "strings,proofs",
+                    PREFIX + "fam-1.adapter", recent,
+                    PREFIX + "fam-1.exec", "fam-1.4",
+                    PREFIX + "fam-1.command", "java,-jar,%exec%",
+                    PREFIX + "fam-1.capabilities", "-strings,datatypes"));
+            SolverInfo i = s.describe("fam-1.2.3");
+            Assert.assertEquals(recent, i.adapterClass());
+            Assert.assertTrue(i.executable(), i.executable().endsWith("/fam-1.2.3"));
+            Assert.assertEquals(List.of("java", "-jar", i.executable()), i.command());
+            Assert.assertEquals(Reason.NOT_FOUND, i.problem());
+            Assert.assertEquals(Map.of(Capability.STRINGS, Support.NO, Capability.DATATYPES, Support.YES,
+                    Capability.PROOFS, Support.YES, Capability.FLOATING_POINT, Support.UNKNOWN), i.capabilities());
+            i = s.describe("fam-2.0");
+            Assert.assertEquals(cvc5, i.adapterClass());
+            Assert.assertNull(i.command());
+            Assert.assertEquals(Support.YES, i.capabilities().get(Capability.STRINGS));
+            Assert.assertTrue(s.describe("fam").executable().endsWith("/fam-1.0"));
+            Assert.assertTrue(s.describe("fam-1").executable().endsWith("/fam-1.4"));
+            // a class at an intermediate level comes before a property at a less specific one
+            Assert.assertEquals("org.smtlib.solvers.Solver_yices2_2_6", s.describe("yices2-2.6.9").adapterClass());
+            // a name with no entries and no class at any level is unknown
+            Assert.assertEquals(Reason.UNKNOWN_SOLVER, s.describe("famx-1.0").problem());
+            Assert.assertEquals(Reason.NOT_FOUND, s.describe("fam-9").problem());
+        }
+    }
+
+    @Test
+    public void platformKeyOverridesPlainKeyForEveryProperty() throws Exception {
+        try (SmtSession s = SmtSession.open()) {
+            s.setProperties(props(
+                    PREFIX + "plat.adapter", "org.smtlib.solvers.Solver_cvc5",
+                    PREFIX + "plat.adapter." + platform(), "org.smtlib.solvers.Solver_z3_recent",
+                    PREFIX + "plat.capabilities", "strings",
+                    PREFIX + "plat.capabilities." + platform() + "-" + arch(), "-strings"));
+            SolverInfo i = s.describe("plat-1.0");
+            Assert.assertEquals("org.smtlib.solvers.Solver_z3_recent", i.adapterClass());
+            Assert.assertEquals(Support.NO, i.capabilities().get(Capability.STRINGS));
+        }
+    }
+
+    /** An executable with no solver name belongs to the default solver; with test as the default, it is an error */
+    @Test
+    public void executableWithoutNameBelongsToTheDefaultSolver() throws Exception {
+        Assume.assumeFalse("shell scripts", WINDOWS);
+        File echo = script("echoing", "while read line; do echo success; done");
+        try (SmtSession s = SmtSession.open()) {
+            Assume.assumeTrue("a default solver is configured", s.defaultSolver().equals("test"));
+            try {
+                s.start(null, echo.getPath());
+                Assert.fail("started");
+            } catch (SolverStartException e) {
+                Assert.assertEquals(Reason.UNKNOWN_SOLVER, e.reason());
+            }
+        }
+        try (SmtSession s = SmtSession.open("--solver", "quiet-1.0")) {
+            try (SolverHandle h = s.start(null, echo.getPath())) {
+                Assert.assertEquals("quiet-1.0", h.info().name());
+                Assert.assertEquals(echo.getPath(), h.info().executable());
+            }
+            Assert.assertEquals(0, s.liveProcesses());
+        }
+        try (SmtSession s = SmtSession.open("--solver", "quiet-1.0", "--exec", echo.getPath())) {
+            try (SolverHandle h = s.start(null)) {
+                Assert.assertEquals(echo.getPath(), h.info().executable());
             }
         }
     }
 
+    /** #260 decision 18: a session's factories, printer and parsers are used from many threads at once, each
+     *  thread also running its own solver */
     @Test
-    public void aliasCycleIsReported() throws Exception {
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withProperties(
-                props(PREFIX + "a.alias", "b", PREFIX + "b.alias", "a")))) {
-            Assert.assertEquals(Reason.UNKNOWN_SOLVER, s.describe("a").problem());
-        }
-    }
-
-    @Test
-    public void architectureKeyOverridesPlatformKey() throws Exception {
-        String root = tmp.getRoot().getPath();
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withProperties(props(
-                PREFIX + "multi.exec", root + "/plain",
-                PREFIX + "multi.exec." + platform(), root + "/os",
-                PREFIX + "multi.exec." + platform() + "-" + arch(), root + "/arch")))) {
-            Assert.assertEquals(root + "/arch", s.describe("multi").executable());
+    public void factoriesAndParsersAreSharedAcrossThreads() throws Exception {
+        int threads = 8;
+        int rounds = 500;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<String>> results = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                int id = t;
+                results.add(pool.submit(() -> {
+                    IExpr.IFactory f = session.exprs();
+                    try (SolverHandle h = session.start("test")) {
+                        if (h.run("(set-logic QF_LIA)", null, false, null).exitCode() != 0) return "set-logic failed";
+                        for (int i = 0; i < rounds; i++) {
+                            String name = "x" + id + "_" + i;
+                            IExpr e = f.fcn(f.symbol("+"), f.numeral(i), f.symbol(name));
+                            String expected = "(+ " + i + " " + name + ")";
+                            String printed = session.printer().toString(e);
+                            if (!expected.equals(printed)) return "built " + printed + ", expected " + expected;
+                            IExpr parsed = session.parser(expected, null).parseExpr();
+                            String reprinted = session.printer().toString(parsed);
+                            if (!expected.equals(reprinted)) return "parsed " + reprinted + ", expected " + expected;
+                            if (i % 50 == 0) {
+                                RunResult r = h.run("(push 1)(declare-fun " + name + " () Int)(assert (> " + expected
+                                        + " 0))(check-sat)(pop 1)", null, false, null);
+                                if (r.exitCode() != 0) return "run: " + r.errors();
+                            }
+                        }
+                    }
+                    return null;
+                }));
+            }
+            for (Future<String> r : results) Assert.assertNull(r.get(50, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
         }
     }
 
@@ -249,7 +352,8 @@ public class SessionApiTests {
         Assume.assumeFalse("shell scripts", WINDOWS);
         script("fake-1.2", "exit 0");
         File plain = tmp.newFile("plain-3.4");
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withSolverDir(tmp.getRoot().getPath()))) {
+        try (SmtSession s = SmtSession.open()) {
+            s.setSolverDir(tmp.getRoot().getPath());
             SolverInfo i = s.describe("fake-1.2");
             Assert.assertTrue(i.whyNot(), i.usable());
             Assert.assertEquals(new File(tmp.getRoot(), "fake-1.2").getPath(), new File(i.executable()).getPath());
@@ -260,27 +364,14 @@ public class SessionApiTests {
     }
 
     @Test
-    public void childInheritsSettingsAndCanOverrideThem() throws Exception {
-        Assume.assumeFalse("shell scripts", WINDOWS);
-        script("fake-1.2", "exit 0");
-        try (SmtSession s = SmtSession.open(SessionOptions.defaults().withSolverDir(tmp.getRoot().getPath()))) {
-            SmtSession c = s.child(SessionOptions.defaults());
-            Assert.assertEquals(tmp.getRoot().getPath(), c.solverDir());
-            Assert.assertTrue(c.describe("fake-1.2").usable());
-            SmtSession d = s.child(SessionOptions.defaults().withSolverDir(tmp.newFolder("empty").getPath()));
-            Assert.assertFalse(d.describe("fake-1.2").usable());
-        }
-    }
-
-    @Test
     public void invalidArgumentsAreRejected() {
         try {
-            SmtSession.open(SessionOptions.fromArgs("--no-such-option"));
+            SmtSession.open("--no-such-option");
             Assert.fail("opened");
         } catch (IllegalArgumentException e) {
             Assert.assertNotNull(e.getMessage());
         }
-        try (SmtSession s = SmtSession.open(SessionOptions.fromArgs("--solver", "z3-4.16.0", "--timeout", "3"))) {
+        try (SmtSession s = SmtSession.open("--solver", "z3-4.16.0", "--timeout", "3")) {
             Assert.assertEquals("z3-4.16.0", s.defaultSolver());
         }
     }
@@ -300,13 +391,12 @@ public class SessionApiTests {
 
     @Test
     public void closedSessionRefusesStarts() throws Exception {
-        SmtSession c = session.child(SessionOptions.defaults());
-        SolverHandle h = c.start("test");
+        SolverHandle h = session.start("test");
         session.close();
         Assert.assertEquals(SolverHandle.State.CANCELLED, h.state());
-        Assert.assertTrue(c.isClosed());
+        Assert.assertTrue(session.isClosed());
         try {
-            c.start("test");
+            session.start("test");
             Assert.fail("started");
         } catch (SolverStartException e) {
             Assert.assertEquals(Reason.CANCELLED, e.reason());
@@ -339,13 +429,13 @@ public class SessionApiTests {
         return "6" + (System.nanoTime() % 100000);
     }
 
-    /** Starts the solver in a child session and runs check-sat in another thread; once the solver's sleep
-     *  process runs, cancels the child session. Returns the start's failure reason or check-sat's outcome. */
+    /** Starts the solver and runs check-sat in another thread; once the solver's sleep process runs, cancels
+     *  everything in the session. Returns the start's failure reason or check-sat's outcome. */
     private Object cancelWhileRunning(File solver, String marker) throws Exception {
         AtomicReference<Object> outcome = new AtomicReference<>();
-        SmtSession c = session.child(SessionOptions.defaults());
+        SmtSession c = session;
         Thread t = new Thread(() -> {
-            try (SolverHandle h = c.start(solver.getName(), StartOptions.defaults().withExecutable(solver.getPath()))) {
+            try (SolverHandle h = c.start(solver.getName(), solver.getPath())) {
                 outcome.set(h.outcomeOf(h.check_sat()));
             } catch (SolverStartException e) {
                 outcome.set(e.reason());
@@ -376,11 +466,13 @@ public class SessionApiTests {
     public void realSolverAnswersFollowUpQueries() throws Exception {
         String z3 = z3();
         Assume.assumeTrue("z3-4.16.0 not present", z3 != null);
+        session.close();
+        session = SmtSession.open("--timeout", "10");
         SolverInfo i = session.describe(z3);
         Assert.assertTrue(i.whyNot(), i.usable());
-        try (SolverHandle h = session.start(z3, StartOptions.defaults().withTimeout(10.0))) {
+        try (SolverHandle h = session.start(z3)) {
             RunResult r = h.run("(set-option :produce-models true)(set-logic QF_LIA)(declare-fun x () Int)"
-                    + "(assert (and (> x 4) (< x 6)))(check-sat)", null, RunOptions.defaults());
+                    + "(assert (and (> x 4) (< x 6)))(check-sat)", null, false, null);
             Assert.assertEquals(r.errors().toString(), 0, r.exitCode());
             Assert.assertEquals(CheckSatOutcome.SAT, h.lastCheckSat());
             IResponse v = h.get_value(session.exprs().symbol("x"));

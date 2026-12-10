@@ -41,9 +41,19 @@ public interface SolverHandle extends ISolverCommands, AutoCloseable {
     /** Executes the script's commands, stopping at the first error (as {@link ICommand.IScript#execute}) */
     IResponse execute(ICommand.IScript script);
 
-    /** Parses and runs command text: each command is parsed, validated (if asked), sent, and reported to the
-     *  listener; the run stops at an exit command, at cancel, and (if asked) at the first error */
-    RunResult run(String text, /*@Nullable*/ String sourceName, RunOptions options);
+    /** Told of each command run and its response, and of each error found before a command could run */
+    interface CommandListener {
+        /** The command was sent to the solver (or the test solver) and gave the response */
+        void executed(ICommand command, IResponse response);
+        /** The text could not be parsed, or the command (null if it could not be parsed) failed validation */
+        default void rejected(/*@Nullable*/ ICommand command, IResponse.IError error) {}
+    }
+
+    /** Parses and runs command text, as the command line does: each command is parsed, validated, sent, and
+     *  reported to the listener (if not null). The run continues after errors unless stopAtFirstError is set
+     *  (for follow-up queries), and stops at an exit command and at cancel. */
+    RunResult run(String text, /*@Nullable*/ String sourceName, boolean stopAtFirstError,
+            /*@Nullable*/ CommandListener listener);
 
     /** The outcome of the last check-sat, while the assertions it concerns are unchanged; else null */
     /*@Nullable*/ CheckSatOutcome lastCheckSat();

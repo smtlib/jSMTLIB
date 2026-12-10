@@ -6,34 +6,27 @@ package org.smtlib;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Function;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** The implementation of {@link SmtSession} (#260) over {@link SMT.Configuration}: each start uses a clone of the
- *  session's base configuration, with the session's settings and properties applied. */
+ *  session's base configuration, with the session's properties. */
 final class SessionImpl implements SmtSession {
 
-    /** The suffix of an alias property: {@code org.smtlib.solver_<name>.alias=<other name>} */
-    static final String PROPS_ALIAS_SUFFIX = ".alias";
-
-    private static final String[] NAME_SUFFIXES = { Utils.PROPS_EXEC_SUFFIX, Utils.PROPS_ADAPTER_SUFFIX,
-            Utils.PROPS_COMMAND_SUFFIX, SolverCapabilities.PROPS_CAPABILITIES_SUFFIX, PROPS_ALIAS_SUFFIX };
-
-    private final /*@Nullable*/ SessionImpl parent;
-    private volatile SessionOptions options;
-    /** The configuration the session's parsers use and each start clones; logs through {@link #forwarder} */
+    /** The configuration the session's parsers use and each start clones; logs to {@link #listeners} */
     private final SMT.Configuration base;
-    /** The properties read from the files (the root's; a child uses its parent's) */
+    /** The properties read from the files */
     private volatile Properties fileProps;
+    private volatile /*@Nullable*/ Properties overlay = null;
+    private volatile /*@Nullable*/ String solverDir = null;
+    private final List<Log.IListener> listeners = new CopyOnWriteArrayList<>();
 
-    private final Set<SessionImpl> children = new LinkedHashSet<>();
     private final Set<SolverHandleImpl> handles = new LinkedHashSet<>();
     private final Set<Starting> starting = new LinkedHashSet<>();
     private boolean closed = false;
@@ -45,22 +38,10 @@ final class SessionImpl implements SmtSession {
         Starting(ISolver solver) { this.solver = solver; }
     }
 
-    SessionImpl(/*@Nullable*/ SessionImpl parent, SessionOptions options) {
-        this.parent = parent;
-        this.options = options;
-        if (parent == null) {
-            base = new SMT.Configuration();
-            applyArgs(base, options.args()); // also reads the properties files, as the CLI does
-            fileProps = base.props;
-        } else {
-            try {
-                base = parent.base.clone();
-            } catch (CloneNotSupportedException e) {
-                throw new IllegalStateException(e);
-            }
-            if (!options.args().isEmpty()) applyArgs(base, options.args());
-            fileProps = parent.fileProps;
-        }
+    SessionImpl(List<String> args) {
+        base = new SMT.Configuration();
+        applyArgs(base, args); // also reads the properties files, as the CLI does
+        fileProps = base.props;
         base.log.clearListeners();
         base.log.addListener(forwarder);
     }
@@ -90,88 +71,64 @@ final class SessionImpl implements SmtSession {
         }
         if (r != 0) {
             throw new IllegalArgumentException(capture.first != null ? capture.first
-                    : "not valid session options: " + args);
+                    : "not valid session arguments: " + args);
         }
     }
 
     // Settings
 
     @Override
-    public SmtSession child(SessionOptions overrides) {
-        synchronized (this) {
-            if (closed) throw new IllegalStateException("the session is closed");
-            SessionImpl c = new SessionImpl(this, overrides);
-            children.add(c);
-            return c;
-        }
-    }
-
-    @Override
-    public SessionOptions options() {
-        return options;
-    }
-
-    @Override
-    public void update(SessionOptions options) {
-        this.options = options;
-    }
-
-    @Override
-    public void reload() {
-        SessionImpl root = this;
-        while (root.parent != null) root = root.parent;
-        Properties p = root.base.readProperties();
-        root.setFileProps(p);
-    }
-
-    private void setFileProps(Properties p) {
-        fileProps = p;
-        List<SessionImpl> cs;
-        synchronized (this) {
-            cs = new ArrayList<>(children);
-        }
-        for (SessionImpl c : cs) c.setFileProps(p);
-    }
-
-    /** The first non-null value of the setting, from this session up through its ancestors; else null */
-    private <T> /*@Nullable*/ T setting(Function<SessionOptions, T> getter) {
-        for (SessionImpl s = this; s != null; s = s.parent) {
-            T v = getter.apply(s.options);
-            if (v != null) return v;
-        }
-        return null;
+    public void setSolverDir(/*@Nullable*/ String dir) {
+        solverDir = dir;
     }
 
     @Override
     public /*@Nullable*/ String solverDir() {
-        String dir = setting(SessionOptions::solverDir);
+        String dir = solverDir;
         return dir != null ? dir : System.getenv("SMT_SOLVER_DIR");
     }
 
     @Override
-    public /*@Nullable*/ String defaultSolver() {
+    public void setProperties(/*@Nullable*/ Properties props) {
+        Properties copy = null;
+        if (props != null) {
+            copy = new Properties();
+            copy.putAll(props);
+        }
+        overlay = copy;
+    }
+
+    @Override
+    public void reload() {
+        fileProps = base.readProperties();
+    }
+
+    @Override
+    public String defaultSolver() {
         return base.solvername;
     }
 
-    /** The properties in effect: the files', with each session's own properties laid over them, from the root
-     *  down, and then each {@code <key>.<os>-<arch>} entry taking the place of {@code <key>.<os>} */
+    @Override
+    public void addListener(Log.IListener listener) {
+        listeners.add(listener);
+    }
+
+    @Override
+    public void removeListener(Log.IListener listener) {
+        listeners.remove(listener);
+    }
+
+    /** The properties in effect: the files', with the session's own laid over them */
     Properties properties() {
         Properties p = new Properties();
         p.putAll(fileProps);
-        List<SessionImpl> chain = new ArrayList<>();
-        for (SessionImpl s = this; s != null; s = s.parent) chain.add(0, s);
-        for (SessionImpl s : chain) {
-            Properties own = s.options.properties();
-            if (own != null) p.putAll(own);
-        }
-        String platform = SMT.platformName();
-        String suffix = "." + platform + "-" + archName();
-        for (String key : p.stringPropertyNames()) {
-            if (key.endsWith(suffix)) {
-                p.setProperty(key.substring(0, key.length() - suffix.length()) + "." + platform, p.getProperty(key));
-            }
-        }
+        Properties own = overlay;
+        if (own != null) p.putAll(own);
         return p;
+    }
+
+    private SolverNames names(Properties props) {
+        return new SolverNames(props, SMT.platformName(), archName(), SolverResolver::forName);
     }
 
     /** The processor architecture as platform-qualified property keys name it: arm64, x64, or the JVM's name */
@@ -228,7 +185,7 @@ final class SessionImpl implements SmtSession {
         for (String key : props.stringPropertyNames()) {
             if (!key.startsWith(Utils.PROPS_SOLVER_PREFIX)) continue;
             String rest = key.substring(Utils.PROPS_SOLVER_PREFIX.length());
-            for (String suffix : NAME_SUFFIXES) {
+            for (String suffix : SolverNames.SUFFIXES) {
                 int k = rest.lastIndexOf(suffix);
                 if (k > 0 && (rest.length() == k + suffix.length() || rest.charAt(k + suffix.length()) == '.')) {
                     names.add(rest.substring(0, k));
@@ -257,44 +214,35 @@ final class SessionImpl implements SmtSession {
     }
 
     SolverInfo describe(String name, /*@Nullable*/ String executable, Properties props) {
-        Map<SolverCapabilities.Capability, SolverCapabilities.Support> caps =
-                new EnumMap<>(SolverCapabilities.Capability.class);
-        String canonical = name;
-        Set<String> seen = new LinkedHashSet<>();
-        String alias;
-        while ((alias = props.getProperty(Utils.PROPS_SOLVER_PREFIX + canonical + PROPS_ALIAS_SUFFIX)) != null
-                && !alias.isBlank()) {
-            if (!seen.add(canonical)) {
-                return new SolverInfo(name, canonical, null, null, null, SolverStartException.Reason.UNKNOWN_SOLVER,
-                        "the aliases of " + name + " form a cycle: " + seen, Map.copyOf(caps));
-            }
-            canonical = alias.trim();
-        }
-        for (SolverCapabilities.Capability c : SolverCapabilities.Capability.values()) {
-            caps.put(c, SolverCapabilities.supports(props, canonical, c));
-        }
-        Map<SolverCapabilities.Capability, SolverCapabilities.Support> capabilities = Map.copyOf(caps);
-        SolverResolver.Resolution r;
+        SolverNames.Resolution r;
         try {
-            r = SolverResolver.resolve(props, canonical, executable, SMT.platformName(), solverDir(),
-                    SolverResolver::forName);
+            r = names(props).resolve(name, executable);
         } catch (ISolver.CreationException e) {
-            return new SolverInfo(name, canonical, null, null, null, SolverStartException.Reason.ADAPTER_MISSING,
-                    e.getMessage(), capabilities);
+            return new SolverInfo(name, null, null, null, SolverStartException.Reason.ADAPTER_MISSING,
+                    e.getMessage(), names(props).capabilities(name));
         }
-        String exec = r.executable();
-        List<String> command = r.command() == null ? null : List.of(r.command());
+        String dir = solverDir();
+        String exec = r.executable() == null ? null : SMT.resolveExecutablePath(r.executable(), dir);
+        List<String> command = null;
+        if (r.command() != null) {
+            List<String> c = new ArrayList<>(r.command());
+            if (exec != null) {
+                if (c.contains("%exec%")) c.replaceAll(w -> w.equals("%exec%") ? exec : w);
+                else c.set(0, exec);
+            }
+            command = List.copyOf(c);
+        }
         SolverStartException.Reason problem = null;
         String whyNot = null;
-        if (!canonical.equals(Utils.TEST_SOLVER)) {
-            boolean known = executable != null || hasEntries(props, canonical)
-                    || SolverResolver.forName("org.smtlib.solvers.Solver_"
-                            + canonical.replace('-', '_').replace('.', '_')) != null;
+        if (!name.equals(Utils.TEST_SOLVER)) {
             boolean execIsLaunched = command == null || command.get(0).equals(exec);
-            if (exec != null && !exists(exec)) {
-                problem = known ? SolverStartException.Reason.NOT_FOUND : SolverStartException.Reason.UNKNOWN_SOLVER;
-                whyNot = known ? "the executable of " + name + " is not found: " + exec
-                        : "no solver is known by the name " + name + " (no executable " + exec + ")";
+            // A name with no entries or class at any level is still known if an executable of that name exists
+            if (!r.known() && (exec == null || !exists(exec))) {
+                problem = SolverStartException.Reason.UNKNOWN_SOLVER;
+                whyNot = "no solver is known by the name " + name;
+            } else if (exec != null && !exists(exec)) {
+                problem = SolverStartException.Reason.NOT_FOUND;
+                whyNot = "the executable of " + name + " is not found: " + exec;
             } else if (exec != null && execIsLaunched && !executable(exec)) {
                 problem = SolverStartException.Reason.NOT_EXECUTABLE;
                 whyNot = "the executable of " + name + " cannot be executed: " + exec;
@@ -303,26 +251,14 @@ final class SessionImpl implements SmtSession {
                 whyNot = "the launcher of " + name + " is not found: " + command.get(0);
             }
         }
-        return new SolverInfo(name, canonical, r.adapterClassName(), exec, command, problem, whyNot, capabilities);
-    }
-
-    /** Whether the properties have an entry for exactly this solver name */
-    private static boolean hasEntries(Properties props, String name) {
-        for (String key : props.stringPropertyNames()) {
-            if (!key.startsWith(Utils.PROPS_SOLVER_PREFIX)) continue;
-            String rest = key.substring(Utils.PROPS_SOLVER_PREFIX.length());
-            for (String suffix : NAME_SUFFIXES) {
-                if (rest.equals(name + suffix) || rest.startsWith(name + suffix + ".")) return true;
-            }
-        }
-        return false;
+        return new SolverInfo(name, r.adapterClassName(), exec, command, problem, whyNot, r.capabilities());
     }
 
     /** The file a resolved executable names: the path, else (for a simple name) the file found on the PATH;
      *  on Windows also with .exe; null if there is none */
     private static /*@Nullable*/ File file(String exec) {
-        File f = new File(exec);
-        if (isFile(f) != null) return isFile(f);
+        File f = isFile(new File(exec));
+        if (f != null) return f;
         if (exec.indexOf('/') >= 0 || exec.indexOf(File.separatorChar) >= 0) return null;
         String path = System.getenv("PATH");
         if (path == null) return null;
@@ -355,15 +291,25 @@ final class SessionImpl implements SmtSession {
     // Solvers
 
     @Override
-    public SolverHandle start(String solverName) throws SolverStartException {
-        return start(solverName, StartOptions.defaults());
+    public SolverHandle start(/*@Nullable*/ String solverName) throws SolverStartException {
+        if (solverName == null) return startNamed(base.solvername, base.executable);
+        return startNamed(solverName, null);
     }
 
     @Override
-    public SolverHandle start(String solverName, StartOptions overrides) throws SolverStartException {
+    public SolverHandle start(/*@Nullable*/ String solverName, String executable) throws SolverStartException {
+        if (solverName == null && base.solvername.equals(Utils.TEST_SOLVER)) {
+            throw new SolverStartException(SolverStartException.Reason.UNKNOWN_SOLVER,
+                    "an executable was given but no solver name (the default solver is test, which runs no executable)",
+                    null);
+        }
+        return startNamed(solverName == null ? base.solvername : solverName, executable);
+    }
+
+    private SolverHandle startNamed(String name, /*@Nullable*/ String executable) throws SolverStartException {
         if (isClosed()) throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the session is closed", null);
         Properties props = properties();
-        SolverInfo info = describe(solverName, overrides.executable(), props);
+        SolverInfo info = describe(name, executable, props);
         if (info.problem() != null) throw new SolverStartException(info.problem(), info.whyNot(), info);
 
         SMT.Configuration config;
@@ -373,23 +319,10 @@ final class SessionImpl implements SmtSession {
             throw new IllegalStateException(e);
         }
         config.props = props;
-        config.solvername = info.canonicalName();
+        config.solvername = name;
         config.executable = info.executable();
-        Double timeout = overrides.timeout() != null ? overrides.timeout() : setting(SessionOptions::timeout);
-        if (timeout != null) config.timeout = timeout;
-        Double total = overrides.timeoutTotal() != null ? overrides.timeoutTotal() : setting(SessionOptions::timeoutTotal);
-        if (total != null) config.timeoutTotal = total;
-        Integer seed = overrides.seed() != null ? overrides.seed() : setting(SessionOptions::seed);
-        if (seed != null) config.seed = seed;
-        if (overrides.logfile() != null) config.logfile = overrides.logfile();
-        if (overrides.listener() != null) config.log.addListener(overrides.listener());
 
-        ISolver solver;
-        try {
-            solver = config.createSolver(info.canonicalName(), info.executable());
-        } catch (ISolver.CreationException e) {
-            throw new SolverStartException(SolverStartException.Reason.ADAPTER_MISSING, e.getMessage(), info, e);
-        }
+        ISolver solver = construct(config, info);
         Starting s = new Starting(solver);
         synchronized (this) {
             if (closed) throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the session is closed", info);
@@ -407,12 +340,12 @@ final class SessionImpl implements SmtSession {
         }
         if (s.cancelled) {
             SolverHandleImpl.endTree(solver);
-            throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the start of " + solverName + " was cancelled", info);
+            throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the start of " + name + " was cancelled", info);
         }
         if (r.isError()) {
             SolverHandleImpl.endTree(solver);
             throw new SolverStartException(SolverStartException.Reason.FAILED_TO_START,
-                    solverName + " failed to start: " + ((IResponse.IError) r).errorMsg(), info);
+                    name + " failed to start: " + ((IResponse.IError) r).errorMsg(), info);
         }
         SolverHandleImpl h = new SolverHandleImpl(this, solver, config, info);
         synchronized (this) {
@@ -425,59 +358,64 @@ final class SessionImpl implements SmtSession {
         throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the session was closed during the start", info);
     }
 
+    /** Constructs the adapter, as {@link SMT.Configuration#createSolver} does, with what the session resolved */
+    private static ISolver construct(SMT.Configuration config, SolverInfo info) throws SolverStartException {
+        Class<?> adapter = SolverResolver.forName(info.adapterClass());
+        if (adapter == null) {
+            throw new SolverStartException(SolverStartException.Reason.ADAPTER_MISSING,
+                    "Could not find the adapter class " + info.adapterClass(), info);
+        }
+        try {
+            if (info.command() == null) {
+                return (ISolver) adapter.getConstructor(SMT.Configuration.class, String.class)
+                        .newInstance(config, info.executable());
+            }
+            return (ISolver) adapter.getConstructor(SMT.Configuration.class, String[].class)
+                    .newInstance(config, info.command().toArray(String[]::new));
+        } catch (NoSuchMethodException | IllegalAccessException | InstantiationException e) {
+            throw new SolverStartException(SolverStartException.Reason.ADAPTER_MISSING,
+                    "Could not construct the adapter " + info.adapterClass() + ": " + e, info, e);
+        } catch (InvocationTargetException e) {
+            throw new SolverStartException(SolverStartException.Reason.ADAPTER_MISSING,
+                    "The constructor of " + info.adapterClass() + " failed: " + e.getCause(), info, e);
+        }
+    }
+
     /** Called by a handle that has ended */
     synchronized void ended(SolverHandleImpl h) {
         handles.remove(h);
     }
 
     @Override
-    public List<SolverHandle> handles() {
-        List<SolverHandle> list = new ArrayList<>();
-        List<SessionImpl> cs;
-        synchronized (this) {
-            list.addAll(handles);
-            cs = new ArrayList<>(children);
-        }
-        for (SessionImpl c : cs) list.addAll(c.handles());
-        return list;
+    public synchronized List<SolverHandle> handles() {
+        return new ArrayList<>(handles);
     }
 
     @Override
     public void cancelAll() {
         List<SolverHandleImpl> hs;
         List<Starting> ss;
-        List<SessionImpl> cs;
         synchronized (this) {
             hs = new ArrayList<>(handles);
             ss = new ArrayList<>(starting);
-            cs = new ArrayList<>(children);
         }
         for (Starting s : ss) {
             s.cancelled = true;
             SolverHandleImpl.endTree(s.solver);
         }
         for (SolverHandleImpl h : hs) h.cancel();
-        for (SessionImpl c : cs) c.cancelAll();
     }
 
     @Override
     public void close() {
         List<SolverHandleImpl> hs;
-        List<SessionImpl> cs;
         synchronized (this) {
             if (closed) return;
             closed = true;
             hs = new ArrayList<>(handles);
-            cs = new ArrayList<>(children);
         }
         cancelAll();
-        for (SessionImpl c : cs) c.close();
         for (SolverHandleImpl h : hs) h.waitForEnd(2000);
-        if (parent != null) {
-            synchronized (parent) {
-                parent.children.remove(this);
-            }
-        }
     }
 
     @Override
@@ -486,36 +424,25 @@ final class SessionImpl implements SmtSession {
     }
 
     @Override
-    public int liveProcesses() {
+    public synchronized int liveProcesses() {
         int n = 0;
-        List<SessionImpl> cs;
-        synchronized (this) {
-            for (SolverHandleImpl h : handles) if (h.processAlive()) n++;
-            for (Starting s : starting) if (SolverHandleImpl.processAlive(s.solver)) n++;
-            cs = new ArrayList<>(children);
-        }
-        for (SessionImpl c : cs) n += c.liveProcesses();
+        for (SolverHandleImpl h : handles) if (h.processAlive()) n++;
+        for (Starting s : starting) if (SolverHandleImpl.processAlive(s.solver)) n++;
         return n;
     }
 
     // Logging
 
-    /** The listeners of this session's settings, then its ancestors' */
+    /** Passes what the session's configurations log to the session's listeners */
     private final Log.IListener forwarder = new Log.IListener() {
-        private void each(java.util.function.Consumer<Log.IListener> action) {
-            for (SessionImpl s = SessionImpl.this; s != null; s = s.parent) {
-                Log.IListener l = s.options.listener();
-                if (l != null) action.accept(l);
-            }
-        }
-        @Override public void logOut(String msg) { each(l -> l.logOut(msg)); }
-        @Override public void logOutNoln(String msg) { each(l -> l.logOutNoln(msg)); }
-        @Override public void logOut(IResponse result) { each(l -> l.logOut(result)); }
-        @Override public void logError(String msg) { each(l -> l.logError(msg)); }
-        @Override public void logError(IResponse.IError result) { each(l -> l.logError(result)); }
-        @Override public void logDiag(String msg) { each(l -> l.logDiag(msg)); }
-        @Override public void logWarning(IPos pos, String msg) { each(l -> l.logWarning(pos, msg)); }
-        @Override public void indent(String chars) { each(l -> l.indent(chars)); }
+        @Override public void logOut(String msg) { for (Log.IListener l : listeners) l.logOut(msg); }
+        @Override public void logOutNoln(String msg) { for (Log.IListener l : listeners) l.logOutNoln(msg); }
+        @Override public void logOut(IResponse result) { for (Log.IListener l : listeners) l.logOut(result); }
+        @Override public void logError(String msg) { for (Log.IListener l : listeners) l.logError(msg); }
+        @Override public void logError(IResponse.IError result) { for (Log.IListener l : listeners) l.logError(result); }
+        @Override public void logDiag(String msg) { for (Log.IListener l : listeners) l.logDiag(msg); }
+        @Override public void logWarning(IPos pos, String msg) { for (Log.IListener l : listeners) l.logWarning(pos, msg); }
+        @Override public void indent(String chars) { for (Log.IListener l : listeners) l.indent(chars); }
     };
 
     /** Keeps the first error message logged (while command-line arguments are read) */

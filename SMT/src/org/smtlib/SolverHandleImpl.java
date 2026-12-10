@@ -191,10 +191,10 @@ final class SolverHandleImpl implements SolverHandle {
     }
 
     @Override
-    public RunResult run(String text, /*@Nullable*/ String sourceName, RunOptions options) {
+    public RunResult run(String text, /*@Nullable*/ String sourceName, boolean stopAtFirstError,
+            /*@Nullable*/ CommandListener listener) {
         List<RunResult.Executed> executed = new ArrayList<>();
         List<IResponse.IError> errors = new ArrayList<>();
-        RunOptions.CommandListener listener = options.listener();
         IParser p = SessionImpl.parser(config, text, sourceName);
         boolean stopped = false;
         try {
@@ -209,31 +209,29 @@ final class SolverHandleImpl implements SolverHandle {
                     if (e == null) e = config.responseFactory.error("the command could not be parsed");
                     errors.add(e);
                     if (listener != null) listener.rejected(c, e);
-                    if (options.stopAtFirstError()) {
+                    if (stopAtFirstError) {
                         stopped = !p.isEOD();
                         break;
                     }
                     continue;
                 }
-                if (options.validate()) {
-                    List<IResponse> invalid = TypeChecker.validate(config, c);
-                    if (!invalid.isEmpty()) {
-                        IResponse.IError e = (IResponse.IError) invalid.get(0);
-                        errors.add(e);
-                        if (listener != null) listener.rejected(c, e);
-                        if (options.stopAtFirstError()) {
-                            stopped = true;
-                            break;
-                        }
-                        continue;
+                List<IResponse> invalid = TypeChecker.validate(config, c);
+                if (!invalid.isEmpty()) {
+                    IResponse.IError e = (IResponse.IError) invalid.get(0);
+                    errors.add(e);
+                    if (listener != null) listener.rejected(c, e);
+                    if (stopAtFirstError) {
+                        stopped = true;
+                        break;
                     }
+                    continue;
                 }
                 IResponse r = execute(c);
                 executed.add(new RunResult.Executed(c, r));
                 if (listener != null) listener.executed(c, r);
                 if (r.isError()) {
                     errors.add((IResponse.IError) r);
-                    if (options.stopAtFirstError()) {
+                    if (stopAtFirstError) {
                         stopped = true;
                         break;
                     }

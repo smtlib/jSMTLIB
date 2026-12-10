@@ -5,47 +5,55 @@
 package org.smtlib;
 
 import java.util.List;
+import java.util.Properties;
 
 /**
  * A group of solvers with shared settings (#260): it resolves solver names, answers questions about solvers,
  * gives the factories with which terms and commands are built, starts solvers, and cancels or closes them
- * together. Sessions nest: a child inherits its parent's settings and is a group of its own, which the
- * parent's cancelAll and close also reach. A session is thread-safe; the handles it starts are not.
+ * together. A session is thread-safe; the handles it starts are not.
  * <p>
- * Settings are taken when a solver starts: later changes ({@link #update}, {@link #reload}) apply to later
- * starts only. Terms and commands built with a session's factories may be sent to any of its solvers.
+ * Settings are taken when a solver starts: later changes apply to later starts only. Terms and commands built
+ * with a session's factories may be sent to any of its solvers, and the factories may be used from any thread.
+ * <p>
+ * Solver names (#259): a name such as {@code z3-4.3.1} has the levels {@code z3-4.3.1}, {@code z3-4.3},
+ * {@code z3-4} and {@code z3} (its family). The adapter, command and capabilities come from the most specific
+ * level that gives them (for the adapter, its {@code .adapter} property, then a {@code Solver_<level>} class);
+ * the executable is the name's own {@code .exec}, else the name itself. Every property may have an
+ * {@code .<os>-<arch>} or {@code .<os>} variant, looked up in that order before the plain key.
  */
 public interface SmtSession extends AutoCloseable {
 
-    /** Opens a session; reads the jsmtlib.properties files.
-     * @throws IllegalArgumentException if the options' command-line arguments are not valid */
-    static SmtSession open(SessionOptions options) {
-        return new SessionImpl(null, options);
+    /** Opens a session; reads the jsmtlib.properties files. The arguments are jsmtlib command-line options
+     *  (e.g. {@code --solver}, {@code --timeout}, {@code --seed}, {@code --smtlib}); options that name inputs
+     *  are recorded but run nothing.
+     * @throws IllegalArgumentException if the arguments are not valid */
+    static SmtSession open(String... args) {
+        return new SessionImpl(List.of(args));
     }
 
-    /** Opens a session with default settings */
-    static SmtSession open() {
-        return open(SessionOptions.defaults());
-    }
+    // Settings
 
-    /** A new child session: these settings over this session's */
-    SmtSession child(SessionOptions overrides);
+    /** Sets the folder in which executables named without a directory are looked for (then the PATH);
+     *  null for SMT_SOLVER_DIR */
+    void setSolverDir(/*@Nullable*/ String dir);
 
-    /** This session's own settings (not those it inherits) */
-    SessionOptions options();
-
-    /** Replaces this session's own settings; affects later starts only. Command-line arguments
-     *  ({@link SessionOptions#args}) are taken only when a session is opened, and are ignored here. */
-    void update(SessionOptions options);
-
-    /** Re-reads the jsmtlib.properties files (for this session and its children) */
-    void reload();
-
-    /** The solver folder in effect: the setting, else SMT_SOLVER_DIR; null if neither is given */
+    /** The solver folder in effect: the one set, else SMT_SOLVER_DIR; null if neither is given */
     /*@Nullable*/ String solverDir();
 
-    /** The solver a {@code --solver} argument named, or null */
-    /*@Nullable*/ String defaultSolver();
+    /** Sets properties to lay over those read from the jsmtlib.properties files (a copy is kept); null for none */
+    void setProperties(/*@Nullable*/ Properties props);
+
+    /** Re-reads the jsmtlib.properties files */
+    void reload();
+
+    /** The default solver name: the {@code --solver} argument, else the {@code org.smtlib.default-solver}
+     *  property, else {@code test} */
+    String defaultSolver();
+
+    /** Adds a listener for what the session and its solvers log (errors, diagnostics, output) */
+    void addListener(Log.IListener listener);
+
+    void removeListener(Log.IListener listener);
 
     // Language
 
@@ -53,6 +61,8 @@ public interface SmtSession extends AutoCloseable {
     ISort.IFactory sorts();
     ICommand.IFactory commands();
     IResponse.IFactory responses();
+
+    /** The printer; its {@code toString} may be used from any thread */
     IPrinter printer();
 
     /** A parser over the text, for commands, expressions or sorts; sourceName (or null) names the text in
@@ -73,26 +83,31 @@ public interface SmtSession extends AutoCloseable {
 
     // Solvers
 
-    /** Starts the solver; the authoritative check of whether it can be started.
+    /** Starts the solver; the authoritative check of whether it can be started. A null name is the default
+     *  solver, with the {@code --exec} argument, if one was given.
      *  @throws SolverStartException with the reason, if it could not be started */
-    SolverHandle start(String solverName) throws SolverStartException;
+    SolverHandle start(/*@Nullable*/ String solverName) throws SolverStartException;
 
-    /** Starts the solver with these settings over the session's */
-    SolverHandle start(String solverName, StartOptions overrides) throws SolverStartException;
+    /** Starts the solver with this executable in place of the one its name resolves to; a null name is the
+     *  default solver. A relative path is relative to the current directory; a simple name is looked for in
+     *  the solver folder, then on the PATH.
+     *  @throws SolverStartException with the reason, if it could not be started; UNKNOWN_SOLVER if the name
+     *          is null and the default solver is {@code test}, which runs no executable */
+    SolverHandle start(/*@Nullable*/ String solverName, String executable) throws SolverStartException;
 
-    /** The live handles of this session and its children */
+    /** The live handles */
     List<SolverHandle> handles();
 
-    /** Cancels every handle of this session and its children, and every start in progress */
+    /** Cancels every handle, and every start in progress */
     void cancelAll();
 
-    /** Cancels everything, waits (briefly) for the processes to end, and closes this session and its children;
-     *  later starts fail with {@link SolverStartException.Reason#CANCELLED} */
+    /** Cancels everything, waits (briefly) for the processes to end, and closes the session; later starts
+     *  fail with {@link SolverStartException.Reason#CANCELLED} */
     @Override
     void close();
 
     boolean isClosed();
 
-    /** The number of solver processes of this session and its children that are still alive (for leak checks) */
+    /** The number of this session's solver processes that are still alive (for leak checks) */
     int liveProcesses();
 }
