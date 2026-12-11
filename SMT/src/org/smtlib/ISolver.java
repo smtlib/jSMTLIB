@@ -30,7 +30,7 @@ import org.smtlib.IExpr.IStringLiteral;
  * A new adapter class must expose whichever of the two matches how it's configured (or
  * both, if it should support either) -- reflection fails with a bare
  * {@code NoSuchMethodException} at solver-startup time otherwise, not at compile time. */
-public interface ISolver {
+public interface ISolver extends ISolverCommands {
 
     /** Returns the configuration object with which the solver is initialized */
     SMT.Configuration smt();

@@ -639,6 +639,12 @@ public class SessionApiTests {
         }
     }
 
+    /** #260 stage 25: an adapter takes the same commands as a handle */
+    @Test
+    public void everySolverTakesTheHandleCommands() {
+        Assert.assertTrue(org.smtlib.ISolverCommands.class.isAssignableFrom(org.smtlib.ISolver.class));
+    }
+
     /** Collects error messages */
     private static final class Collect implements Log.IListener {
         final List<String> errors;
