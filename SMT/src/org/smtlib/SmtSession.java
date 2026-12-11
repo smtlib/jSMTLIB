@@ -85,24 +85,25 @@ public interface SmtSession extends AutoCloseable {
 
     // Solvers
 
-    /** Starts the solver; the authoritative check of whether it can be started. A null name is the default
+    /** Creates and starts a new solver, returning its handle; the authoritative check of whether it can be
+     *  started. A null name is the default
      *  solver, with the {@code --exec} and {@code --adapter} arguments, if they were given.
      *  @throws SolverStartException with the reason, if it could not be started */
-    SolverHandle start(/*@Nullable*/ String solverName) throws SolverStartException;
+    SolverHandle newSolver(/*@Nullable*/ String solverName) throws SolverStartException;
 
-    /** Starts the solver with this executable in place of the one its name resolves to; a null name is the
+    /** As {@link #newSolver(String)}, with this executable in place of the one its name resolves to; a null name is the
      *  default solver. A relative path is relative to the current directory; a simple name is looked for in
      *  the solver folder, then on the PATH.
      *  @throws SolverStartException with the reason, if it could not be started; UNKNOWN_SOLVER if the name
      *          is null and the default solver is {@code test}, which runs no executable */
-    SolverHandle start(/*@Nullable*/ String solverName, String executable) throws SolverStartException;
+    SolverHandle newSolver(/*@Nullable*/ String solverName, String executable) throws SolverStartException;
 
-    /** Starts the solver with this executable and adapter (each may be null) in place of those its name
+    /** As {@link #newSolver(String)}, with this executable and adapter (each may be null) in place of those its name
      *  resolves to, so that a solver with no jsmtlib.properties entry can be run. An adapter class name with
      *  no package is in {@code org.smtlib.solvers}.
      *  @throws SolverStartException with the reason, if it could not be started; ADAPTER_MISSING if the
      *          adapter is not found */
-    SolverHandle start(/*@Nullable*/ String solverName, /*@Nullable*/ String executable, /*@Nullable*/ String adapter)
+    SolverHandle newSolver(/*@Nullable*/ String solverName, /*@Nullable*/ String executable, /*@Nullable*/ String adapter)
             throws SolverStartException;
 
     /** The live handles */

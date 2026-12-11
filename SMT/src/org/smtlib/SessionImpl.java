@@ -338,18 +338,18 @@ final class SessionImpl implements SmtSession {
     // Solvers
 
     @Override
-    public SolverHandle start(/*@Nullable*/ String solverName) throws SolverStartException {
+    public SolverHandle newSolver(/*@Nullable*/ String solverName) throws SolverStartException {
         if (solverName == null) return startNamed(defaultSolver(), base.executable, defaultAdapter);
         return startNamed(solverName, null, null);
     }
 
     @Override
-    public SolverHandle start(/*@Nullable*/ String solverName, String executable) throws SolverStartException {
-        return start(solverName, executable, null);
+    public SolverHandle newSolver(/*@Nullable*/ String solverName, String executable) throws SolverStartException {
+        return newSolver(solverName, executable, null);
     }
 
     @Override
-    public SolverHandle start(/*@Nullable*/ String solverName, /*@Nullable*/ String executable,
+    public SolverHandle newSolver(/*@Nullable*/ String solverName, /*@Nullable*/ String executable,
             /*@Nullable*/ String adapter) throws SolverStartException {
         String name = solverName == null ? defaultSolver() : solverName;
         if (solverName == null && name.equals(Utils.TEST_SOLVER)) {

@@ -4,7 +4,7 @@
  */
 package org.smtlib;
 
-/** Thrown by {@link SmtSession#start} when a solver cannot be started (#260) */
+/** Thrown by {@link SmtSession#newSolver} when a solver cannot be started (#260) */
 public class SolverStartException extends Exception {
     private static final long serialVersionUID = 1L;
 
