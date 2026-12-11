@@ -740,21 +740,8 @@ public class SMT {
     protected boolean pipelineInput = false;
 
 
-    /** Whether the input is exhausted; Ctrl-X met while looking ahead discards the partial input,
-     *  as it does inside parseCommand */
-    private boolean atEnd(IParser p) throws IOException, ParserException {
-        while (true) {
-            try {
-                return p.isEOD();
-            } catch (AbortInputException e) {
-                smtConfig.log.logOut("Input aborted");
-                smtConfig.topLevel = true;
-            }
-        }
-    }
-
-    /** The solver while it executes a command, else null */
-    private volatile /*@Nullable*/ ISolver executing = null;
+    /** The handle on the solver in use, through which commands run (#255); null if none */
+    private /*@Nullable*/ SolverHandleImpl handle = null;
 
     /** Ctrl-X typed on standard input aborts the current command: one being read is discarded by
      *  the lexer (so the character is passed on); one being executed is interrupted here, after
@@ -773,9 +760,9 @@ public class SMT {
             try (pout) {
                 int c;
                 while ((c = in.read()) != -1) {
-                    ISolver s = executing;
-                    if (c == '\030' && s != null) {
-                        interruptCommand(main, s);
+                    SolverHandleImpl h = handle;
+                    if (c == '\030' && h != null && h.executing()) {
+                        interruptCommand(main, h.solver());
                         continue;
                     }
                     pout.write(c);
@@ -828,7 +815,7 @@ public class SMT {
     public int submit(String text) {
         if (!hasRunningSolver()) return 1;
         ISource src = smtConfig.smtFactory.createSource(new CharSequenceReader(new StringReader(text), 100000, 0, 2), null);
-        return runCommands(new ParsedCommands(smtConfig.smtFactory.createParser(smtConfig, src)), false);
+        return runCommands(new CommandSource.Parsed(smtConfig, smtConfig.smtFactory.createParser(smtConfig, src)), false);
     }
 
     /** As {@link #submit(String)}, for commands already built (by the command factory or a parser); if one
@@ -839,7 +826,7 @@ public class SMT {
             error("A command to submit is null");
             return 1;
         }
-        return runCommands(new GivenCommands(commands), false);
+        return runCommands(new CommandSource.Given(java.util.Arrays.asList(commands)), false);
     }
 
     /** Whether exec() kept a solver running for submit; reports an error if not */
@@ -852,91 +839,6 @@ public class SMT {
         return true;
     }
 
-    /** The commands runCommands executes, with what it needs to know of how they were read */
-    private interface CommandSource {
-        /** The next command, or null after a parse error */
-        /*@Nullable*/ ICommand next() throws IOException, ParserException;
-        boolean atEnd() throws IOException, ParserException;
-        /** Whether the command just returned had a syntax error; whether one was an invalid character */
-        boolean hasError();
-        boolean hasLexicalError();
-        /** The error for a command not run */
-        IResponse lastError();
-        /** Skips the rest of the current input line (interactive --abort) */
-        void abortLine() throws IOException;
-    }
-
-    /** The commands a parser reads; a command with comments before it is preceded by a C_comment
-     *  holding them, which is forwarded to the solver and echoed (#42) */
-    private final class ParsedCommands implements CommandSource {
-        private final IParser p;
-        /** The token whose comments were last looked for */
-        private /*@Nullable*/ org.smtlib.sexpr.ILexToken commented;
-        /** Whether the command last returned is such a C_comment, which has no errors of its own */
-        private boolean comment;
-        ParsedCommands(IParser p) {
-            this.p = p;
-        }
-        @Override public ICommand next() throws IOException, ParserException {
-            org.smtlib.sexpr.ILexToken t = p.peekToken();
-            if (t != commented) {
-                commented = t;
-                String text = org.smtlib.sexpr.Lexer.commentsBefore(t);
-                if (text != null) {
-                    org.smtlib.command.C_comment c = new org.smtlib.command.C_comment(text);
-                    // Its leading trivia is what precedes the comments (see Lexer.commentsBefore)
-                    int end = t.pos().charStart();
-                    c.setPos(new org.smtlib.sexpr.Lexer.TokenPos(t.triviaStart(), end - text.length(), end, t.pos().source()));
-                    comment = true;
-                    return c;
-                }
-            }
-            comment = false;
-            return p.parseCommand();
-        }
-        @Override public boolean atEnd() throws IOException, ParserException {
-            return SMT.this.atEnd(p);
-        }
-        @Override public boolean hasError() {
-            return !comment && p.commandHasError();
-        }
-        @Override public boolean hasLexicalError() {
-            return !comment && p.commandHasLexicalError();
-        }
-        @Override public IResponse lastError() {
-            return p.lastError();
-        }
-        @Override public void abortLine() throws IOException {
-            p.abortLine();
-        }
-    }
-
-    /** Commands already built, none null: none has a syntax error */
-    private static final class GivenCommands implements CommandSource {
-        private final ICommand[] commands;
-        private int next = 0;
-        GivenCommands(ICommand[] commands) {
-            this.commands = commands;
-        }
-        @Override public ICommand next() {
-            return commands[next++];
-        }
-        @Override public boolean atEnd() {
-            return next >= commands.length;
-        }
-        @Override public boolean hasError() {
-            return false;
-        }
-        @Override public boolean hasLexicalError() {
-            return false;
-        }
-        @Override public IResponse lastError() {
-            return null;
-        }
-        @Override public void abortLine() {
-        }
-    }
-
     /** Executes the parser's commands with a newly started solver, which is ended before returning
      *  unless {@link #keepSolverRunning} is set */
     protected int doParser(IParser p) {
@@ -946,191 +848,36 @@ public class SMT {
         }
         solver = startSolver(smtConfig, smtConfig.solvername, smtConfig.executable);
         if (solver == null) return 1;
-        return runCommands(new ParsedCommands(p), true);
+        return runCommands(new CommandSource.Parsed(smtConfig, p), true);
     }
 
-    /** Executes the commands on the solver, at the start of a script or continuing one; the
-     *  solver is then ended, unless keepSolverRunning is set and the commands did not exit it */
+    /** Executes the commands on the solver, at the start of a script or continuing one, through the handle's
+     *  command loop (#255); the solver is then ended, unless keepSolverRunning is set and the commands did not
+     *  exit it. At the start, the run stops at errors only with --abort; continuing (submit), at the first. */
     private int runCommands(CommandSource p, boolean atStart) {
-        // Commands submitted to a running solver stop at the first error, the solver kept running
-        boolean haltOnError = !atStart;
-        boolean abortMode = smtConfig.abort || haltOnError;
-        // FIXME: if (smtConfig.verboseSolver)
-        int retcode = 0;
-        // :smt-lib-version may only be set as the first command of a script, or immediately
-        // after a reset (which conceptually returns to the state right after start, though
-        // the standard does not explicitly address this case) -- tracked here rather than in
-        // the solver itself, since this is about script structure, not solver state, and
-        // applies uniformly regardless of which solver backend is in use.
-        boolean smtlibVersionAllowed = atStart;
-        boolean scriptExited = false;
-        // With --pipeline, the solver that sends commands without waiting; their responses are
-        // printed, in order, as they are read (see Log.hold)
-        AbstractSolver pipeliner = smtConfig.pipeline && pipelineInput && solver instanceof AbstractSolver as ? as : null;
-        pipelineFailed = false;
-        pipelineAborted = false;
-        try {
-            IResponse result = null;
-            ICommand command = null;
-            while (!(command instanceof ICommand.Iexit) && !p.atEnd()) {
-                try {
-                    command = p.next();
-                    if (command == null) {
-                        retcode = 1;
-                        if (abortMode) {
-                            if (!smtConfig.interactive) {
-                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
-                                break;
-                            }
-                            p.abortLine();
-                        }
-                        result = p.lastError();
-                        continue;
-                    }
-                    // A command with a (recovered) syntax error is not sent to a solver. The test
-                    // solver, which only type checks, still reports the type error that an empty
-                    // parenthesized form always has (so its state is unchanged); an invalid
-                    // character draws no type error, so that command is not run at all.
-                    if (p.hasError() && (p.hasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test))) {
-                        retcode = 1;
-                        if (abortMode) {
-                            if (!smtConfig.interactive) {
-                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
-                                break;
-                            }
-                            p.abortLine();
-                        }
-                        result = p.lastError();
-                        continue;
-                    }
-
-                    {
-                        java.util.List<IResponse> validationErrors = TypeChecker.validate(smtConfig, command);
-                        if (!validationErrors.isEmpty()) {
-                            retcode = 1;
-                            IResponse.IError eresult = (IResponse.IError)validationErrors.get(0);
-                            smtConfig.log.logError(eresult);
-                            command = null;
-                            if (abortMode) {
-                                if (!smtConfig.interactive) {
-                                    if (!haltOnError) smtConfig.log.logDiag("Aborting because of a validation error");
-                                    break;
-                                }
-                                p.abortLine();
-                            }
-                            continue;
-                        }
-                    }
-
-                    if (smtConfig.echo) {
-                        smtConfig.log.logDiag(smtConfig.defaultPrinter.toString(command));
-                    }
-                    else if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Command to execute: " +  command);
-                    boolean isSmtlibVersionInfo = command instanceof ICommand.Iset_info
-                            && Content.same(Utils.SMTLIB_VERSION, ((ICommand.Iset_info) command).infoflag());
-                    if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
-                        result = smtConfig.responseFactory.error(
-                            command.pos(),
-                            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command");
-                    } else {
-                        try {
-                            solver.setSourceLine(Utils.sourceLine(command));
-                            if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
-                                result = pipeliner.sendPipelined(command);
-                            } else {
-                                // A comment has no response; anything else may depend on earlier ones
-                                if (pipeliner != null && !(command instanceof ICommand.Icomment)) {
-                                    if (readPipelined(pipeliner, true)) break;
-                                    if (pipelineFailed) retcode = 1;
-                                }
-                                executing = solver;
-                                try {
-                                    result = solver.execute(command);
-                                } finally {
-                                    executing = null;
-                                }
-                            }
-                        } catch (UnsupportedOperationException e) {
-                            result = smtConfig.responseFactory.error(
-                                command.pos(),
-                                "The " + smtConfig.solvername + " solver does not support this operation: " + e.getMessage());
-                        }
-                        if (!result.isError() && isSmtlibVersionInfo) {
-                            ICommand.Iset_info si = (ICommand.Iset_info) command;
-                            if (si.value() instanceof IExpr.IDecimal) {
-                                String v = si.value().toString();
-                                smtConfig.smtlib = SMT.Configuration.SMTLIB.find("V" + v);
-                                if (smtConfig.smtlib == null) {
-                                    SMT.Configuration.SMTLIB[] all = SMT.Configuration.SMTLIB.values();
-                                    smtConfig.log.logWarning(si.value().pos(),
-                                            "SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length-1]);
-                                }
-                            }
-                        }
-                    }
-                    // A leading comment must not count as "using up" the first-command slot --
-                    // it's not a real script command, just carried along so it can be
-                    // forwarded to the solver (see issue #42).
-                    // result is not null here or below: no ICommand.execute() returns null.
-                    if (!(command instanceof ICommand.Icomment)) {
-                        smtlibVersionAllowed = (command instanceof ICommand.Ireset)
-                                || (isSmtlibVersionInfo && !result.isError());
-                    }
-                    if (result instanceof AbstractSolver.Pending pending) {
-                        holdResponse(command, pending);
-                        if (readPipelined(pipeliner, false)) break;
-                        if (pipelineFailed) retcode = 1;
-                        continue;
-                    }
-                    if (smtConfig.print && !result.isError()) {
-                        smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
-                    } else if (report(command, result)) {
-                        retcode = 1;
-                        if (abortMode) {
-                            if (!smtConfig.interactive) {
-                                if (!haltOnError) smtConfig.log.logDiag("Aborting because of a type-checking error");
-                                break;
-                            }
-                            p.abortLine();
-                        }
-                    }
-                    lastResponse = result;
-                } catch (AbortInputException e) {
-                    smtConfig.topLevel = true;
-                    if (abortMode) {
-                        if (!smtConfig.interactive) {
-                            if (!haltOnError) smtConfig.log.logDiag("Aborting because of a lexical error");
-                            break;
-                        }
-                        p.abortLine();
-                    }
-                }
-            }
-            scriptExited = command instanceof ICommand.Iexit;
-            finishPipelined(pipeliner);
-            checkSatStatus = solver.checkSatStatus();
-        } catch (IOException e) {
-            error("IOException reading input: " + e);
-            retcode = 2;
-        } catch (ParserException e) {
-            error("ParserException reading input: " + e);
-            retcode = 2;
-        } catch (StackOverflowError e) {
-            error("Stack overflow while processing input");
-            retcode = 2;
-        } catch (OutOfMemoryError e) {
-            error("Out of memory while processing input");
-            retcode = 2;
+        if (handle == null || handle.solver() != solver) {
+            handle = new SolverHandleImpl(null, solver, smtConfig, new SolverInfo(smtConfig.solvername,
+                    solver.getClass().getName(), smtConfig.executable, null, null, null, java.util.Map.of()));
         }
-        finishPipelined(pipeliner);
-        if (pipeliner != null && pipeliner.outOfStep()) pipelineFailed = true;
-        if (pipelineFailed && retcode == 0) retcode = 1;
-        if (!keepSolverRunning || scriptExited) {
+        SolverHandle.CommandListener printer = new SolverHandle.CommandListener() {
+            @Override public void executed(ICommand command, IResponse result) {
+                if (smtConfig.print && !result.isError()) {
+                    smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
+                } else {
+                    report(command, result);
+                }
+                lastResponse = result;
+            }
+        };
+        RunResult r = handle.run(p, atStart ? smtConfig.abort : true, atStart, smtConfig.pipeline && pipelineInput, printer);
+        checkSatStatus = solver.checkSatStatus();
+        if (!keepSolverRunning || handle.state() == SolverHandle.State.EXITED) {
             solver.forceExit();  // Just in case the solver was not explicitly exited
             solver = null;
+            handle = null;
         }
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Exiting program");
-        return retcode;
+        return r.exitCode();
     }
 
     /** Prints a command's response: an error with its location, 'success' unless suppressed, or
@@ -1154,51 +901,6 @@ public class SMT {
             smtConfig.log.logOut(result);
         }
         return false;
-    }
-
-    /** Set when a pipelined command's response, printed once read, is an error */
-    private boolean pipelineFailed = false;
-
-    /** Set when, with --abort, a pipelined command's response is an error: the run stops there */
-    private boolean pipelineAborted = false;
-
-    /** Holds the place in the output of a pipelined command's response, which is printed (as
-     *  {@link #report} prints a response) once it has been read */
-    private void holdResponse(ICommand command, AbstractSolver.Pending pending) {
-        smtConfig.log.hold(new Log.IPendingOutput() {
-            @Override public boolean isReady() { return pending.isReady(); }
-            @Override public void print() {
-                IResponse result = pending.response();
-                if (pipelineAborted) return;
-                if (report(command, result)) {
-                    pipelineFailed = true;
-                    if (smtConfig.abort) {
-                        smtConfig.log.logDiag("Aborting because of a type-checking error");
-                        smtConfig.log.discardHeld();
-                        pipelineAborted = true;
-                        return;
-                    }
-                }
-                lastResponse = result;
-            }
-        });
-    }
-
-    /** Reads the responses to pipelined commands that have arrived (with wait, all of them) and
-     *  prints what is ready; returns whether the run is aborted */
-    private boolean readPipelined(/*@Nullable*/ AbstractSolver pipeliner, boolean wait) {
-        if (pipeliner == null) return false;
-        pipeliner.readPipelined(wait);
-        smtConfig.log.flush();
-        return pipelineAborted;
-    }
-
-    /** At the end of the input, waits for and prints the remaining pipelined responses, unless the
-     *  run was aborted */
-    private void finishPipelined(/*@Nullable*/ AbstractSolver pipeliner) {
-        if (pipeliner != null && !pipelineAborted) pipeliner.finishPipelined();
-        smtConfig.log.flush();
-        smtConfig.log.discardHeld();
     }
 
     /** Keeps the first error message logged (used while parsing --set-option arguments) */

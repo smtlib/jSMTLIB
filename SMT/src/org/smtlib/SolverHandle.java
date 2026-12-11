@@ -49,11 +49,21 @@ public interface SolverHandle extends ISolverCommands, AutoCloseable {
         default void rejected(/*@Nullable*/ ICommand command, IResponse.IError error) {}
     }
 
-    /** Parses and runs command text, as the command line does: each command is parsed, validated, sent, and
-     *  reported to the listener (if not null). The run continues after errors unless stopAtFirstError is set
-     *  (for follow-up queries), and stops at an exit command and at cancel. */
+    /** Parses and runs command text, as the command line does (the same loop, #255): each command is parsed,
+     *  validated, sent, and reported to the listener (if not null); comments before a command are sent too.
+     *  The run continues after errors unless stopAtFirstError is set (for follow-up queries), and stops at an
+     *  exit command and at cancel. :smt-lib-version is accepted only as the handle's first command or right
+     *  after a reset. With the configuration's pipeline option (and input not interactive), commands are sent
+     *  without waiting for each response. */
     RunResult run(String text, /*@Nullable*/ String sourceName, boolean stopAtFirstError,
             /*@Nullable*/ CommandListener listener);
+
+    /** As {@link #run(String, String, boolean, CommandListener)}, for the commands a parser reads (e.g. a stream),
+     *  read as they are run */
+    RunResult run(IParser parser, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener);
+
+    /** As {@link #run(String, String, boolean, CommandListener)}, for commands already built */
+    RunResult run(java.util.List<ICommand> commands, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener);
 
     /** The outcome of the last check-sat, while the assertions it concerns are unchanged; else null */
     /*@Nullable*/ CheckSatOutcome lastCheckSat();

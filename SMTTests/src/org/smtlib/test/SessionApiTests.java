@@ -645,6 +645,41 @@ public class SessionApiTests {
         Assert.assertTrue(org.smtlib.ISolverCommands.class.isAssignableFrom(org.smtlib.ISolver.class));
     }
 
+    /** #255: the handle's run is the CLI's loop: :smt-lib-version only first or after reset, also across runs */
+    @Test
+    public void lateSmtLibVersionIsRejected() throws Exception {
+        try (SolverHandle h = session.start("test")) {
+            Assert.assertEquals(0, h.run("(set-info :smt-lib-version 2.6)(set-logic QF_UF)", null, false, null).exitCode());
+            Assert.assertEquals(1, h.run("(set-info :smt-lib-version 2.6)", null, false, null).exitCode());
+            Assert.assertEquals(0, h.run("(reset)(set-info :smt-lib-version 2.6)", null, false, null).exitCode());
+        }
+    }
+
+    /** #255: comments before a command are sent to the solver and reported, as the CLI does (#42) */
+    @Test
+    public void commentsAreForwardedAndReported() throws Exception {
+        try (SolverHandle h = session.start("test")) {
+            RunResult r = h.run("; a note\n(set-logic QF_UF)", null, false, null);
+            Assert.assertEquals(0, r.exitCode());
+            Assert.assertTrue(String.valueOf(r.executed()), r.executed().get(0).command() instanceof ICommand.Icomment);
+        }
+    }
+
+    /** #255: a run takes a parser (streaming input) or commands already built, as text is taken */
+    @Test
+    public void runTakesAParserOrCommands() throws Exception {
+        try (SolverHandle h = session.start("test")) {
+            RunResult r = h.run(session.parser("(set-logic QF_UF)(declare-fun p () Bool)", null), false, null);
+            Assert.assertEquals(0, r.exitCode());
+            Assert.assertEquals(2, r.executed().size());
+            List<ICommand> cs = session.parseScript("(assert p)(assert q)(check-sat)", null).commands();
+            r = h.run(cs, true, null);
+            Assert.assertEquals(1, r.exitCode());
+            Assert.assertTrue(r.stopped());
+            Assert.assertTrue(r.executed().stream().noneMatch(e -> e.command() instanceof ICommand.Icheck_sat));
+        }
+    }
+
     /** Collects error messages */
     private static final class Collect implements Log.IListener {
         final List<String> errors;

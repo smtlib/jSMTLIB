@@ -71,12 +71,19 @@ final class SolverHandleImpl implements SolverHandle {
 
     /** As {@link #endTree(ISolver)}, also ending the given processes (descendants found earlier) */
     static void endTree(ISolver solver, List<ProcessHandle> also) {
+        endTree(solver, also, true);
+    }
+
+    /** As {@link #endTree(ISolver, List)}; the adapter's forceExit only if force (not after an exit that ran) */
+    private static void endTree(ISolver solver, List<ProcessHandle> also, boolean force) {
         Process p = process(solver);
         List<ProcessHandle> descendants = descendants(solver);
-        try {
-            solver.forceExit();
-        } catch (RuntimeException e) {
-            // ending anyway
+        if (force) {
+            try {
+                solver.forceExit();
+            } catch (RuntimeException e) {
+                // ending anyway
+            }
         }
         if (p != null) p.destroyForcibly();
         for (ProcessHandle d : descendants) d.destroyForcibly();
@@ -149,18 +156,20 @@ final class SolverHandleImpl implements SolverHandle {
         closed = true;
         doomed = descendants(solver);
         Process p = process(solver);
+        boolean exitRan = false;
         if (!exited && isAliveIgnoringFlags()) {
             try {
-                solver.exit();
+                exitRan = !solver.exit().isError();
             } catch (RuntimeException e) {
                 // ended below
             }
         }
-        endAfterExit(p);
+        endAfterExit(p, exitRan);
     }
 
-    /** After an exit (or a close's exit): waits briefly for the process, then ends it and its descendants */
-    private void endAfterExit(/*@Nullable*/ Process p) {
+    /** After an exit (or a close's exit): waits briefly for the process, then ends it and its descendants;
+     *  the adapter is also told to end unless the exit ran */
+    private void endAfterExit(/*@Nullable*/ Process p, boolean exitRan) {
         if (p != null) {
             try {
                 p.waitFor(1000, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -169,13 +178,13 @@ final class SolverHandleImpl implements SolverHandle {
             }
             p.destroyForcibly();
         }
-        endTree(solver, doomed);
+        endTree(solver, doomed, !exitRan);
         finish();
     }
 
     private void finish() {
         finished = true;
-        session.ended(this);
+        if (session != null) session.ended(this);
     }
 
     private boolean isAliveIgnoringFlags() {
@@ -211,7 +220,7 @@ final class SolverHandleImpl implements SolverHandle {
         IResponse r = call(() -> solver.execute(command));
         if (!cancelled && !finished) {
             exited = true;
-            endAfterExit(p);
+            endAfterExit(p, !r.isError());
         }
         return r;
     }
@@ -229,7 +238,7 @@ final class SolverHandleImpl implements SolverHandle {
         boolean exitRan = solver instanceof AbstractSolver a && p != null ? a.solverProcess == null : !r.isError();
         if (exitRan && !cancelled && !finished) {
             exited = true;
-            endAfterExit(p);
+            endAfterExit(p, true);
         } else {
             doomed = List.of();
         }
@@ -239,62 +248,259 @@ final class SolverHandleImpl implements SolverHandle {
     @Override
     public RunResult run(String text, /*@Nullable*/ String sourceName, boolean stopAtFirstError,
             /*@Nullable*/ CommandListener listener) {
-        List<RunResult.Executed> executed = new ArrayList<>();
-        List<IResponse.IError> errors = new ArrayList<>();
-        IParser p = SessionImpl.parser(config, text, sourceName);
+        return run(SessionImpl.parser(config, text, sourceName), stopAtFirstError, listener);
+    }
+
+    @Override
+    public RunResult run(IParser parser, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener) {
+        return run(new CommandSource.Parsed(config, parser), stopAtFirstError, false, pipelines(), listener);
+    }
+
+    @Override
+    public RunResult run(List<ICommand> commands, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener) {
+        if (commands.contains(null)) throw new IllegalArgumentException("a command to run is null");
+        return run(new CommandSource.Given(commands), stopAtFirstError, false, pipelines(), listener);
+    }
+
+    /** Whether runs pipeline: with the pipeline option, unless the input is interactive */
+    private boolean pipelines() {
+        return config.pipeline && !config.interactive;
+    }
+
+    /** Whether :smt-lib-version may be set now: first, or right after a reset; kept across runs */
+    private boolean smtlibVersionAllowed = true;
+
+    /** Whether a command is executing; the CLI's Ctrl-X interrupts it then */
+    private volatile boolean executing = false;
+
+    boolean executing() {
+        return executing;
+    }
+
+    ISolver solver() {
+        return solver;
+    }
+
+    /** The one command loop (#255), used by the CLI and by every run: parses, validates, executes and reports
+     *  each command. Parse and validation errors are logged to the configuration's log (as the parser logs its
+     *  own); responses go to the listener. Interactive input (config.interactive) skips the rest of the line
+     *  after an error instead of stopping.
+     * @param explainStop whether to log why the run stopped at an error (the CLI's --abort)
+     * @param pipeline whether to send pipelinable commands without waiting; their responses reach the listener,
+     *        in order, as they are read (see Log.hold) */
+    RunResult run(CommandSource p, boolean stopAtFirstError, boolean explainStop, boolean pipeline,
+            /*@Nullable*/ CommandListener listener) {
+        Run run = new Run(listener, stopAtFirstError, explainStop);
+        AbstractSolver pipeliner = pipeline && solver instanceof AbstractSolver as ? as : null;
         boolean stopped = false;
         try {
-            while (!p.isEOD()) {
+            IResponse result = null;
+            ICommand command = null;
+            while (!(command instanceof Iexit) && !p.atEnd()) {
                 if (cancelled || closed || exited) {
                     stopped = true;
                     break;
                 }
-                ICommand c = p.parseCommand();
-                if (c == null || p.commandHasError()) {
-                    IResponse.IError e = p.lastError();
-                    if (e == null) e = config.responseFactory.error("the command could not be parsed");
-                    errors.add(e);
-                    if (listener != null) listener.rejected(c, e);
-                    if (stopAtFirstError) {
-                        stopped = !p.isEOD();
-                        break;
+                try {
+                    command = p.next();
+                    if (command == null || (p.hasError()
+                            && (p.hasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test)))) {
+                        // A command with a (recovered) syntax error is not sent to a solver. The test solver,
+                        // which only type checks, still reports the type error that an empty parenthesized form
+                        // always has (so its state is unchanged); an invalid character draws no type error, so
+                        // that command is not run at all.
+                        IResponse.IError e = p.lastError();
+                        run.rejected(command, e != null ? e : config.responseFactory.error("the command could not be parsed"));
+                        if (run.stopHere(p, "a parsing error")) {
+                            stopped = true;
+                            break;
+                        }
+                        continue;
                     }
-                    continue;
-                }
-                List<IResponse> invalid = TypeChecker.validate(config, c);
-                if (!invalid.isEmpty()) {
-                    IResponse.IError e = (IResponse.IError) invalid.get(0);
-                    errors.add(e);
-                    if (listener != null) listener.rejected(c, e);
-                    if (stopAtFirstError) {
+                    List<IResponse> validationErrors = TypeChecker.validate(config, command);
+                    if (!validationErrors.isEmpty()) {
+                        IResponse.IError e = (IResponse.IError) validationErrors.get(0);
+                        config.log.logError(e);
+                        run.rejected(command, e);
+                        command = null;
+                        if (run.stopHere(p, "a validation error")) {
+                            stopped = true;
+                            break;
+                        }
+                        continue;
+                    }
+                    if (config.echo) {
+                        config.log.logDiag(config.defaultPrinter.toString(command));
+                    } else if (config.verbose != 0) {
+                        config.log.logDiag("#Command to execute: " + command);
+                    }
+                    boolean isSmtlibVersionInfo = command instanceof Iset_info si
+                            && Content.same(Utils.SMTLIB_VERSION, si.infoflag());
+                    if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
+                        result = config.responseFactory.error(command.pos(),
+                            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command");
+                    } else {
+                        try {
+                            solver.setSourceLine(Utils.sourceLine(command));
+                            if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
+                                result = pipeliner.sendPipelined(command);
+                            } else {
+                                // A comment has no response; anything else may depend on earlier ones
+                                if (pipeliner != null && !(command instanceof Icomment)) {
+                                    if (run.readPipelined(pipeliner, true)) {
+                                        stopped = true;
+                                        break;
+                                    }
+                                }
+                                executing = true;
+                                try {
+                                    result = execute(command);
+                                } finally {
+                                    executing = false;
+                                }
+                            }
+                        } catch (UnsupportedOperationException e) {
+                            result = config.responseFactory.error(command.pos(),
+                                "The " + info.name() + " solver does not support this operation: " + e.getMessage());
+                        }
+                        if (!result.isError() && isSmtlibVersionInfo) setSmtlibVersion((Iset_info) command);
+                    }
+                    // A leading comment does not use up the first-command slot (#42). result is not null here:
+                    // no ICommand.execute() returns null.
+                    if (!(command instanceof Icomment)) {
+                        smtlibVersionAllowed = command instanceof Ireset || (isSmtlibVersionInfo && !result.isError());
+                    }
+                    if (result instanceof AbstractSolver.Pending pending) {
+                        run.hold(command, pending);
+                        if (run.readPipelined(pipeliner, false)) {
+                            stopped = true;
+                            break;
+                        }
+                        continue;
+                    }
+                    if (run.executed(command, result) && run.stopHere(p, "a type-checking error")) {
                         stopped = true;
                         break;
                     }
-                    continue;
-                }
-                solver.setSourceLine(Utils.sourceLine(c));
-                IResponse r = execute(c);
-                executed.add(new RunResult.Executed(c, r));
-                if (listener != null) listener.executed(c, r);
-                if (r.isError()) {
-                    errors.add((IResponse.IError) r);
-                    if (stopAtFirstError) {
+                } catch (IParser.AbortInputException e) {
+                    config.topLevel = true;
+                    if (run.stopHere(p, "a lexical error")) {
                         stopped = true;
                         break;
                     }
-                }
-                if (c instanceof Iexit) {
-                    stopped = !p.isEOD();
-                    break;
                 }
             }
-        } catch (IOException | IParser.ParserException e) {
-            IResponse.IError err = config.responseFactory.error(String.valueOf(e.getMessage()));
-            errors.add(err);
-            if (listener != null) listener.rejected(null, err);
-            stopped = true;
+            if (command instanceof Iexit && !config.interactive && !p.atEnd()) stopped = true;
+            run.finishPipelined(pipeliner);
+        } catch (IOException e) {
+            run.fail("IOException reading input: " + e);
+        } catch (IParser.ParserException e) {
+            run.fail("ParserException reading input: " + e);
+        } catch (StackOverflowError e) {
+            run.fail("Stack overflow while processing input");
+        } catch (OutOfMemoryError e) {
+            run.fail("Out of memory while processing input");
         }
-        return new RunResult(errors.isEmpty() ? 0 : 1, List.copyOf(executed), List.copyOf(errors), stopped, cancelled);
+        if (run.code == 2) stopped = true;
+        run.finishPipelined(pipeliner);
+        if (pipeliner != null && pipeliner.outOfStep()) run.code = Math.max(run.code, 1);
+        return new RunResult(run.code, List.copyOf(run.executed), List.copyOf(run.errors), stopped, cancelled);
+    }
+
+    /** Records a valid :smt-lib-version in the configuration */
+    private void setSmtlibVersion(Iset_info si) {
+        if (si.value() instanceof IExpr.IDecimal) {
+            String v = si.value().toString();
+            config.smtlib = SMT.Configuration.SMTLIB.find("V" + v);
+            if (config.smtlib == null) {
+                SMT.Configuration.SMTLIB[] all = SMT.Configuration.SMTLIB.values();
+                config.log.logWarning(si.value().pos(),
+                        "SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length - 1]);
+            }
+        }
+    }
+
+    /** The state of one run */
+    private final class Run {
+        final /*@Nullable*/ CommandListener listener;
+        final boolean stopAtFirstError;
+        final boolean explainStop;
+        final List<RunResult.Executed> executed = new ArrayList<>();
+        final List<IResponse.IError> errors = new ArrayList<>();
+        int code = 0;
+        /** Set when, stopping at errors, a pipelined command's response is an error: the run stops there */
+        boolean pipelineAborted = false;
+
+        Run(/*@Nullable*/ CommandListener listener, boolean stopAtFirstError, boolean explainStop) {
+            this.listener = listener;
+            this.stopAtFirstError = stopAtFirstError;
+            this.explainStop = explainStop;
+        }
+
+        void rejected(/*@Nullable*/ ICommand command, IResponse.IError e) {
+            code = Math.max(code, 1);
+            errors.add(e);
+            if (listener != null) listener.rejected(command, e);
+        }
+
+        /** Reports a command's response; returns whether it is an error */
+        boolean executed(ICommand command, IResponse r) {
+            executed.add(new RunResult.Executed(command, r));
+            if (listener != null) listener.executed(command, r);
+            if (!r.isError()) return false;
+            code = Math.max(code, 1);
+            errors.add((IResponse.IError) r);
+            return true;
+        }
+
+        /** After an error: whether the run stops (else, interactively, the rest of the line is skipped) */
+        boolean stopHere(CommandSource p, String what) throws IOException {
+            if (!stopAtFirstError) return false;
+            if (!config.interactive) {
+                if (explainStop) config.log.logDiag("Aborting because of " + what);
+                return true;
+            }
+            p.abortLine();
+            return false;
+        }
+
+        void fail(String message) {
+            IResponse.IError e = config.responseFactory.error(message);
+            config.log.logError(e);
+            errors.add(e);
+            code = 2;
+        }
+
+        /** Holds the place in the output of a pipelined command's response, which is reported once read */
+        void hold(ICommand command, AbstractSolver.Pending pending) {
+            config.log.hold(new Log.IPendingOutput() {
+                @Override public boolean isReady() { return pending.isReady(); }
+                @Override public void print() {
+                    if (pipelineAborted) return;
+                    if (executed(command, pending.response()) && stopAtFirstError) {
+                        if (explainStop) config.log.logDiag("Aborting because of a type-checking error");
+                        config.log.discardHeld();
+                        pipelineAborted = true;
+                    }
+                }
+            });
+        }
+
+        /** Reads the responses to pipelined commands that have arrived (with wait, all of them) and reports what
+         *  is ready; returns whether the run is aborted */
+        boolean readPipelined(/*@Nullable*/ AbstractSolver pipeliner, boolean wait) {
+            if (pipeliner == null) return false;
+            pipeliner.readPipelined(wait);
+            config.log.flush();
+            return pipelineAborted;
+        }
+
+        /** At the end of the input, waits for and reports the remaining pipelined responses, unless aborted */
+        void finishPipelined(/*@Nullable*/ AbstractSolver pipeliner) {
+            if (pipeliner != null && !pipelineAborted) pipeliner.finishPipelined();
+            config.log.flush();
+            config.log.discardHeld();
+        }
     }
 
     @Override public IResponse reset() { return call(solver::reset); }
