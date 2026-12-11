@@ -708,6 +708,23 @@ public class SessionApiTests {
         }
     }
 
+    /** A listener given to newSolver replaces the session's listeners for that solver */
+    @Test
+    public void newSolverListenerReplacesTheSessions() throws Exception {
+        List<String> sessionErrors = new ArrayList<>();
+        List<String> solverErrors = new ArrayList<>();
+        session.addListener(new Collect(sessionErrors));
+        try (SolverHandle h = session.newSolver("test", new Collect(solverErrors))) {
+            h.run("(set-logic QF_UF)(assert", null, false, null);
+        }
+        Assert.assertFalse(solverErrors.isEmpty());
+        Assert.assertEquals(List.of(), sessionErrors);
+        try (SolverHandle h = session.newSolver("test", (Log.IListener) null)) {
+            h.run("(set-logic QF_UF)(assert", null, false, null);
+        }
+        Assert.assertFalse(sessionErrors.isEmpty());
+    }
+
     /** The file's text, once the process has written it */
     private static String readWhenWritten(File f) throws Exception {
         for (int i = 0; i < 100 && !f.exists(); i++) Thread.sleep(50);

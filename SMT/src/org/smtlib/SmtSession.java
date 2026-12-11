@@ -100,6 +100,11 @@ public interface SmtSession extends AutoCloseable {
      *          ADAPTER_MISSING if the adapter is not found */
     SolverHandle newSolver(/*@Nullable*/ String solverName, String... args) throws SolverStartException;
 
+    /** As {@link #newSolver(String, String...)}, with the solver's log output (from its start on) going to the
+     *  listener instead of the session's listeners; with a null listener, to the session's listeners */
+    SolverHandle newSolver(/*@Nullable*/ String solverName, /*@Nullable*/ Log.IListener listener, String... args)
+            throws SolverStartException;
+
     /** The live handles */
     List<SolverHandle> handles();
 

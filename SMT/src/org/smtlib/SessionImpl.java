@@ -339,6 +339,12 @@ final class SessionImpl implements SmtSession {
 
     @Override
     public SolverHandle newSolver(/*@Nullable*/ String solverName, String... args) throws SolverStartException {
+        return newSolver(solverName, null, args);
+    }
+
+    @Override
+    public SolverHandle newSolver(/*@Nullable*/ String solverName, /*@Nullable*/ Log.IListener listener,
+            String... args) throws SolverStartException {
         List<String> given = List.of(args);
         if (given.contains("--solver") || given.contains("-s")) {
             throw new IllegalArgumentException("The solver is named by newSolver's first argument, not by --solver");
@@ -355,6 +361,10 @@ final class SessionImpl implements SmtSession {
             config = base.clone();
         } catch (CloneNotSupportedException e) {
             throw new IllegalStateException(e);
+        }
+        if (listener != null) {
+            config.log.clearListeners();
+            config.log.addListener(listener);
         }
         // the session's --exec and --adapter belong to the default solver only
         config.solvername = name;
