@@ -338,40 +338,41 @@ final class SessionImpl implements SmtSession {
     // Solvers
 
     @Override
-    public SolverHandle newSolver(/*@Nullable*/ String solverName) throws SolverStartException {
-        if (solverName == null) return startNamed(defaultSolver(), base.executable, defaultAdapter);
-        return startNamed(solverName, null, null);
-    }
-
-    @Override
-    public SolverHandle newSolver(/*@Nullable*/ String solverName, String executable) throws SolverStartException {
-        return newSolver(solverName, executable, null);
-    }
-
-    @Override
-    public SolverHandle newSolver(/*@Nullable*/ String solverName, /*@Nullable*/ String executable,
-            /*@Nullable*/ String adapter) throws SolverStartException {
+    public SolverHandle newSolver(/*@Nullable*/ String solverName, String... args) throws SolverStartException {
+        List<String> given = List.of(args);
+        if (given.contains("--solver") || given.contains("-s")) {
+            throw new IllegalArgumentException("The solver is named by newSolver's first argument, not by --solver");
+        }
+        boolean execOrAdapter = given.contains("--exec") || given.contains("-e") || given.contains("--adapter");
         String name = solverName == null ? defaultSolver() : solverName;
-        if (solverName == null && name.equals(Utils.TEST_SOLVER)) {
+        if (solverName == null && name.equals(Utils.TEST_SOLVER) && (execOrAdapter || base.executable != null)) {
             throw new SolverStartException(SolverStartException.Reason.UNKNOWN_SOLVER,
                     "an executable or adapter was given but no solver name (the default solver is test)", null);
         }
-        return startNamed(name, executable, adapter);
-    }
-
-    private SolverHandle startNamed(String name, /*@Nullable*/ String executable, /*@Nullable*/ String adapter)
-            throws SolverStartException {
         if (isClosed()) throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the session is closed", null);
-        Properties props = properties();
-        SolverInfo info = describe(name, executable, adapter, props);
-        if (info.problem() != null) throw new SolverStartException(info.problem(), info.whyNot(), info);
-
         SMT.Configuration config;
         try {
             config = base.clone();
         } catch (CloneNotSupportedException e) {
             throw new IllegalStateException(e);
         }
+        // the session's --exec and --adapter belong to the default solver only
+        config.solvername = name;
+        if (solverName != null) config.executable = null;
+        config.adapter = solverName == null ? defaultAdapter : null;
+        applyArgs(config, given);
+        String adapter = config.adapter;
+        config.adapter = null;
+        boolean logics = logicsGiven || given.contains("--logics") || given.contains("-L");
+        return startNamed(name, config, config.executable, adapter, logics);
+    }
+
+    private SolverHandle startNamed(String name, SMT.Configuration config, /*@Nullable*/ String executable,
+            /*@Nullable*/ String adapter, boolean logicsGiven) throws SolverStartException {
+        Properties props = properties();
+        SolverInfo info = describe(name, executable, adapter, props);
+        if (info.problem() != null) throw new SolverStartException(info.problem(), info.whyNot(), info);
+
         config.props = props;
         config.solvername = name;
         config.executable = info.executable();

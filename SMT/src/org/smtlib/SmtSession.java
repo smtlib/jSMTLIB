@@ -86,25 +86,19 @@ public interface SmtSession extends AutoCloseable {
     // Solvers
 
     /** Creates and starts a new solver, returning its handle; the authoritative check of whether it can be
-     *  started. A null name is the default
-     *  solver, with the {@code --exec} and {@code --adapter} arguments, if they were given.
-     *  @throws SolverStartException with the reason, if it could not be started */
-    SolverHandle newSolver(/*@Nullable*/ String solverName) throws SolverStartException;
-
-    /** As {@link #newSolver(String)}, with this executable in place of the one its name resolves to; a null name is the
-     *  default solver. A relative path is relative to the current directory; a simple name is looked for in
-     *  the solver folder, then on the PATH.
-     *  @throws SolverStartException with the reason, if it could not be started; UNKNOWN_SOLVER if the name
-     *          is null and the default solver is {@code test}, which runs no executable */
-    SolverHandle newSolver(/*@Nullable*/ String solverName, String executable) throws SolverStartException;
-
-    /** As {@link #newSolver(String)}, with this executable and adapter (each may be null) in place of those its name
-     *  resolves to, so that a solver with no jsmtlib.properties entry can be run. An adapter class name with
-     *  no package is in {@code org.smtlib.solvers}.
-     *  @throws SolverStartException with the reason, if it could not be started; ADAPTER_MISSING if the
-     *          adapter is not found */
-    SolverHandle newSolver(/*@Nullable*/ String solverName, /*@Nullable*/ String executable, /*@Nullable*/ String adapter)
-            throws SolverStartException;
+     *  started. A null name is the default solver, with the session's {@code --exec} and {@code --adapter}
+     *  arguments, if they were given.
+     *  <p>The arguments are command-line arguments for this solver only, over the session's: its launch
+     *  settings, such as {@code --exec <path>} (relative to the current directory; a simple name is looked for
+     *  in the solver folder, then on the PATH), {@code --adapter <class>} (a name with no package is in
+     *  {@code org.smtlib.solvers}; with it a solver that jsmtlib.properties does not know can be run),
+     *  {@code --timeout}, {@code --timeout-total}, {@code --seed} and {@code --set-option}. The solver is named by
+     *  the first parameter, not by {@code --solver}.
+     *  @throws IllegalArgumentException if an argument is not valid
+     *  @throws SolverStartException with the reason, if it could not be started; UNKNOWN_SOLVER if the name is
+     *          null, {@code --exec} or {@code --adapter} is given, and the default solver is {@code test};
+     *          ADAPTER_MISSING if the adapter is not found */
+    SolverHandle newSolver(/*@Nullable*/ String solverName, String... args) throws SolverStartException;
 
     /** The live handles */
     List<SolverHandle> handles();

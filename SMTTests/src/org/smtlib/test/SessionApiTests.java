@@ -287,14 +287,14 @@ public class SessionApiTests {
         try (SmtSession s = SmtSession.open()) {
             Assume.assumeTrue("a default solver is configured", s.defaultSolver().equals("test"));
             try {
-                s.newSolver(null, echo.getPath());
+                s.newSolver(null, "--exec", echo.getPath());
                 Assert.fail("started");
             } catch (SolverStartException e) {
                 Assert.assertEquals(Reason.UNKNOWN_SOLVER, e.reason());
             }
         }
         try (SmtSession s = SmtSession.open("--solver", "quiet-1.0")) {
-            try (SolverHandle h = s.newSolver(null, echo.getPath())) {
+            try (SolverHandle h = s.newSolver(null, "--exec", echo.getPath())) {
                 Assert.assertEquals("quiet-1.0", h.info().name());
                 Assert.assertEquals(echo.getPath(), h.info().executable());
             }
@@ -312,18 +312,18 @@ public class SessionApiTests {
     public void newSolverRunsByNamingItsAdapterAndExecutable() throws Exception {
         Assume.assumeFalse("shell scripts", WINDOWS);
         File echo = script("echoing", "while read line; do echo success; done");
-        try (SolverHandle h = session.newSolver("brandnew-1.0", echo.getPath(), "Solver_z3_recent")) {
+        try (SolverHandle h = session.newSolver("brandnew-1.0", "--exec", echo.getPath(), "--adapter", "Solver_z3_recent")) {
             Assert.assertEquals("org.smtlib.solvers.Solver_z3_recent", h.info().adapterClass());
             Assert.assertEquals(echo.getPath(), h.info().executable());
         }
         try {
-            session.newSolver("brandnew-1.0", echo.getPath(), "NoSuchAdapter");
+            session.newSolver("brandnew-1.0", "--exec", echo.getPath(), "--adapter", "NoSuchAdapter");
             Assert.fail("started");
         } catch (SolverStartException e) {
             Assert.assertEquals(Reason.ADAPTER_MISSING, e.reason());
         }
         try {
-            session.newSolver("brandnew-1.0", null, "Solver_smt");
+            session.newSolver("brandnew-1.0", "--adapter", "Solver_smt");
             Assert.fail("started");
         } catch (SolverStartException e) {
             Assert.assertEquals(Reason.NOT_FOUND, e.reason());
@@ -492,7 +492,7 @@ public class SessionApiTests {
         for (boolean byExit : new boolean[] { false, true }) {
             String marker = marker();
             File f = script("spawner-" + byExit, "sleep " + marker + " &\nwhile read line; do echo success; done");
-            SolverHandle h = session.newSolver("spawner-1.0", f.getPath());
+            SolverHandle h = session.newSolver("spawner-1.0", "--exec", f.getPath());
             waitFor(() -> sleepRunning(marker), "the solver's child did not start");
             if (byExit) h.run("(exit)", null, false, null);
             else h.close();
@@ -507,7 +507,7 @@ public class SessionApiTests {
         String marker = marker();
         File f = script("deaf-1.0", "while read line; do case \"$line\" in *exit*) sleep " + marker
                 + " & wait ;; *) echo success ;; esac; done");
-        SolverHandle h = session.newSolver("deaf-1.0", f.getPath());
+        SolverHandle h = session.newSolver("deaf-1.0", "--exec", f.getPath());
         Thread t = new Thread(h::close);
         t.start();
         waitFor(() -> sleepRunning(marker), "the close did not reach the solver");
@@ -525,7 +525,7 @@ public class SessionApiTests {
             for (String name : new String[] { "badcaps-1.0", "badcmd-1.0" }) {
                 Assert.assertEquals(name, Reason.INVALID_PROPERTIES, s.describe(name).problem());
                 try {
-                    s.newSolver(name, "/bin/sh");
+                    s.newSolver(name, "--exec", "/bin/sh");
                     Assert.fail("started " + name);
                 } catch (SolverStartException e) {
                     Assert.assertEquals(Reason.INVALID_PROPERTIES, e.reason());
@@ -579,7 +579,7 @@ public class SessionApiTests {
         AtomicReference<Object> outcome = new AtomicReference<>();
         SmtSession c = session;
         Thread t = new Thread(() -> {
-            try (SolverHandle h = c.newSolver(solver.getName(), solver.getPath())) {
+            try (SolverHandle h = c.newSolver(solver.getName(), "--exec", solver.getPath())) {
                 outcome.set(h.outcomeOf(h.check_sat()));
             } catch (SolverStartException e) {
                 outcome.set(e.reason());
@@ -678,6 +678,40 @@ public class SessionApiTests {
             Assert.assertTrue(r.stopped());
             Assert.assertTrue(r.executed().stream().noneMatch(e -> e.command() instanceof ICommand.Icheck_sat));
         }
+    }
+
+    /** Per-solver arguments: launch settings for that solver only, over the session's */
+    @Test
+    public void newSolverTakesPerSolverArguments() throws Exception {
+        Assume.assumeFalse("shell scripts", WINDOWS);
+        File argv = new File(tmp.getRoot(), "argv.txt");
+        File solver = script("argv", "echo \"$@\" > '" + argv.getPath() + "'; while read line; do echo success; done");
+        try (SolverHandle h = session.newSolver("argv-1.0", "--exec", solver.getPath(), "--adapter", "Solver_z3_recent",
+                "--timeout", "5")) {
+            Assert.assertTrue(readWhenWritten(argv), readWhenWritten(argv).contains("-t:5000"));
+        }
+        Files.delete(argv.toPath());
+        try (SolverHandle h = session.newSolver("argv-1.0", "--exec", solver.getPath(), "--adapter", "Solver_z3_recent")) {
+            Assert.assertFalse(readWhenWritten(argv), readWhenWritten(argv).contains("-t:"));
+        }
+        try {
+            session.newSolver("argv-1.0", "--solver", "other");
+            Assert.fail("accepted --solver");
+        } catch (IllegalArgumentException e) {
+            // the name is newSolver's first argument
+        }
+        try {
+            session.newSolver("argv-1.0", "--timeout");
+            Assert.fail("accepted a missing value");
+        } catch (IllegalArgumentException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains("--timeout"));
+        }
+    }
+
+    /** The file's text, once the process has written it */
+    private static String readWhenWritten(File f) throws Exception {
+        for (int i = 0; i < 100 && !f.exists(); i++) Thread.sleep(50);
+        return Files.readString(f.toPath());
     }
 
     /** Collects error messages */
