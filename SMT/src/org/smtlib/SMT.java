@@ -723,7 +723,7 @@ public class SMT {
             }
         } finally {
             pipelineInput = false;
-            if (!keepSolverRunning) cleanup();
+            cleanup();
         }
     }
 
@@ -802,45 +802,7 @@ public class SMT {
     /** The response from the most recently executed command; used to export results in interactive mode. */
     public IResponse lastResponse = null;
 
-    /** If true, exec() leaves its solver running at the end of the input (unless the input exited it),
-     *  for {@link #submit}; {@link #cleanup()} ends it (#224) */
-    public boolean keepSolverRunning = false;
-
-    /**
-     * Runs the commands of the text on the solver that exec() kept running (see {@link #keepSolverRunning}),
-     * as script commands are run and reported, and returns an exit code with exec()'s meaning. The commands
-     * stop at the first error (a parse or validation error, or an error the solver returns), and the solver
-     * keeps running unless it ended itself. Reports an error and returns 1 if no solver is running.
-     */
-    public int submit(String text) {
-        if (!hasRunningSolver()) return 1;
-        ISource src = smtConfig.smtFactory.createSource(new CharSequenceReader(new StringReader(text), 100000, 0, 2), null);
-        return runCommands(new CommandSource.Parsed(smtConfig, smtConfig.smtFactory.createParser(smtConfig, src)), false);
-    }
-
-    /** As {@link #submit(String)}, for commands already built (by the command factory or a parser); if one
-     *  is null, reports an error and runs none */
-    public int submit(ICommand... commands) {
-        if (!hasRunningSolver()) return 1;
-        if (commands == null || java.util.Arrays.asList(commands).contains(null)) {
-            error("A command to submit is null");
-            return 1;
-        }
-        return runCommands(new CommandSource.Given(java.util.Arrays.asList(commands)), false);
-    }
-
-    /** Whether exec() kept a solver running for submit; reports an error if not */
-    private boolean hasRunningSolver() {
-        if (solver == null) {
-            error("There is no solver to submit to: set keepSolverRunning before exec() to keep it running");
-            return false;
-        }
-        smtConfig.interactive = false;
-        return true;
-    }
-
-    /** Executes the parser's commands with a newly started solver, which is ended before returning
-     *  unless {@link #keepSolverRunning} is set */
+    /** Executes the parser's commands with a newly started solver, which is ended before returning */
     protected int doParser(IParser p) {
         if (solver != null) {
             solver.exit();
@@ -848,13 +810,12 @@ public class SMT {
         }
         solver = startSolver(smtConfig, smtConfig.solvername, smtConfig.executable);
         if (solver == null) return 1;
-        return runCommands(new CommandSource.Parsed(smtConfig, p), true);
+        return runCommands(new CommandSource.Parsed(smtConfig, p));
     }
 
-    /** Executes the commands on the solver, at the start of a script or continuing one, through the handle's
-     *  command loop (#255); the solver is then ended, unless keepSolverRunning is set and the commands did not
-     *  exit it. At the start, the run stops at errors only with --abort; continuing (submit), at the first. */
-    private int runCommands(CommandSource p, boolean atStart) {
+    /** Executes the commands on a newly started solver through the handle's command loop (#255), stopping at
+     *  errors only with --abort; the solver is then ended */
+    private int runCommands(CommandSource p) {
         if (handle == null || handle.solver() != solver) {
             handle = new SolverHandleImpl(null, solver, smtConfig, new SolverInfo(smtConfig.solvername,
                     solver.getClass().getName(), smtConfig.executable, null, null, null, java.util.Map.of()));
@@ -869,13 +830,11 @@ public class SMT {
                 lastResponse = result;
             }
         };
-        RunResult r = handle.run(p, atStart ? smtConfig.abort : true, atStart, smtConfig.pipeline && pipelineInput, printer);
+        RunResult r = handle.run(p, smtConfig.abort, true, smtConfig.pipeline && pipelineInput, printer);
         checkSatStatus = solver.checkSatStatus();
-        if (!keepSolverRunning || handle.state() == SolverHandle.State.EXITED) {
-            solver.forceExit();  // Just in case the solver was not explicitly exited
-            solver = null;
-            handle = null;
-        }
+        solver.forceExit();  // Just in case the solver was not explicitly exited
+        solver = null;
+        handle = null;
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Exiting program");
         return r.exitCode();
     }

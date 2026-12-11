@@ -253,13 +253,15 @@ final class SolverHandleImpl implements SolverHandle {
 
     @Override
     public RunResult run(IParser parser, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener) {
-        return run(new CommandSource.Parsed(config, parser), stopAtFirstError, false, pipelines(), listener);
+        return run(new CommandSource.Parsed(config, parser), stopAtFirstError, config.abort, pipelines(), listener);
     }
 
     @Override
     public RunResult run(List<ICommand> commands, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener) {
-        if (commands.contains(null)) throw new IllegalArgumentException("a command to run is null");
-        return run(new CommandSource.Given(commands), stopAtFirstError, false, pipelines(), listener);
+        for (ICommand c : commands) {
+            if (c == null) throw new IllegalArgumentException("a command to run is null");
+        }
+        return run(new CommandSource.Given(commands), stopAtFirstError, config.abort, pipelines(), listener);
     }
 
     /** Whether runs pipeline: with the pipeline option, unless the input is interactive */
@@ -298,6 +300,8 @@ final class SolverHandleImpl implements SolverHandle {
             ICommand command = null;
             while (!(command instanceof Iexit) && !p.atEnd()) {
                 if (cancelled || closed || exited) {
+                    // input is left that the ended solver cannot run
+                    run.rejected(null, config.responseFactory.error(cancelled ? "the solver was cancelled" : "the solver has ended"));
                     stopped = true;
                     break;
                 }

@@ -7,8 +7,12 @@ import org.eclipse.lsp4j.Range;
 import org.smtlib.ICommand;
 import org.smtlib.IPos;
 import org.smtlib.IResponse;
-import org.smtlib.ISolver;
+import org.smtlib.IPrinter;
+import org.smtlib.Log;
 import org.smtlib.SMT;
+import org.smtlib.SmtSession;
+import org.smtlib.SolverHandle;
+import org.smtlib.SolverStartException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,15 +35,19 @@ public final class SolverRunner {
             Map<Integer, String> answers, List<Diagnostic> diagnostics, boolean cancelled,
             List<IResponse> responses) {}
 
-    private final RunningSMT smt = new RunningSMT();
+    /** The session the solver is made in; null before a run */
+    private volatile SmtSession session;
+    /** The handle on the solver; null if none was made, or it ended */
+    private volatile SolverHandle handle;
     private volatile boolean cancelled = false;
     /** Told the number of check-sat commands answered so far, after each one */
     private final java.util.function.IntConsumer onAnswer;
     /** Whether the solver is kept after the run, as a session */
     private final boolean keep;
     /** Collects what is logged, for the run or the current query */
-    private Collector collector;
+    private volatile Collector collector = new Collector();
     private String solver = "solver";
+    private IPrinter printer = new SMT().smtConfig.defaultPrinter;
     /** The text that was run */
     private volatile String runText;
     /** The answer of the last check-sat ("sat", "unsat", ...), while the assertions it concerns are
@@ -51,6 +59,12 @@ public final class SolverRunner {
     private volatile int answerCount = 0;
     /** Set while a query runs: its check-sat commands answer for the run's last check-sat line */
     private volatile boolean inQuery = false;
+    /** The command whose response is being reported, else null */
+    private volatile ICommand reporting;
+    private int answered = 0;
+    /** The last check-sat response, and the nosuccess setting of the run */
+    private volatile IResponse lastCheckSat;
+    private boolean nosuccess = false;
 
     public SolverRunner() {
         this(n -> { }, false);
@@ -68,16 +82,26 @@ public final class SolverRunner {
     /** Runs the text with the given jSMTLIB arguments (already checked) */
     public Result run(String uri, String text, List<String> args) throws ServerConfiguration.ConfigurationException {
         collector = new Collector();
-        ServerConfiguration.configure(smt, args, collector);
-        SMT.Configuration c = smt.smtConfig;
-        solver = c.solvername;
-        c.text = text;
-        c.files = new ArrayList<>(List.of(uri));
+        SMT check = new SMT();
+        ServerConfiguration.configure(check, args, null);
+        solver = check.smtConfig.solvername;
+        nosuccess = check.smtConfig.nosuccess;
+        boolean abort = check.smtConfig.abort;
         runText = text;
-        smt.keepSolverRunning = keep;
         int exitCode;
         try {
-            exitCode = smt.exec();
+            if (cancelled) return result(1);
+            SmtSession s = SmtSession.open(args.toArray(String[]::new));
+            session = s;
+            printer = s.printer();
+            if (cancelled) return result(1);
+            SolverHandle h = s.newSolver(null, forwarder);
+            handle = h;
+            exitCode = h.run(text, uri, abort, reporter).exitCode();
+            if (!keep) closeHandle();
+        } catch (SolverStartException e) {
+            if (!cancelled) collector.logError(new SMT().smtConfig.responseFactory.error(e.getMessage()));
+            exitCode = 1;
         } catch (RuntimeException | StackOverflowError e) {
             if (!cancelled) {
                 ServerLog.serverLog("internal error running " + solver + " on " + uri + ": " + e);
@@ -90,18 +114,16 @@ public final class SolverRunner {
     }
 
     /**
-     * Runs SMT-LIB commands on the kept solver (a session), as script commands are run; the result's lines
-     * are those of the command text. Null if there is no kept solver.
+     * Runs SMT-LIB commands on the kept solver (a session), as script commands are run, stopping at the first
+     * error; the result's lines are those of the command text. Null if there is no kept solver.
      */
     public synchronized Result query(String commands) {
         if (!hasSolver()) return null;
-        smt.smtConfig.log.removeListener(collector);
         collector = new Collector();
-        smt.smtConfig.log.addListener(collector);
         int exitCode;
         inQuery = true;
         try {
-            exitCode = smt.submit(commands);
+            exitCode = handle.run(commands, null, true, reporter).exitCode();
         } catch (RuntimeException | StackOverflowError e) {
             ServerLog.serverLog("internal error in a query to " + solver + ": " + e);
             collector.entries.add(new Entry(-1, "error", "jSMTLIB internal error: " + e));
@@ -114,12 +136,22 @@ public final class SolverRunner {
 
     /** Whether the solver is kept and running */
     public boolean hasSolver() {
-        return smt.hasSolver();
+        SolverHandle h = handle;
+        return h != null && h.state() != SolverHandle.State.EXITED && h.state() != SolverHandle.State.CANCELLED
+                && h.state() != SolverHandle.State.FAILED;
+    }
+
+    private void closeHandle() {
+        SolverHandle h = handle;
+        handle = null;
+        if (h != null) h.close();
     }
 
     /** Ends the kept solver, if any */
     public void close() {
-        smt.cleanup();
+        closeHandle();
+        SmtSession s = session;
+        if (s != null) s.close();
     }
 
     /** The solver's name */
@@ -154,7 +186,10 @@ public final class SolverRunner {
         // to the assertions (a pop); a query without check-sat reports jSMTLIB's status
         String status = null;
         for (String answer : collector.answers.values()) status = answer.equals("error") ? null : answer;
-        if (collector.answers.isEmpty() && smt.checkSatStatus != null) status = smt.checkSatStatus.toString();
+        SolverHandle h = handle;
+        if (collector.answers.isEmpty() && h != null && h.lastCheckSat() != null && lastCheckSat != null) {
+            status = printer.toString(lastCheckSat);
+        }
         List<Diagnostic> diagnostics = new ArrayList<>();
         for (Collector.Error e : collector.errors) {
             diagnostics.add(new Diagnostic(e.range, e.message, DiagnosticSeverity.Error, source));
@@ -164,48 +199,45 @@ public final class SolverRunner {
                 List.copyOf(collector.responses));
     }
 
-    /** Stops the run's solver, if it is running */
+    /** Stops the run's solver, if it is running or starting */
     public void cancel() {
         cancelled = true;
-        ISolver s = smt.running;
-        if (s != null) {
-            try {
-                s.forceExit();
-            } catch (RuntimeException e) {
-                ServerLog.serverLog("stopping the solver: " + e);
-            }
-        }
+        SmtSession s = session;
+        if (s != null) s.cancelAll();
     }
 
-    /** Records the command each response belongs to, and the solver it started */
-    private final class RunningSMT extends SMT {
-        volatile ISolver running;
-        ICommand reporting;
-        int answered = 0;
+    /** The solver's log output (parse and validation errors, diagnostics), to the current collector */
+    private final Log.IListener forwarder = new Log.IListener() {
+        @Override public void logOut(String msg) { collector.logOut(msg); }
+        @Override public void logOutNoln(String msg) { collector.logOutNoln(msg); }
+        @Override public void logOut(IResponse result) { collector.logOut(result); }
+        @Override public void logError(String msg) { collector.logError(msg); }
+        @Override public void logError(IResponse.IError result) { collector.logError(result); }
+        @Override public void logDiag(String msg) { collector.logDiag(msg); }
+        @Override public void indent(String chars) { }
+    };
 
+    /** Reports each command's response, as the command line prints it, recording the command it belongs to */
+    private final SolverHandle.CommandListener reporter = new SolverHandle.CommandListener() {
         @Override
-        public ISolver startSolver(SMT.Configuration config, String solvername, String executable) {
-            if (cancelled) return null;
-            return super.startSolver(config, solvername, executable);
-        }
-
-        /** Recorded before the solver starts, so that cancel stops a start that waits on the solver */
-        @Override
-        protected void solverCreated(ISolver solver) {
-            running = solver;
-            if (cancelled) solver.forceExit();
-        }
-
-        @Override
-        protected boolean report(ICommand command, IResponse result) {
+        public void executed(ICommand command, IResponse result) {
             reporting = command;
             try {
-                return super.report(command, result);
+                if (result.isError()) {
+                    IResponse.IError e = (IResponse.IError) result;
+                    if (e.pos() == null && command != null) e.setPos(command.pos());
+                    collector.logError(e);
+                } else if (result.toString().equals("success")) {
+                    if (!nosuccess) collector.logOut(result);
+                } else if (!result.toString().isEmpty()) {
+                    collector.logOut(result);
+                }
             } finally {
                 reporting = null;
                 if (isCheckSat(command)) {
                     onAnswer.accept(++answered);
-                    lastAnswer = result.isError() ? null : smtConfig.defaultPrinter.toString(result);
+                    lastAnswer = result.isError() ? null : printer.toString(result);
+                    lastCheckSat = result;
                     answerCount++;
                     if (!inQuery) lastAnswerLine = line(command.pos());
                 } else if (!isInquiry(command)) {
@@ -213,14 +245,11 @@ public final class SolverRunner {
                 }
             }
         }
+    };
 
-        boolean hasSolver() {
-            return solver != null;
-        }
-
-        int reportingLine() {
-            return reporting == null ? -1 : line(reporting.pos());
-        }
+    private int reportingLine() {
+        ICommand c = reporting;
+        return c == null ? -1 : line(c.pos());
     }
 
     private static int line(IPos pos) {
@@ -239,7 +268,7 @@ public final class SolverRunner {
 
         @Override
         public void logOut(String msg) {
-            entries.add(new Entry(smt.reportingLine(), "output", msg));
+            entries.add(new Entry(reportingLine(), "output", msg));
         }
 
         @Override
@@ -249,26 +278,26 @@ public final class SolverRunner {
 
         @Override
         public void logOut(IResponse result) {
-            String text = smt.smtConfig.defaultPrinter.toString(result);
-            int line = smt.reportingLine();
+            String text = printer.toString(result);
+            int line = reportingLine();
             entries.add(new Entry(line, "response", text));
             if (!result.isOK()) responses.add(result);
-            if (isCheckSat(smt.reporting)) answers.put(line, text);
+            if (isCheckSat(reporting)) answers.put(line, text);
         }
 
         @Override
         public void logError(String msg) {
-            entries.add(new Entry(smt.reportingLine(), "error", msg));
+            entries.add(new Entry(reportingLine(), "error", msg));
             errors.add(new Error(new Range(new Position(0, 0), new Position(0, 0)), msg));
         }
 
         @Override
         public void logError(IResponse.IError result) {
-            IPos pos = result.pos() != null ? result.pos() : smt.reporting == null ? null : smt.reporting.pos();
-            int line = pos != null ? line(pos) : smt.reportingLine();
+            IPos pos = result.pos() != null ? result.pos() : reporting == null ? null : reporting.pos();
+            int line = pos != null ? line(pos) : reportingLine();
             entries.add(new Entry(line, "error", result.errorMsg()));
             responses.add(result);
-            if (isCheckSat(smt.reporting)) answers.put(smt.reportingLine(), "error");
+            if (isCheckSat(reporting)) answers.put(reportingLine(), "error");
             Range range = pos == null || pos.source() == null ? new Range(new Position(0, 0), new Position(0, 0))
                     : PositionUtils.toRange(pos);
             errors.add(new Error(range, result.errorMsg()));
@@ -276,7 +305,7 @@ public final class SolverRunner {
 
         @Override
         public void logDiag(String msg) {
-            entries.add(new Entry(smt.reportingLine(), "diagnostic", msg));
+            entries.add(new Entry(reportingLine(), "diagnostic", msg));
         }
     }
 
