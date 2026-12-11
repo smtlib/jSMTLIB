@@ -15,6 +15,7 @@
 > query sat.smt2 (assert q)
   solver test, exit 1, status unknown
   1 error Unknown constant symbol q
+  - diagnostic Aborting because of a type-checking error
 > log
   | jSMTLIB run of test:
   |   1 success

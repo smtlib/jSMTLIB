@@ -13,6 +13,7 @@
 > query twoQueries.smt2 (pop 1)
   solver test, exit 1, status unknown
   1 error The argument to a pop command is too large: 1 vs. a maximum of 0
+  - diagnostic Aborting because of a type-checking error
 > run twoQueries.smt2
   solver test, exit 0, status unknown
   1 response success

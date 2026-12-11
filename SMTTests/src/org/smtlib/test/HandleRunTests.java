@@ -163,4 +163,23 @@ public class HandleRunTests {
             Assert.assertEquals(List.of("sat"), responses(h.run("(check-sat)", null, true, null)));
         }
     }
+
+    /** A run that stops at an error logs why, whether or not --abort is set */
+    @Test
+    public void aStopIsExplained() throws Exception {
+        List<String> diags = new java.util.ArrayList<>();
+        org.smtlib.Log.IListener l = new org.smtlib.Log.IListener() {
+            @Override public void logOut(String msg) {}
+            @Override public void logOutNoln(String msg) {}
+            @Override public void logOut(IResponse result) {}
+            @Override public void logError(String msg) {}
+            @Override public void logError(IResponse.IError result) {}
+            @Override public void logDiag(String msg) { diags.add(msg); }
+            @Override public void indent(String chars) {}
+        };
+        try (SolverHandle h = session.newSolver("test", l)) {
+            h.run("(set-logic QF_UF)(assert q)(check-sat)", null, true, null);
+        }
+        Assert.assertTrue(diags.toString(), diags.contains("Aborting because of a type-checking error"));
+    }
 }

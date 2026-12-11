@@ -51,8 +51,9 @@ public interface SolverHandle extends ISolverCommands, AutoCloseable {
 
     /** Parses and runs command text, as the command line does (the same loop, #255): each command is parsed,
      *  validated, sent, and reported to the listener (if not null); comments before a command are sent too.
-     *  The run continues after errors unless stopAtFirstError is set (for follow-up queries), and stops at an
-     *  exit command and at cancel. :smt-lib-version is accepted only as the handle's first command or right
+     *  The run continues after errors unless stopAtFirstError is set (for follow-up queries; the CLI's --abort
+     *  sets it for its input), and stops at an exit command and at cancel. A run that stops at an error logs
+     *  why (a diagnostic). :smt-lib-version is accepted only as the handle's first command or right
      *  after a reset. With the configuration's pipeline option (and input not interactive), commands are sent
      *  without waiting for each response. */
     RunResult run(String text, /*@Nullable*/ String sourceName, boolean stopAtFirstError,

@@ -830,7 +830,7 @@ public class SMT {
                 lastResponse = result;
             }
         };
-        RunResult r = handle.run(p, smtConfig.abort, true, smtConfig.pipeline && pipelineInput, printer);
+        RunResult r = handle.run(p, smtConfig.abort, smtConfig.pipeline && pipelineInput, printer);
         checkSatStatus = solver.checkSatStatus();
         solver.forceExit();  // Just in case the solver was not explicitly exited
         solver = null;

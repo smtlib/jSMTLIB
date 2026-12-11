@@ -253,7 +253,7 @@ final class SolverHandleImpl implements SolverHandle {
 
     @Override
     public RunResult run(IParser parser, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener) {
-        return run(new CommandSource.Parsed(config, parser), stopAtFirstError, config.abort, pipelines(), listener);
+        return run(new CommandSource.Parsed(config, parser), stopAtFirstError, pipelines(), listener);
     }
 
     @Override
@@ -261,7 +261,7 @@ final class SolverHandleImpl implements SolverHandle {
         for (ICommand c : commands) {
             if (c == null) throw new IllegalArgumentException("a command to run is null");
         }
-        return run(new CommandSource.Given(commands), stopAtFirstError, config.abort, pipelines(), listener);
+        return run(new CommandSource.Given(commands), stopAtFirstError, pipelines(), listener);
     }
 
     /** Whether runs pipeline: with the pipeline option, unless the input is interactive */
@@ -286,13 +286,11 @@ final class SolverHandleImpl implements SolverHandle {
     /** The one command loop (#255), used by the CLI and by every run: parses, validates, executes and reports
      *  each command. Parse and validation errors are logged to the configuration's log (as the parser logs its
      *  own); responses go to the listener. Interactive input (config.interactive) skips the rest of the line
-     *  after an error instead of stopping.
-     * @param explainStop whether to log why the run stopped at an error (the CLI's --abort)
+     *  after an error instead of stopping. A run that stops at an error logs why.
      * @param pipeline whether to send pipelinable commands without waiting; their responses reach the listener,
      *        in order, as they are read (see Log.hold) */
-    RunResult run(CommandSource p, boolean stopAtFirstError, boolean explainStop, boolean pipeline,
-            /*@Nullable*/ CommandListener listener) {
-        Run run = new Run(listener, stopAtFirstError, explainStop);
+    RunResult run(CommandSource p, boolean stopAtFirstError, boolean pipeline, /*@Nullable*/ CommandListener listener) {
+        Run run = new Run(listener, stopAtFirstError);
         AbstractSolver pipeliner = pipeline && solver instanceof AbstractSolver as ? as : null;
         boolean stopped = false;
         try {
@@ -428,17 +426,15 @@ final class SolverHandleImpl implements SolverHandle {
     private final class Run {
         final /*@Nullable*/ CommandListener listener;
         final boolean stopAtFirstError;
-        final boolean explainStop;
         final List<RunResult.Executed> executed = new ArrayList<>();
         final List<IResponse.IError> errors = new ArrayList<>();
         int code = 0;
         /** Set when, stopping at errors, a pipelined command's response is an error: the run stops there */
         boolean pipelineAborted = false;
 
-        Run(/*@Nullable*/ CommandListener listener, boolean stopAtFirstError, boolean explainStop) {
+        Run(/*@Nullable*/ CommandListener listener, boolean stopAtFirstError) {
             this.listener = listener;
             this.stopAtFirstError = stopAtFirstError;
-            this.explainStop = explainStop;
         }
 
         void rejected(/*@Nullable*/ ICommand command, IResponse.IError e) {
@@ -461,7 +457,7 @@ final class SolverHandleImpl implements SolverHandle {
         boolean stopHere(CommandSource p, String what) throws IOException {
             if (!stopAtFirstError) return false;
             if (!config.interactive) {
-                if (explainStop) config.log.logDiag("Aborting because of " + what);
+                config.log.logDiag("Aborting because of " + what);
                 return true;
             }
             p.abortLine();
@@ -482,7 +478,7 @@ final class SolverHandleImpl implements SolverHandle {
                 @Override public void print() {
                     if (pipelineAborted) return;
                     if (executed(command, pending.response()) && stopAtFirstError) {
-                        if (explainStop) config.log.logDiag("Aborting because of a type-checking error");
+                        config.log.logDiag("Aborting because of a type-checking error");
                         config.log.discardHeld();
                         pipelineAborted = true;
                     }
