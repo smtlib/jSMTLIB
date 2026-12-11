@@ -1,7 +1,7 @@
 ##EXITCODE 0
-## SMTlsp/fetch-jars against stand-in repositories (no network): download, offline reuse, fallback to the local
-## Maven repository, checksum mismatch, a jar found nowhere; then the real manifests' format and their jar names'
-## use in the builds. Each run works in a fresh temporary directory, which is left for the OS to clean up.
+## SMTlsp/fetch-jars against stand-in repositories (no network): download, offline reuse, fallback to the jar
+## cache and to the local Maven repository, the cache filled from jars on hand, checksum mismatch, a jar found
+## nowhere; then the real manifests' format and their jar names' use in the builds. Each run works in a fresh temporary directory, which is left for the OS to clean up.
 T=$(mktemp -d)
 TP=$T
 command -v cygpath >/dev/null 2>&1 && TP=$(cygpath -m "$T")
@@ -17,23 +17,33 @@ printf 'jar b' > "$T/m2/g/b/1/b-1.jar"
 echo "$(sha "$T/repo/g/a/1/a-1.jar")  g/a/1/a-1.jar" > "$T/a.sha256"
 echo "$(sha "$T/m2/g/b/1/b-1.jar")  g/b/1/b-1.jar" > "$T/b.sha256"
 echo "0000000000000000000000000000000000000000000000000000000000000000  g/c/1/c-1.jar" > "$T/c.sha256"
+printf 'jar d' > "$T/libs/d-1.jar"
+echo "$(sha "$T/libs/d-1.jar")  g/d/1/d-1.jar" > "$T/d.sha256"
 
 # Runs fetch-jars; prints its exit code and its own messages, with the temporary paths made constant
 fj() {
-    FETCH_JARS_MAVEN=$1 FETCH_JARS_M2="$T/m2" bash "$FJ" "$T/libs" "$2" 2> "$T/err"
+    FETCH_JARS_MAVEN=$1 FETCH_JARS_M2="$T/m2" FETCH_JARS_CACHE="$T/cache" bash "$FJ" "$T/libs" "$2" 2> "$T/err"
     echo "exit $?"
     grep '^fetch-jars' "$T/err" | sed -e "s|$TP|T|g" -e "s|$T|T|g"
 }
 
 echo "== download"
-fj "$REPO" "$T/a.sha256"; cat "$T/libs/a-1.jar"; echo
+fj "$REPO" "$T/a.sha256"; cat "$T/libs/a-1.jar"; echo; cat "$T/cache/g/a/1/a-1.jar"; echo
 echo "== present, offline"
 fj "$NOWHERE" "$T/a.sha256"
 echo "== missing, offline, in the local Maven repository"
-fj "$NOWHERE" "$T/b.sha256"; cat "$T/libs/b-1.jar"; echo
+fj "$NOWHERE" "$T/b.sha256"; cat "$T/libs/b-1.jar"; echo; cat "$T/cache/g/b/1/b-1.jar"; echo
+echo "== missing, offline, in the cache"
+rm "$T/libs/a-1.jar"
+fj "$NOWHERE" "$T/a.sha256"; cat "$T/libs/a-1.jar"; echo
+echo "== present, not yet in the cache"
+fj "$NOWHERE" "$T/d.sha256"; cat "$T/cache/g/d/1/d-1.jar"; echo
 echo "== checksum mismatch"
 printf 'tampered' >> "$T/libs/a-1.jar"
 fj "$NOWHERE" "$T/a.sha256"; [ -f "$T/libs/a-1.jar" ] || echo "a-1.jar removed"
+echo "== missing, offline, the cached copy does not match"
+printf 'tampered' >> "$T/cache/g/a/1/a-1.jar"
+fj "$NOWHERE" "$T/a.sha256"
 echo "== missing everywhere"
 fj "$NOWHERE" "$T/c.sha256"
 

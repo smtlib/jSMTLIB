@@ -2,17 +2,29 @@
 ## Usage: fetch-jars <dir> <manifest>
 ## Ensures <dir> holds each jar the manifest lists ("<sha256>  <Maven repository path>" per line) and that
 ## each jar's SHA-256 matches. A jar already present needs no network, so an offline build works once the
-## jars have been fetched. A missing jar is downloaded from Maven Central or, failing that (e.g. offline),
-## copied with a warning from the local Maven repository. Exits 1 if any jar is missing or does not match.
-## FETCH_JARS_MAVEN and FETCH_JARS_M2 override the two repository locations (used by the tests).
+## jars have been fetched. A missing jar is downloaded from Maven Central or, failing that (e.g. offline or
+## rate-limited), copied with a warning from the jar cache or else the local Maven repository. Every jar that
+## ends up in <dir> is also kept in the jar cache (laid out as in a Maven repository), which CI saves between
+## runs (#256). Exits 1 if any jar is missing or does not match.
+## FETCH_JARS_MAVEN, FETCH_JARS_M2 and FETCH_JARS_CACHE override the three locations (used by the tests and CI).
 set -uo pipefail
 dir=$1
 manifest=$2
 MAVEN=${FETCH_JARS_MAVEN:-https://repo1.maven.org/maven2}
 M2=${FETCH_JARS_M2:-$HOME/.m2/repository}
+CACHE=${FETCH_JARS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/jsmtlib-jars}
 if command -v sha256sum >/dev/null 2>&1; then sha() { sha256sum "$1" | cut -c1-64; }
 else sha() { shasum -a 256 "$1" | cut -c1-64; }
 fi
+# Whether the cache holds the jar with this path and hash
+cached() { [ -f "$CACHE/$1" ] && [ "$(sha "$CACHE/$1")" = "$2" ]; }
+# Puts a copy of the jar in the cache; a cache that cannot be written is not an error
+remember() {
+    mkdir -p "$(dirname "$CACHE/$2")" 2>/dev/null && cp "$1" "$CACHE/$2.tmp" 2>/dev/null \
+        && mv "$CACHE/$2.tmp" "$CACHE/$2" 2>/dev/null
+    rm -f "$CACHE/$2.tmp" 2>/dev/null
+    return 0
+}
 mkdir -p "$dir"
 status=0
 while read -r hash path; do
@@ -22,6 +34,10 @@ while read -r hash path; do
     if [ ! -f "$jar" ]; then
         if curl --fail --silent --show-error --connect-timeout 10 --max-time 300 -o "$jar.tmp" "$MAVEN/$path"; then
             mv "$jar.tmp" "$jar"
+        elif cached "$path" "$hash"; then
+            rm -f "$jar.tmp"
+            echo "fetch-jars: WARNING: could not download $MAVEN/$path; using $CACHE/$path" >&2
+            cp "$CACHE/$path" "$jar"
         elif [ -f "$M2/$path" ]; then
             rm -f "$jar.tmp"
             echo "fetch-jars: WARNING: could not download $MAVEN/$path; using $M2/$path" >&2
@@ -29,7 +45,7 @@ while read -r hash path; do
         else
             rm -f "$jar.tmp"
             echo "fetch-jars: ERROR: $jar is missing and could not be downloaded from $MAVEN/$path" \
-                 "(offline?) or found in $M2" >&2
+                 "(offline?) or found in $CACHE or $M2" >&2
             status=1
             continue
         fi
@@ -38,6 +54,8 @@ while read -r hash path; do
         echo "fetch-jars: ERROR: SHA-256 mismatch for $jar (expected $hash); removed it" >&2
         rm -f "$jar"
         status=1
+        continue
     fi
+    cached "$path" "$hash" || remember "$jar" "$path"
 done < "$manifest"
 exit $status
