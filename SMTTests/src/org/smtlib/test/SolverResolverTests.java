@@ -78,10 +78,27 @@ public class SolverResolverTests {
         Assert.assertEquals(cls, resolve(null, "cvc5-1.3.2", null, known(cls)).adapterClassName());
     }
 
+    /** #259: a version takes its family's adapter from the properties; z3 has no hard-coded fallback */
     @Test
-    public void z3Fallback() throws Exception {
+    public void versionTakesItsFamilysAdapter() throws Exception {
         String cls = "org.smtlib.solvers.Solver_z3_recent";
-        Assert.assertEquals(cls, resolve(null, "z3-9.9.9", null, known(cls)).adapterClassName());
+        Assert.assertEquals(cls, resolve(props("z3.adapter", cls), "z3-9.9.9", null, known(cls)).adapterClassName());
+        Assert.assertEquals("org.smtlib.solvers.Solver_smt", resolve(null, "z3-9.9.9", null, known(cls)).adapterClassName());
+    }
+
+    /** #259: a class at an intermediate level comes before a property at a less specific one */
+    @Test
+    public void intermediateLevelClassBeforeFamilyProperty() throws Exception {
+        String series = "org.smtlib.solvers.Solver_z3_4_3";
+        Resolution r = resolve(props("z3.adapter", "a.Family"), "z3-4.3.7", null, known(series, "a.Family"));
+        Assert.assertEquals(series, r.adapterClassName());
+    }
+
+    /** #259: the command is inherited from a less specific level; the executable is not */
+    @Test
+    public void commandIsInheritedButNotTheExecutable() throws Exception {
+        Resolution r = resolve(props("s.command", "java,-jar,%exec%", "s.exec", "s-1.0.jar"), "s-2.0", null, known());
+        Assert.assertArrayEquals(new String[]{"java", "-jar", DIR + "/s-2.0"}, r.command());
     }
 
     @Test
@@ -110,7 +127,7 @@ public class SolverResolverTests {
             resolve(props("s.command", ",,"), "s", null, known());
             Assert.fail("expected a CreationException");
         } catch (ISolver.CreationException e) {
-            Assert.assertTrue(e.getMessage(), e.getMessage().contains("appears to have no content"));
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains("has no content"));
         }
     }
 

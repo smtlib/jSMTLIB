@@ -4,16 +4,13 @@
  */
 package org.smtlib;
 
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Properties;
 
 /** Whether a solver supports a capability, as recorded per solver name in jsmtlib.properties (#157):
  *  {@code org.smtlib.solver_<name>.capabilities=strings,-proofs,...} -- a name records a supported
- *  capability, a {@code -}name an unsupported one. A capability the solver's entry does not mention
- *  (or every capability, if it has no entry) is taken from its family's entry, the family being the
- *  name before the first {@code -<digit>} ({@code z3-4.12.6} uses {@code z3}). A capability neither
- *  records is {@link Support#UNKNOWN}. */
+ *  capability, a {@code -}name an unsupported one. A capability the solver's entry does not mention is
+ *  taken from the next less specific level of the name ({@code z3-4.3.1}, {@code z3-4.3}, {@code z3-4},
+ *  {@code z3}; #259). A capability no level records is {@link Support#UNKNOWN}. */
 public final class SolverCapabilities {
 
     private SolverCapabilities() {}
@@ -80,36 +77,12 @@ public final class SolverCapabilities {
         return supports(solvername, c);
     }
 
-    /** Whether the solver supports the capability, according to the given properties
-     * @throws IllegalArgumentException if the solver's entry has an unknown or contradictory token */
+    /** Whether the solver supports the capability, according to the given properties: what the most specific
+     *  level of the name (z3-4.3.1, z3-4.3, z3-4, z3) records, as {@link SmtSession} resolves it (#259)
+     * @throws IllegalArgumentException if a level's entry has an unknown or contradictory token */
     public static Support supports(Properties props, String solvername, Capability capability) {
-        Support result = recorded(props, solvername, capability);
-        String family = family(solvername);
-        if (result == Support.UNKNOWN && family != null) result = recorded(props, family, capability);
-        return result;
-    }
-
-    /** What the solver's own entry records for the capability; UNKNOWN if there is no entry or it
-     *  does not mention the capability */
-    private static Support recorded(Properties props, String solvername, Capability capability) {
-        String propName = Utils.PROPS_SOLVER_PREFIX + solvername + PROPS_CAPABILITIES_SUFFIX;
-        String entry = props.getProperty(propName);
-        if (entry == null) return Support.UNKNOWN;
-        Map<Capability, Support> recorded = new EnumMap<>(Capability.class);
-        for (String token : entry.split(",")) {
-            token = token.trim();
-            if (token.isEmpty()) continue;
-            boolean negated = token.startsWith("-");
-            String name = negated ? token.substring(1) : token;
-            Capability c = Capability.lookup(name);
-            if (c == null) throw new IllegalArgumentException("Unknown capability '" + name + "' in " + propName);
-            Support s = negated ? Support.NO : Support.YES;
-            if (recorded.getOrDefault(c, s) != s) {
-                throw new IllegalArgumentException("Capability '" + name + "' is both supported and unsupported in " + propName);
-            }
-            recorded.put(c, s);
-        }
-        return recorded.getOrDefault(capability, Support.UNKNOWN);
+        return new SolverNames(props, SMT.platformName(), SessionImpl.archName(), SolverResolver::forName)
+                .capabilities(solvername).get(capability);
     }
 
     /** The family name: the solver name before the first '-' followed by a digit; null if there is none */

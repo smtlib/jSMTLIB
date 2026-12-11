@@ -135,7 +135,7 @@ final class SolverNames {
         known |= adapter != null;
         if (adapter == null) {
             adapterName = GENERIC_ADAPTER;
-            adapter = classLookup.apply(GENERIC_ADAPTER);
+            adapter = org.smtlib.solvers.Solver_smt.class;
         }
         // The executable is not inherited: the one given, the name's own, else the name itself (unless a
         // command with no %exec% is the whole launch)
