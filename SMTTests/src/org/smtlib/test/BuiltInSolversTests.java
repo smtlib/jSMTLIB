@@ -25,6 +25,22 @@ public class BuiltInSolversTests {
         {"z3", "Solver_z3_recent"},
         {"z3-4.3", "Solver_z3_4_3", "Solver_z3_4_3_2"},
         {"z3-4.3.1", "Solver_z3_4_3"},
+        {"z3-4.5", "Solver_z3_4_5"},
+        {"z3-4.6", "Solver_z3_recent"},
+        {"z3-4.7", "Solver_z3_recent"},
+        {"cvc5", "Solver_cvc5"},
+        {"yices2", "Solver_yices2", "Solver_yices2_2_6"},
+        {"yices2-2.7", "Solver_yices2"},
+        {"smtinterpol", "Solver_smtinterpol"},
+        {"smtinterpol-2.5", "Solver_smtinterpol"},
+        {"bitwuzla", "Solver_bitwuzla"},
+        {"simplify", "Solver_simplify"},
+        {"altergo", "Solver_altergo"},
+    };
+
+    /** Versions the tests run that have no entry of their own, so resolve through their levels (#259) */
+    static final String[][] VERSIONS = {
+        {"z3-4.3.2", "Solver_z3_4_3_2"},
         {"z3-4.5.0", "Solver_z3_4_5"},
         {"z3-4.6.0", "Solver_z3_recent"},
         {"z3-4.7.1", "Solver_z3_recent"},
@@ -33,16 +49,10 @@ public class BuiltInSolversTests {
         {"z3-4.12.6", "Solver_z3_recent"},
         {"z3-4.14.1", "Solver_z3_recent"},
         {"z3-4.16.0", "Solver_z3_recent"},
-        {"cvc5", "Solver_cvc5"},
+        {"z3-5.1.0", "Solver_z3_recent"},
         {"cvc5-1.3.2", "Solver_cvc5"},
-        {"yices2", "Solver_yices2", "Solver_yices2_2_6"},
         {"yices2-2.6.5", "Solver_yices2_2_6"},
         {"yices2-2.7.0", "Solver_yices2"},
-        {"smtinterpol", "Solver_smtinterpol"},
-        {"smtinterpol-2.5", "Solver_smtinterpol"},
-        {"bitwuzla", "Solver_bitwuzla"},
-        {"simplify", "Solver_simplify"},
-        {"altergo", "Solver_altergo"},
     };
 
     /** Names configured in jsmtlib.properties that are not solvers: a script test's always-missing executable */
@@ -118,7 +128,9 @@ public class BuiltInSolversTests {
     @Test
     public void eachSolverResolvesToItsAdapter() throws Exception {
         Properties p = props();
-        for (String[] s: SOLVERS) {
+        java.util.List<String[]> all = new java.util.ArrayList<>(java.util.Arrays.asList(SOLVERS));
+        all.addAll(java.util.Arrays.asList(VERSIONS));
+        for (String[] s: all) {
             for (String platform: PLATFORMS) {
                 String expected = platform.equals("windows") && s.length > 2 ? s[2] : s[1];
                 Assert.assertEquals(s[0] + " on " + platform, "org.smtlib.solvers." + expected,
