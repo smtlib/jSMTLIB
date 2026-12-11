@@ -112,9 +112,32 @@ jobs:
     - name: Generate javadoc
       uses: ./ACTIONS/.github/actions/jsmtlib-javadoc/
 
-    ## Also downloads the LSP's jars from Maven Central (SMTlsp/fetch-jars) on every run
+    ## The LSP and test jars (#256): fetch-jars keeps every jar it uses in jar-cache and, when Maven Central
+    ## cannot be reached (e.g. HTTP 429), warns and uses the cached copy. The cache is restored from the latest
+    ## saved one and saved again, under a key naming its contents, whenever those change.
+    - name: Restore the jar cache
+      id: jars
+      uses: actions/cache/restore@v6
+      with:
+        path: jar-cache
+        key: jars-${{ github.run_id }}
+        restore-keys: jars-
+        enableCrossOsArchive: true
+
+    - name: Point fetch-jars at the jar cache
+      shell: bash
+      run: echo "FETCH_JARS_CACHE=$(pwd)/jar-cache" >> "$GITHUB_ENV"
+
     - name: Build and test the language server
       run: make -C jSMTLIB/SMTTests/lsp
+
+    - name: Save the jar cache
+      if: always() && hashFiles('jar-cache/**') != '' && steps.jars.outputs.cache-matched-key != format('jars-{0}', hashFiles('jar-cache/**'))
+      uses: actions/cache/save@v6
+      with:
+        path: jar-cache
+        key: jars-${{ hashFiles('jar-cache/**') }}
+        enableCrossOsArchive: true
 
     - name: Upload github artifact
       uses: actions/upload-artifact@v7
@@ -188,6 +211,22 @@ jobs:
       shell: bash
       run: cp jSMTLIB.jar jSMTLIB/SMT/jSMTLIB.jar
 
+    ## The LSP and test jars (#256): fetch-jars keeps every jar it uses in jar-cache and, when Maven Central
+    ## cannot be reached (e.g. HTTP 429), warns and uses the cached copy. The cache is restored from the latest
+    ## saved one and saved again, under a key naming its contents, whenever those change.
+    - name: Restore the jar cache
+      id: jars
+      uses: actions/cache/restore@v6
+      with:
+        path: jar-cache
+        key: jars-${{ github.run_id }}
+        restore-keys: jars-
+        enableCrossOsArchive: true
+
+    - name: Point fetch-jars at the jar cache
+      shell: bash
+      run: echo "FETCH_JARS_CACHE=$(pwd)/jar-cache" >> "$GITHUB_ENV"
+
     - name: Test jSMTLIB
       id: test
       continue-on-error: true
@@ -209,6 +248,14 @@ jobs:
         # push-triggered run (or an unfilled workflow_dispatch 'coverage' input) correctly
         # defaults to coverage off without needing its own separate override-guard step.
         coverage: ${{ inputs.coverage }}
+
+    - name: Save the jar cache
+      if: always() && hashFiles('jar-cache/**') != '' && steps.jars.outputs.cache-matched-key != format('jars-{0}', hashFiles('jar-cache/**'))
+      uses: actions/cache/save@v6
+      with:
+        path: jar-cache
+        key: jars-${{ hashFiles('jar-cache/**') }}
+        enableCrossOsArchive: true
 
     - name: Fail job if tests failed
       if: steps.test.outcome == 'failure'
