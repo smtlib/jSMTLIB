@@ -3,16 +3,19 @@
 ## Ensures <dir> holds each jar the manifest lists ("<sha256>  <Maven repository path>" per line) and that
 ## each jar's SHA-256 matches. A jar already present needs no network, so an offline build works once the
 ## jars have been fetched. A missing jar is downloaded from Maven Central or, failing that (e.g. offline or
-## rate-limited), copied with a warning from the jar cache or else the local Maven repository. Every jar that
-## ends up in <dir> is also kept in the jar cache (laid out as in a Maven repository), which CI saves between
-## runs (#256). Exits 1 if any jar is missing or does not match.
-## FETCH_JARS_MAVEN, FETCH_JARS_M2 and FETCH_JARS_CACHE override the three locations (used by the tests and CI).
+## rate-limited), taken with a warning from the jar cache, else downloaded from the seed release (the ci-jars
+## release of smtlib/jSMTLIB, which holds a copy of each jar), else copied from the local Maven repository.
+## Every jar that ends up in <dir> is also kept in the jar cache (laid out as in a Maven repository), which CI
+## saves between runs (#256). Exits 1 if any jar is missing or does not match.
+## FETCH_JARS_MAVEN, FETCH_JARS_CACHE, FETCH_JARS_SEED and FETCH_JARS_M2 override the four locations (used by the
+## tests and CI).
 set -uo pipefail
 dir=$1
 manifest=$2
 MAVEN=${FETCH_JARS_MAVEN:-https://repo1.maven.org/maven2}
 M2=${FETCH_JARS_M2:-$HOME/.m2/repository}
 CACHE=${FETCH_JARS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/jsmtlib-jars}
+SEED=${FETCH_JARS_SEED:-https://github.com/smtlib/jSMTLIB/releases/download/ci-jars}
 if command -v sha256sum >/dev/null 2>&1; then sha() { sha256sum "$1" | cut -c1-64; }
 else sha() { shasum -a 256 "$1" | cut -c1-64; }
 fi
@@ -38,6 +41,10 @@ while read -r hash path; do
             rm -f "$jar.tmp"
             echo "fetch-jars: WARNING: could not download $MAVEN/$path; using $CACHE/$path" >&2
             cp "$CACHE/$path" "$jar"
+        elif curl --fail --silent --show-error --location --connect-timeout 10 --max-time 300 \
+                -o "$jar.tmp" "$SEED/$(basename "$path")" 2>/dev/null && [ "$(sha "$jar.tmp")" = "$hash" ]; then
+            echo "fetch-jars: WARNING: could not download $MAVEN/$path; using $SEED/$(basename "$path")" >&2
+            mv "$jar.tmp" "$jar"
         elif [ -f "$M2/$path" ]; then
             rm -f "$jar.tmp"
             echo "fetch-jars: WARNING: could not download $MAVEN/$path; using $M2/$path" >&2
@@ -45,7 +52,7 @@ while read -r hash path; do
         else
             rm -f "$jar.tmp"
             echo "fetch-jars: ERROR: $jar is missing and could not be downloaded from $MAVEN/$path" \
-                 "(offline?) or found in $CACHE or $M2" >&2
+                 "(offline?) or found in $CACHE, $SEED or $M2" >&2
             status=1
             continue
         fi

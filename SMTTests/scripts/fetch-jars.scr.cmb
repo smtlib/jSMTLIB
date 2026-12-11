@@ -13,6 +13,11 @@ jar b
 exit 0
 fetch-jars: WARNING: could not download file://T/nowhere/g/a/1/a-1.jar; using T/cache/g/a/1/a-1.jar
 jar a
+== missing, offline, not cached, in the seed release
+exit 0
+fetch-jars: WARNING: could not download file://T/nowhere/g/e/1/e-1.jar; using file://T/seed/e-1.jar
+jar e
+jar e
 == present, not yet in the cache
 exit 0
 jar d
@@ -22,9 +27,9 @@ fetch-jars: ERROR: SHA-256 mismatch for T/libs/a-1.jar (expected 8ebbf2293c51b5f
 a-1.jar removed
 == missing, offline, the cached copy does not match
 exit 1
-fetch-jars: ERROR: T/libs/a-1.jar is missing and could not be downloaded from file://T/nowhere/g/a/1/a-1.jar (offline?) or found in T/cache or T/m2
+fetch-jars: ERROR: T/libs/a-1.jar is missing and could not be downloaded from file://T/nowhere/g/a/1/a-1.jar (offline?) or found in T/cache, file://T/nowhere or T/m2
 == missing everywhere
 exit 1
-fetch-jars: ERROR: T/libs/c-1.jar is missing and could not be downloaded from file://T/nowhere/g/c/1/c-1.jar (offline?) or found in T/cache or T/m2
+fetch-jars: ERROR: T/libs/c-1.jar is missing and could not be downloaded from file://T/nowhere/g/c/1/c-1.jar (offline?) or found in T/cache, file://T/nowhere or T/m2
 == real manifests
 done
