@@ -56,32 +56,18 @@ final class SessionImpl implements SmtSession {
 
     SessionImpl(List<String> args) {
         base = new SMT.Configuration();
-        // --adapter is the session's own argument; the rest are the CLI's
-        List<String> rest = new ArrayList<>();
-        String adapter = null;
         boolean solver = false;
         boolean logics = false;
-        for (int i = 0; i < args.size(); i++) {
-            String a = args.get(i);
+        for (String a : args) {
             solver |= a.equals("--solver") || a.equals("-s");
             logics |= a.equals("--logics") || a.equals("-L");
-            if (a.equals("--adapter")) {
-                if (i + 1 == args.size() || args.get(i + 1).isBlank()) {
-                    throw new IllegalArgumentException("--adapter needs the name of an adapter class");
-                }
-                adapter = args.get(++i);
-            } else {
-                rest.add(args.get(i));
-            }
         }
         fileProps = fileProperties(false);
         base.props = new Properties();
         base.props.putAll(fileProps); // so that the CLI does not read the files again
-        applyArgs(base, rest);
-        if (adapter != null && base.solvername.equals(Utils.TEST_SOLVER)) {
-            throw new IllegalArgumentException("If you specify an adapter, you must also specify a solver");
-        }
-        defaultAdapter = adapter;
+        applyArgs(base, args);
+        defaultAdapter = base.adapter;
+        base.adapter = null; // given to the default solver only, not to every start
         solverGiven = solver;
         logicsGiven = logics;
         base.log.clearListeners();

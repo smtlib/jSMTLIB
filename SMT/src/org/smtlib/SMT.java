@@ -252,6 +252,10 @@ public class SMT {
         /** The path to the executable for the solver to use */
         /*@Nullable*/ public String executable = null;
 
+        /** The adapter class for the solver (a name without a package is in org.smtlib.solvers); null to
+         *  resolve it from the solver name (#260 item 32) */
+        /*@Nullable*/ public String adapter = null;
+
         /** The file to which to write the communication, for debugging or reference; null means default */
         /*@Nullable*/ public String logfile = null;
 
@@ -571,7 +575,7 @@ public class SMT {
          */
         public ISolver createSolver(/*@NonNull*/ String solvername, /*@Nullable*/ String executable) throws ISolver.CreationException {
             if (props == null) props = readProperties();
-            SolverResolver.Resolution r = SolverResolver.resolve(props, solvername, executable,
+            SolverResolver.Resolution r = SolverResolver.resolve(props, solvername, executable, adapter,
                     SMT.platformName(), System.getenv("SMT_SOLVER_DIR"), SolverResolver::forName);
             Class<?> adapterClass = r.adapterClass();
             String adapterClassName = r.adapterClassName();
@@ -1235,6 +1239,15 @@ public class SMT {
                 options.executable = args[i++];
                 if (blankArgument(options.executable, "--exec")) return 1;
 
+            } else if ("--adapter".equals(s)) {
+                if (i >= args.length) {
+                    error("The --adapter option expects an argument");
+                    usage();
+                    return 1;
+                }
+                options.adapter = args[i++];
+                if (blankArgument(options.adapter, "--adapter")) return 1;
+
             } else if ("--logics".equals(s) || "-L".equals(s)) {
                 if (i >= args.length) {
                     error("The --logics option expects an argument");
@@ -1443,17 +1456,24 @@ public class SMT {
             // type-checked by the test solver, which needs no process
             options.solvername = Utils.TEST_SOLVER;
             options.executable = null;
+            options.adapter = null;
             options.pipeline = false;
         }
         if (options.solvername == null) {
-            if (options.executable != null) {
+            // --exec and --adapter with no --solver belong to the default solver (#259)
+            String p = options.props.getProperty(Utils.PROPS_DEFAULT_SOLVER);
+            if (p == null || p.isBlank()) p = Utils.TEST_SOLVER;
+            options.solvername = p.trim();
+            if (options.solvername.equals(Utils.TEST_SOLVER) && options.executable != null) {
                 error("If you specify an executable, you must also specify a solver");
                 usage();
                 return 1;
             }
-            String p = options.props.getProperty(Utils.PROPS_DEFAULT_SOLVER);
-            if (p == null || p.isEmpty()) p = Utils.TEST_SOLVER;
-            options.solvername = p;
+        }
+        if (options.solvername.equals(Utils.TEST_SOLVER) && options.adapter != null) {
+            error("If you specify an adapter, you must also specify a solver");
+            usage();
+            return 1;
         }
         return 0;
     }
@@ -1676,6 +1696,9 @@ public class SMT {
         new Option("--exec", "-e", OptionKind.PATH, false, "<path>", c -> c.executable,
                 List.of("indicates the SMT solver executable to use",
                 "The argument is the pathname of the executable for the named solver")),
+        new Option("--adapter", null, OptionKind.STRING, false, "<class>", c -> c.adapter,
+                List.of("the adapter class for the named solver, for a solver jsmtlib.properties does not know",
+                "A class name without a package is in org.smtlib.solvers")),
         new Option("--logics", "-L", OptionKind.PATH, false, "<path>", c -> c.logicPath,
                 List.of("the directory containing SMT-LIB logic and theory definitions",
                 "(default is to use the internal, built-in definitions)")),

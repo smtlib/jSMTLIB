@@ -55,7 +55,7 @@ public class OptionTableTests {
         for (SMT.Option o : SMT.options()) {
             SMT smt = quiet();
             List<String> args = new ArrayList<>();
-            if (o.name().equals("--exec")) args.addAll(List.of("--solver", "z3-4.16.0"));   // --exec needs a solver
+            if (o.name().equals("--exec") || o.name().equals("--adapter")) args.addAll(List.of("--solver", "z3-4.16.0"));   // they need a solver
             args.add(o.name());
             String sample = sample(o);
             if (sample != null) args.add(sample);
@@ -76,7 +76,7 @@ public class OptionTableTests {
             if (o.shortName() == null) continue;
             SMT smt = quiet();
             List<String> args = new ArrayList<>();
-            if (o.name().equals("--exec")) args.addAll(List.of("--solver", "z3-4.16.0"));   // --exec needs a solver
+            if (o.name().equals("--exec") || o.name().equals("--adapter")) args.addAll(List.of("--solver", "z3-4.16.0"));   // they need a solver
             args.add(o.shortName());
             String sample = sample(o);
             if (sample != null) args.add(sample);

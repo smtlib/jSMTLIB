@@ -49,6 +49,14 @@ public final class SolverResolver {
     public static Resolution resolve(/*@Nullable*/ Properties props, String solvername, /*@Nullable*/ String executable,
             String platform, /*@Nullable*/ String solverDir, Function<String, Class<?>> classLookup)
             throws ISolver.CreationException {
+        return resolve(props, solvername, executable, null, platform, solverDir, classLookup);
+    }
+
+    /** As {@link #resolve(Properties, String, String, String, String, Function)}, with the adapter class given
+     *  (--adapter; a name without a package is in org.smtlib.solvers), or null to resolve it */
+    public static Resolution resolve(/*@Nullable*/ Properties props, String solvername, /*@Nullable*/ String executable,
+            /*@Nullable*/ String adapter, String platform, /*@Nullable*/ String solverDir,
+            Function<String, Class<?>> classLookup) throws ISolver.CreationException {
         if (solvername.equals(Utils.TEST_SOLVER)) {
             return new Resolution(solvername, org.smtlib.solvers.Solver_test.class,
                     org.smtlib.solvers.Solver_test.class.getName(), executable, null);
@@ -57,7 +65,7 @@ public final class SolverResolver {
                 SessionImpl.archName(), classLookup);
         SolverNames.Resolution r;
         try {
-            r = names.resolve(solvername, executable, null);
+            r = names.resolve(solvername, executable, adapter);
         } catch (IllegalArgumentException e) {
             throw new ISolver.CreationException(e.getMessage());
         }

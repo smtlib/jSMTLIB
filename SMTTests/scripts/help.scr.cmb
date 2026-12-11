@@ -19,6 +19,8 @@ The recognized options are these:
         The name of the adaptor class is "org.smtlib.solvers.Solver_" + <name>
     -e, --exec <path> : indicates the SMT solver executable to use
         The argument is the pathname of the executable for the named solver
+    --adapter <class> : the adapter class for the named solver, for a solver jsmtlib.properties does not know
+        A class name without a package is in org.smtlib.solvers
     -L, --logics <path> : the directory containing SMT-LIB logic and theory definitions
         (default is to use the internal, built-in definitions)
     --out <filename or 'stdout' or 'stderr'> : where to send normal and error output

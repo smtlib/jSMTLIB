@@ -490,6 +490,33 @@ public class SMTCommandLineTests {
             "If you specify an executable, you must also specify a solver");
     }
 
+    @Test public void adapterMissingArg() {
+        assertError(run("--adapter"), "The --adapter option expects an argument");
+    }
+
+    @Test public void adapterWithoutSolver() {
+        assertError(run("--adapter", "Solver_test", "--text", "(exit)"),
+            "If you specify an adapter, you must also specify a solver");
+    }
+
+    /** #260 item 32: a solver jsmtlib.properties does not know runs by naming its adapter */
+    @Test public void adapterRunsAnUnlistedSolver() {
+        int ret = run("--solver", "brandnew-1.0", "--adapter", "Solver_test", "--text",
+                "(set-logic QF_UF)(declare-fun p () Bool)(assert p)(check-sat)");
+        Assert.assertEquals(output(), 0, ret);
+        Assert.assertFalse(output(), output().contains("error"));
+    }
+
+    /** #259 rule 6: --exec or --adapter with no --solver belongs to the default solver */
+    @Test public void execAndAdapterBelongToTheDefaultSolver() {
+        Properties p = new Properties();
+        p.setProperty("org.smtlib.default-solver", "brandnew-1.0");
+        smt.smtConfig.props = p;
+        int ret = run("--adapter", "Solver_test", "--text", "(set-logic QF_UF)(check-sat)");
+        Assert.assertEquals(output(), 0, ret);
+        Assert.assertEquals("brandnew-1.0", smt.smtConfig.solvername);
+    }
+
     // -----------------------------------------------------------------------
     // Runtime errors triggered after command-line parsing
     // -----------------------------------------------------------------------
