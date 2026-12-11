@@ -84,7 +84,7 @@ final class SolverNames {
      *  name resolves to, and either makes the name known
      * @throws ISolver.CreationException if the adapter given, or one a level's .adapter property names, is not
      *         found
-     * @throws IllegalArgumentException if a .capabilities entry is not valid */
+     * @throws IllegalArgumentException if a .capabilities or .command entry is not valid */
     Resolution resolve(String name, /*@Nullable*/ String executable, /*@Nullable*/ String givenAdapter)
             throws ISolver.CreationException {
         if (name.equals(Utils.TEST_SOLVER)) {
@@ -123,7 +123,13 @@ final class SolverNames {
             }
             if (command == null) {
                 String c = get(level, Utils.PROPS_COMMAND_SUFFIX);
-                if (c != null) command = List.of(c.split(","));
+                if (c != null) {
+                    command = List.of(c.split(","));
+                    if (command.isEmpty()) {
+                        throw new IllegalArgumentException("The command given by " + Utils.PROPS_SOLVER_PREFIX + level
+                                + Utils.PROPS_COMMAND_SUFFIX + " has no content");
+                    }
+                }
             }
         }
         known |= adapter != null;

@@ -25,6 +25,10 @@ final class SolverHandleImpl implements SolverHandle {
     private volatile boolean closed = false;
     private volatile boolean exited = false;
     private volatile boolean busy = false;
+    /** Set once the handle has ended (closed, exited or cancelled) and left the session */
+    private volatile boolean finished = false;
+    /** The solver's descendant processes, found before a close or exit ends the solver process itself */
+    private volatile List<ProcessHandle> doomed = List.of();
 
     SolverHandleImpl(SessionImpl session, ISolver solver, SMT.Configuration config, SolverInfo info) {
         this.session = session;
@@ -53,11 +57,22 @@ final class SolverHandleImpl implements SolverHandle {
         return processAlive(solver);
     }
 
-    /** Ends the adapter's process and every process it started (#257): the descendants are found before the
-     *  process ends, since they are re-parented once it has */
-    static void endTree(ISolver solver) {
+    /** The processes the adapter's process has started; found before it ends, since they are re-parented once
+     *  it has */
+    static List<ProcessHandle> descendants(ISolver solver) {
         Process p = process(solver);
-        List<ProcessHandle> descendants = p == null ? List.of() : p.toHandle().descendants().toList();
+        return p == null ? List.of() : p.toHandle().descendants().toList();
+    }
+
+    /** Ends the adapter's process and every process it started (#257) */
+    static void endTree(ISolver solver) {
+        endTree(solver, List.of());
+    }
+
+    /** As {@link #endTree(ISolver)}, also ending the given processes (descendants found earlier) */
+    static void endTree(ISolver solver, List<ProcessHandle> also) {
+        Process p = process(solver);
+        List<ProcessHandle> descendants = descendants(solver);
         try {
             solver.forceExit();
         } catch (RuntimeException e) {
@@ -65,6 +80,7 @@ final class SolverHandleImpl implements SolverHandle {
         }
         if (p != null) p.destroyForcibly();
         for (ProcessHandle d : descendants) d.destroyForcibly();
+        for (ProcessHandle d : also) d.destroyForcibly();
     }
 
     void waitForEnd(long millis) {
@@ -120,16 +136,19 @@ final class SolverHandleImpl implements SolverHandle {
 
     @Override
     public void cancel() {
-        if (cancelled || closed) return;
+        // A close or exit in progress is not finished: cancel ends a solver that does not answer it
+        if (cancelled || finished) return;
         cancelled = true;
-        endTree(solver);
-        session.ended(this);
+        endTree(solver, doomed);
+        finish();
     }
 
     @Override
     public void close() {
-        if (cancelled || closed) return;
+        if (cancelled || closed || finished) return;
         closed = true;
+        doomed = descendants(solver);
+        Process p = process(solver);
         if (!exited && isAliveIgnoringFlags()) {
             try {
                 solver.exit();
@@ -137,8 +156,25 @@ final class SolverHandleImpl implements SolverHandle {
                 // ended below
             }
         }
-        waitForEnd(1000);
-        endTree(solver);
+        endAfterExit(p);
+    }
+
+    /** After an exit (or a close's exit): waits briefly for the process, then ends it and its descendants */
+    private void endAfterExit(/*@Nullable*/ Process p) {
+        if (p != null) {
+            try {
+                p.waitFor(1000, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            p.destroyForcibly();
+        }
+        endTree(solver, doomed);
+        finish();
+    }
+
+    private void finish() {
+        finished = true;
         session.ended(this);
     }
 
@@ -169,25 +205,35 @@ final class SolverHandleImpl implements SolverHandle {
 
     @Override
     public IResponse execute(ICommand command) {
+        if (!(command instanceof Iexit)) return call(() -> solver.execute(command));
+        doomed = descendants(solver);
+        Process p = process(solver);
         IResponse r = call(() -> solver.execute(command));
-        if (command instanceof Iexit && !cancelled) ended();
+        if (!cancelled && !finished) {
+            exited = true;
+            endAfterExit(p);
+        }
         return r;
     }
 
     @Override
     public IResponse execute(ICommand.IScript script) {
-        IResponse r = call(() -> script.execute(solver));
         List<ICommand> commands = script.commands();
-        if (!cancelled && commands != null && commands.stream().anyMatch(c -> c instanceof Iexit)) ended();
+        if (commands == null || commands.stream().noneMatch(c -> c instanceof Iexit)) {
+            return call(() -> script.execute(solver));
+        }
+        doomed = descendants(solver);
+        Process p = process(solver);
+        IResponse r = call(() -> script.execute(solver));
+        // The script stops at its first error, which may come before its exit
+        boolean exitRan = solver instanceof AbstractSolver a && p != null ? a.solverProcess == null : !r.isError();
+        if (exitRan && !cancelled && !finished) {
+            exited = true;
+            endAfterExit(p);
+        } else {
+            doomed = List.of();
+        }
         return r;
-    }
-
-    /** After an exit command */
-    private void ended() {
-        exited = true;
-        waitForEnd(1000);
-        endTree(solver);
-        session.ended(this);
     }
 
     @Override
@@ -226,6 +272,7 @@ final class SolverHandleImpl implements SolverHandle {
                     }
                     continue;
                 }
+                solver.setSourceLine(Utils.sourceLine(c));
                 IResponse r = execute(c);
                 executed.add(new RunResult.Executed(c, r));
                 if (listener != null) listener.executed(c, r);

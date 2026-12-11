@@ -8,8 +8,10 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
@@ -37,6 +39,9 @@ final class SessionImpl implements SmtSession {
     private final List<Log.IListener> listeners = new CopyOnWriteArrayList<>();
     /** The --adapter argument: the default solver's adapter class; null if not given */
     private final /*@Nullable*/ String defaultAdapter;
+    /** Whether --solver or --logics was given: if not, the properties in effect at each start decide */
+    private final boolean solverGiven;
+    private final boolean logicsGiven;
 
     private final Set<SolverHandleImpl> handles = new LinkedHashSet<>();
     private final Set<Starting> starting = new LinkedHashSet<>();
@@ -54,8 +59,13 @@ final class SessionImpl implements SmtSession {
         // --adapter is the session's own argument; the rest are the CLI's
         List<String> rest = new ArrayList<>();
         String adapter = null;
+        boolean solver = false;
+        boolean logics = false;
         for (int i = 0; i < args.size(); i++) {
-            if (args.get(i).equals("--adapter")) {
+            String a = args.get(i);
+            solver |= a.equals("--solver") || a.equals("-s");
+            logics |= a.equals("--logics") || a.equals("-L");
+            if (a.equals("--adapter")) {
                 if (i + 1 == args.size() || args.get(i + 1).isBlank()) {
                     throw new IllegalArgumentException("--adapter needs the name of an adapter class");
                 }
@@ -72,6 +82,8 @@ final class SessionImpl implements SmtSession {
             throw new IllegalArgumentException("If you specify an adapter, you must also specify a solver");
         }
         defaultAdapter = adapter;
+        solverGiven = solver;
+        logicsGiven = logics;
         base.log.clearListeners();
         base.log.addListener(forwarder);
     }
@@ -135,7 +147,9 @@ final class SessionImpl implements SmtSession {
 
     @Override
     public String defaultSolver() {
-        return base.solvername;
+        if (solverGiven) return base.solvername;
+        String p = properties().getProperty(Utils.PROPS_DEFAULT_SOLVER);
+        return p == null || p.isBlank() ? Utils.TEST_SOLVER : p.trim();
     }
 
     @Override
@@ -248,8 +262,17 @@ final class SessionImpl implements SmtSession {
         try {
             r = names(props).resolve(name, executable, adapter);
         } catch (ISolver.CreationException e) {
+            Map<SolverCapabilities.Capability, SolverCapabilities.Support> caps;
+            try {
+                caps = names(props).capabilities(name);
+            } catch (IllegalArgumentException x) {
+                caps = unknownCapabilities();
+            }
             return new SolverInfo(name, null, null, null, SolverStartException.Reason.ADAPTER_MISSING,
-                    e.getMessage(), names(props).capabilities(name));
+                    e.getMessage(), caps);
+        } catch (IllegalArgumentException e) {
+            return new SolverInfo(name, null, null, null, SolverStartException.Reason.INVALID_PROPERTIES,
+                    e.getMessage(), unknownCapabilities());
         }
         String dir = solverDir();
         String exec = r.executable() == null ? null : SMT.resolveExecutablePath(r.executable(), dir);
@@ -281,6 +304,15 @@ final class SessionImpl implements SmtSession {
             }
         }
         return new SolverInfo(name, r.adapterClassName(), exec, command, problem, whyNot, r.capabilities());
+    }
+
+    private static Map<SolverCapabilities.Capability, SolverCapabilities.Support> unknownCapabilities() {
+        Map<SolverCapabilities.Capability, SolverCapabilities.Support> m =
+                new EnumMap<>(SolverCapabilities.Capability.class);
+        for (SolverCapabilities.Capability c : SolverCapabilities.Capability.values()) {
+            m.put(c, SolverCapabilities.Support.UNKNOWN);
+        }
+        return Map.copyOf(m);
     }
 
     /** The file a resolved executable names: the path, else (for a simple name) the file found on the PATH;
@@ -321,7 +353,7 @@ final class SessionImpl implements SmtSession {
 
     @Override
     public SolverHandle start(/*@Nullable*/ String solverName) throws SolverStartException {
-        if (solverName == null) return startNamed(base.solvername, base.executable, defaultAdapter);
+        if (solverName == null) return startNamed(defaultSolver(), base.executable, defaultAdapter);
         return startNamed(solverName, null, null);
     }
 
@@ -333,11 +365,12 @@ final class SessionImpl implements SmtSession {
     @Override
     public SolverHandle start(/*@Nullable*/ String solverName, /*@Nullable*/ String executable,
             /*@Nullable*/ String adapter) throws SolverStartException {
-        if (solverName == null && base.solvername.equals(Utils.TEST_SOLVER)) {
+        String name = solverName == null ? defaultSolver() : solverName;
+        if (solverName == null && name.equals(Utils.TEST_SOLVER)) {
             throw new SolverStartException(SolverStartException.Reason.UNKNOWN_SOLVER,
                     "an executable or adapter was given but no solver name (the default solver is test)", null);
         }
-        return startNamed(solverName == null ? base.solvername : solverName, executable, adapter);
+        return startNamed(name, executable, adapter);
     }
 
     private SolverHandle startNamed(String name, /*@Nullable*/ String executable, /*@Nullable*/ String adapter)
@@ -356,6 +389,10 @@ final class SessionImpl implements SmtSession {
         config.props = props;
         config.solvername = name;
         config.executable = info.executable();
+        if (!logicsGiven) {
+            String lp = props.getProperty(Utils.PROPS_LOGIC_PATH);
+            config.logicPath = lp == null || lp.isBlank() ? null : lp.trim();
+        }
 
         ISolver solver = construct(config, info);
         Starting s = new Starting(solver);
@@ -368,29 +405,25 @@ final class SessionImpl implements SmtSession {
             r = solver.start();
         } catch (RuntimeException e) {
             r = config.responseFactory.error(String.valueOf(e.getMessage()));
-        } finally {
-            synchronized (this) {
-                starting.remove(s);
-            }
-        }
-        if (s.cancelled) {
-            SolverHandleImpl.endTree(solver);
-            throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the start of " + name + " was cancelled", info);
-        }
-        if (r.isError()) {
-            SolverHandleImpl.endTree(solver);
-            throw new SolverStartException(SolverStartException.Reason.FAILED_TO_START,
-                    name + " failed to start: " + ((IResponse.IError) r).errorMsg(), info);
         }
         SolverHandleImpl h = new SolverHandleImpl(this, solver, config, info);
+        // Leaving 'starting' and joining 'handles' happen together, under the lock cancelAll takes, so a
+        // cancelAll either marks this start cancelled first or finds the handle after
+        boolean cancelled;
         synchronized (this) {
-            if (!closed) {
+            starting.remove(s);
+            cancelled = s.cancelled || closed;
+            if (!cancelled && !r.isError()) {
                 handles.add(h);
                 return h;
             }
         }
-        h.cancel();
-        throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the session was closed during the start", info);
+        SolverHandleImpl.endTree(solver);
+        if (cancelled) {
+            throw new SolverStartException(SolverStartException.Reason.CANCELLED, "the start of " + name + " was cancelled", info);
+        }
+        throw new SolverStartException(SolverStartException.Reason.FAILED_TO_START,
+                name + " failed to start: " + ((IResponse.IError) r).errorMsg(), info);
     }
 
     /** Constructs the adapter, as {@link SMT.Configuration#createSolver} does, with what the session resolved */
@@ -433,11 +466,9 @@ final class SessionImpl implements SmtSession {
         synchronized (this) {
             hs = new ArrayList<>(handles);
             ss = new ArrayList<>(starting);
+            for (Starting s : ss) s.cancelled = true;
         }
-        for (Starting s : ss) {
-            s.cancelled = true;
-            SolverHandleImpl.endTree(s.solver);
-        }
+        for (Starting s : ss) SolverHandleImpl.endTree(s.solver);
         for (SolverHandleImpl h : hs) h.cancel();
     }
 

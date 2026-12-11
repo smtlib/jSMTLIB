@@ -485,6 +485,89 @@ public class SessionApiTests {
         Assert.assertEquals(CheckSatOutcome.CANCELLED, outcome);
     }
 
+    /** Review finding 1: close and an exit command also end the processes the solver started */
+    @Test
+    public void closeAndExitEndTheSolversChildren() throws Exception {
+        Assume.assumeFalse("shell scripts", WINDOWS);
+        for (boolean byExit : new boolean[] { false, true }) {
+            String marker = marker();
+            File f = script("spawner-" + byExit, "sleep " + marker + " &\nwhile read line; do echo success; done");
+            SolverHandle h = session.start("spawner-1.0", f.getPath());
+            waitFor(() -> sleepRunning(marker), "the solver's child did not start");
+            if (byExit) h.run("(exit)", null, false, null);
+            else h.close();
+            waitFor(() -> !sleepRunning(marker), "the solver's child outlived it");
+        }
+    }
+
+    /** Review finding 2: cancel ends a solver whose close is waiting for an answer to exit */
+    @Test
+    public void cancelEndsASolverStuckInClose() throws Exception {
+        Assume.assumeFalse("shell scripts", WINDOWS);
+        String marker = marker();
+        File f = script("deaf-1.0", "while read line; do case \"$line\" in *exit*) sleep " + marker
+                + " & wait ;; *) echo success ;; esac; done");
+        SolverHandle h = session.start("deaf-1.0", f.getPath());
+        Thread t = new Thread(h::close);
+        t.start();
+        waitFor(() -> sleepRunning(marker), "the close did not reach the solver");
+        session.close();
+        t.join(10000);
+        Assert.assertFalse("close did not return", t.isAlive());
+        waitFor(() -> !sleepRunning(marker), "the solver's child outlived it");
+    }
+
+    /** Review findings 4 and 8: bad properties are a problem the session reports, not an exception */
+    @Test
+    public void invalidPropertiesAreReportedAsAProblem() throws Exception {
+        try (SmtSession s = SmtSession.open()) {
+            s.setProperties(props(PREFIX + "badcaps.capabilities", "strngs", PREFIX + "badcmd-1.0.command", ","));
+            for (String name : new String[] { "badcaps-1.0", "badcmd-1.0" }) {
+                Assert.assertEquals(name, Reason.INVALID_PROPERTIES, s.describe(name).problem());
+                try {
+                    s.start(name, "/bin/sh");
+                    Assert.fail("started " + name);
+                } catch (SolverStartException e) {
+                    Assert.assertEquals(Reason.INVALID_PROPERTIES, e.reason());
+                }
+            }
+            Assert.assertTrue(s.solvers().stream().anyMatch(i -> i.problem() == Reason.INVALID_PROPERTIES));
+        }
+    }
+
+    /** Review finding 5: a script whose exit is not reached (an earlier command fails) leaves the handle running */
+    @Test
+    public void scriptStoppedBeforeItsExitLeavesTheHandleRunning() throws Exception {
+        try (SolverHandle h = session.start("test")) {
+            IResponse r = h.execute(session.parseScript("(set-logic QF_LIA)(assert y)(exit)", null));
+            Assert.assertTrue(r.isError());
+            Assert.assertEquals(SolverHandle.State.READY, h.state());
+            Assert.assertFalse(h.push(1).isError());
+            Assert.assertFalse(h.execute(session.parseScript("(exit)", null)).isError());
+            Assert.assertEquals(SolverHandle.State.EXITED, h.state());
+        }
+    }
+
+    /** Review finding 6: the default solver follows the properties set later, unless --solver was given */
+    @Test
+    public void defaultSolverFollowsTheProperties() throws Exception {
+        try (SmtSession s = SmtSession.open()) {
+            Assume.assumeTrue("a default solver is configured", s.defaultSolver().equals("test"));
+            s.setProperties(props("org.smtlib.default-solver", "quiet-1.0"));
+            Assert.assertEquals("quiet-1.0", s.defaultSolver());
+        }
+        try (SmtSession s = SmtSession.open("--solver", "other-2.0")) {
+            s.setProperties(props("org.smtlib.default-solver", "quiet-1.0"));
+            Assert.assertEquals("other-2.0", s.defaultSolver());
+        }
+    }
+
+    private static void waitFor(java.util.function.BooleanSupplier condition, String message) throws Exception {
+        long deadline = System.currentTimeMillis() + 10000;
+        while (!condition.getAsBoolean() && System.currentTimeMillis() < deadline) Thread.sleep(50);
+        Assert.assertTrue(message, condition.getAsBoolean());
+    }
+
     /** A sleep duration that identifies this test's process */
     private static String marker() {
         return "6" + (System.nanoTime() % 100000);
@@ -542,6 +625,18 @@ public class SessionApiTests {
             Assert.assertTrue(h.isAlive());
         }
         Assert.assertEquals(0, session.liveProcesses());
+    }
+
+    /** Review finding 7: a solver's error names the line of the text run, as the command line does */
+    @Test
+    public void solverErrorsNameTheLineOfTheTextRun() throws Exception {
+        String z3 = z3();
+        Assume.assumeTrue("z3-4.16.0 not present", z3 != null);
+        try (SolverHandle h = session.start(z3)) {
+            RunResult r = h.run("(set-option :produce-models true)\n\n\n\n\n(get-value (1))", null, false, null);
+            Assert.assertEquals(1, r.errors().size());
+            Assert.assertTrue(r.errors().get(0).errorMsg(), r.errors().get(0).errorMsg().contains("line 6"));
+        }
     }
 
     /** Collects error messages */

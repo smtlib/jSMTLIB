@@ -18,6 +18,8 @@ public class SolverStartException extends Exception {
         NOT_EXECUTABLE,
         /** The adapter class the properties name is missing, or cannot be constructed */
         ADAPTER_MISSING,
+        /** The solver's jsmtlib.properties entries are not valid (e.g. an unknown capability, an empty command) */
+        INVALID_PROPERTIES,
         /** The process did not start, or the solver answered its start with an error */
         FAILED_TO_START,
         /** The start was cancelled, or the session is closed */
