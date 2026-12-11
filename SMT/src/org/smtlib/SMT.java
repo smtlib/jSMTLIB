@@ -1514,8 +1514,12 @@ public class SMT {
     public String resolveExecutableForSolver(/*@NonNull*/ String solvername) {
         if (solvername.equals(Utils.TEST_SOLVER)) return null;
         if (smtConfig.props != null) {
-            String commandString = smtConfig.props.getProperty(Utils.PROPS_SOLVER_PREFIX + solvername + Utils.PROPS_COMMAND_SUFFIX);
-            if (commandString != null && !commandString.isEmpty()) return null;
+            // a command, the name's own or inherited from a less specific level (#259), launches the solver
+            SolverNames names = new SolverNames(smtConfig.props, platformName(), SessionImpl.archName(),
+                    SolverResolver::forName);
+            for (String level : SolverNames.levels(solvername)) {
+                if (names.get(level, Utils.PROPS_COMMAND_SUFFIX) != null) return null;
+            }
         }
         String executable = SolverResolver.configuredExecutable(smtConfig.props, solvername, platformName());
         if (executable == null) {

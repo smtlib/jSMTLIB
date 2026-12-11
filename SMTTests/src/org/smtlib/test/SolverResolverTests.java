@@ -174,6 +174,15 @@ public class SolverResolverTests {
         Assert.assertNull(r.executable());
     }
 
+    /** A solver launched by a command, own or inherited (#259), has no executable to check for */
+    @Test
+    public void commandLaunchedSolverHasNoExecutableToCheck() {
+        SMT smt = new SMT();
+        smt.smtConfig.props = props("s.command", "java,-jar,%exec%", "s.exec", "s.jar");
+        Assert.assertNull(smt.resolveExecutableForSolver("s"));
+        Assert.assertNull(smt.resolveExecutableForSolver("s-2.0"));
+    }
+
     @Test
     public void configuredExecutable() {
         Properties p = props("s.exec.linux", "s-linux", "s.exec", "s-plain", "b.exec", " ");
