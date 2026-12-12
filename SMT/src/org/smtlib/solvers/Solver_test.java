@@ -410,10 +410,13 @@ public class Solver_test implements ISolver {
     }
 
     @Override
-    public IResponse set_option(IKeyword key, IAttributeValue value) { // FIXME - only strictlyl supported options
+    public IResponse set_option(IKeyword key, IAttributeValue value) {
         String option = key.value();
-        // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
-        if (smtConfig.utils.isRemovedOption(option)) return smtConfig.responseFactory.unsupported();
+        // an option that is not standard in the configured version (e.g. :expand-definitions from 2.5)
+        // is unsupported and changes nothing, as in a compliant solver
+        if (!smtConfig.utils.defaults.containsKey(option) || !smtConfig.utils.isOption(option)) {
+            return smtConfig.responseFactory.unsupported();
+        }
         if (Utils.PRINT_SUCCESS.equals(option)) {
             if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
                 // C_set_option.parse() already rejects this eagerly for any text-driven
@@ -478,7 +481,7 @@ public class Solver_test implements ISolver {
     }
 
     @Override
-    public IResponse get_info(IKeyword key) { // FIXME - only strictly supported infoflags
+    public IResponse get_info(IKeyword key) {
         IKeyword option = key;
         IAttributeValue lit;
         if (Content.same(Utils.ERROR_BEHAVIOR, option)) {
