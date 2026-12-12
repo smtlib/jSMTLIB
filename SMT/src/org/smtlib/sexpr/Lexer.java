@@ -83,6 +83,23 @@ public class Lexer implements ILexer {
         }
     }
 
+    /** The tokens of the text, read under the given configuration, the last being the end of input. Each token
+     *  has its source text and leading trivia; a lexical error is an error token. */
+    public static java.util.List<ILexToken> tokens(SMT.Configuration smtConfig, String text) {
+        Lexer lexer = new Lexer(smtConfig, smtConfig.smtFactory.createSource(text, null));
+        java.util.List<ILexToken> list = new java.util.ArrayList<>();
+        try {
+            ILexToken t;
+            do {
+                t = lexer.getToken();
+                list.add(t);
+            } while (!t.isEOD());
+        } catch (IOException | ParserException e) {
+            throw new IllegalStateException("reading a string cannot fail", e);
+        }
+        return list;
+    }
+
     /** A lexical token class for single punctuation characters. */
     protected class LexToken implements IPLexToken {
         private String chars;

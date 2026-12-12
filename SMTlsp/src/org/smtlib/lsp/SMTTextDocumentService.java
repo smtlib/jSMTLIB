@@ -338,8 +338,8 @@ public final class SMTTextDocumentService implements TextDocumentService {
         String text = texts.get(params.getTextDocument().getUri());
         List<SelectionRange> list = new ArrayList<>();
         if (text != null) {
-            org.smtlib.sexpr.ScriptText st = org.smtlib.sexpr.ScriptText.of(new org.smtlib.SMT().smtConfig, text);
-            for (Position p : params.getPositions()) list.add(Selections.at(st, text, p));
+            List<org.smtlib.sexpr.ILexToken> tokens = org.smtlib.sexpr.Lexer.tokens(new org.smtlib.SMT().smtConfig, text);
+            for (Position p : params.getPositions()) list.add(Selections.at(tokens, text, p));
         }
         return CompletableFuture.completedFuture(list);
     }

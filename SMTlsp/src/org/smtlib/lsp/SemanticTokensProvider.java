@@ -3,7 +3,8 @@ package org.smtlib.lsp;
 import org.eclipse.lsp4j.SemanticTokens;
 import org.eclipse.lsp4j.SemanticTokensLegend;
 import org.smtlib.SMT;
-import org.smtlib.sexpr.ScriptText;
+import org.smtlib.sexpr.ILexToken;
+import org.smtlib.sexpr.Lexer;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,16 +41,17 @@ final class SemanticTokensProvider {
             }
         }
         List<Tok> toks = new ArrayList<>();
-        for (ScriptText.Token t : ScriptText.of(config, text).tokens()) {
-            int leadStart = t.start() - t.leading().length();
-            for (int i = t.leading().indexOf(';'); i >= 0; i = t.leading().indexOf(';', i + 1)) {
+        for (ILexToken t : Lexer.tokens(config, text)) {
+            String lead = t.leadingTrivia();
+            int leadStart = t.triviaStart();
+            for (int i = lead.indexOf(';'); i >= 0; i = lead.indexOf(';', i + 1)) {
                 int e = i;
-                while (e < t.leading().length() && t.leading().charAt(e) != '\n' && t.leading().charAt(e) != '\r') e++;
+                while (e < lead.length() && lead.charAt(e) != '\n' && lead.charAt(e) != '\r') e++;
                 add(toks, lineStarts, leadStart + i, e - i, TYPES.indexOf("comment"), 0);
                 i = e;
             }
-            if (t.kind() != ScriptText.Kind.ATOM || t.text().indexOf('\n') >= 0 || t.text().indexOf('\r') >= 0) continue;
-            String s = t.text();
+            String s = t.sourceText();
+            if (t.isLP() || t.isRP() || t.isEOD() || t.isError() || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0) continue;
             char c = s.charAt(0);
             int type = -1;
             int mods = 0;
@@ -58,8 +60,8 @@ final class SemanticTokensProvider {
             else if (Character.isDigit(c) || c == '#') type = TYPES.indexOf("number");
             else if (config.reservedWords.contains(s)) type = TYPES.indexOf("keyword");
             else {
-                int line = lineOf(lineStarts, t.start());
-                SymbolIndex.Occurrence o = byStart.get(key(line, t.start() - lineStarts[line]));
+                int line = lineOf(lineStarts, t.pos().charStart());
+                SymbolIndex.Occurrence o = byStart.get(key(line, t.pos().charStart() - lineStarts[line]));
                 if (o != null && o.declaration() != null) {
                     SymbolIndex.Kind kind = doc.index().kind(o.declaration());
                     if (o.sortName() || kind == SymbolIndex.Kind.TYPE) {
@@ -79,7 +81,7 @@ final class SemanticTokensProvider {
                     if (type >= 0 && o.node() == o.declaration()) mods |= bit("declaration");
                 }
             }
-            if (type >= 0) add(toks, lineStarts, t.start(), s.length(), type, mods);
+            if (type >= 0) add(toks, lineStarts, t.pos().charStart(), s.length(), type, mods);
         }
         toks.sort((a, b) -> a.line() != b.line() ? Integer.compare(a.line(), b.line())
                 : Integer.compare(a.character(), b.character()));

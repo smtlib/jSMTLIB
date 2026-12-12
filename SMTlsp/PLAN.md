@@ -179,13 +179,14 @@ Today the parser keeps only some comments: comment lines between commands become
 (`C_comment`), and a comment on the same line after a command is kept as that command's trailing text, but a
 comment inside a command (between its arguments) is dropped, and whitespace is not kept at all.
 
-As built (#222, branch `feat/222-trivia-printers`): `ScriptText` splits a script into the lexer's tokens,
-each with the whitespace and comments ("trivia") before it, plus an end-of-input token holding the rest, so
-the exact text is reproduced by construction. `PrettyPrinter` lays out the tree of lists that the
-parentheses form, with or without comments. Working on tokens rather than parsed commands keeps every
-token's exact text (the AST printer normalizes numerals, strings and symbols), works on documents with
-parse errors (which an editor needs), and needs no change to the lexer or parser. A script with a lexical
-error is printed unchanged, since added whitespace could change how the erroneous text is read.
+As built (#222, then #92): every lexer token holds its source text and the whitespace and comments
+("trivia") before it, and the parse tree keeps its tokens, so the exact text is reproduced from a parsed
+script; input that does not parse becomes an `ErrorCommand` holding its tokens. `SourcePrinter` prints from
+those tokens: exactly (`ALL`), or laid out in a width with or without comments (`COMMENTS`, `NOTRIVIA`), keeping
+each token's own spelling. The formatter uses `SourcePrinter.format`; completion, semantic tokens and selection
+ranges read the lexer's tokens (`Lexer.tokens`), which serve any text, including an unfinished command. A
+script with a lexical error is formatted unchanged, since added whitespace could change how the erroneous text is
+read.
 
 **Leading or trailing whitespace.** Each stretch of whitespace and comments is attached as the *leading*
 text of the token that follows it, with an end-of-input token holding whatever follows the last real token.

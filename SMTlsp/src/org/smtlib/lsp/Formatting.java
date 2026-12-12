@@ -6,13 +6,12 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextEdit;
 import org.smtlib.SMT;
-import org.smtlib.sexpr.PrettyPrinter;
-import org.smtlib.sexpr.ScriptText;
-import org.smtlib.sexpr.ScriptText.Kind;
-import org.smtlib.sexpr.ScriptText.Token;
+import org.smtlib.sexpr.ILexToken;
+import org.smtlib.sexpr.Lexer;
+import org.smtlib.sexpr.SourcePrinter;
 
 /**
- * Document and range formatting: the pretty printer of #222, keeping comments. A range is widened to the
+ * Document and range formatting: SourcePrinter's layout, keeping comments. A range is widened to the
  * top-level forms it touches, which are re-printed from the first one's first token to the last one's last
  * token; text outside them, including comments before or after them, is unchanged.
  */
@@ -25,7 +24,7 @@ final class Formatting {
 
     /** The edits formatting the whole text: none if it is unchanged or has a lexical error */
     static List<TextEdit> document(SMT.Configuration config, String text) {
-        String pretty = PrettyPrinter.print(ScriptText.of(config, text), true, WIDTH);
+        String pretty = format(config, text);
         if (pretty.equals(text)) return List.of();
         return List.of(new TextEdit(new Range(new Position(0, 0), Selections.position(text, text.length())), pretty));
     }
@@ -34,33 +33,33 @@ final class Formatting {
     static List<TextEdit> range(SMT.Configuration config, String text, Range range) {
         int from = offset(text, range.getStart());
         int to = offset(text, range.getEnd());
-        List<Token> tokens = ScriptText.of(config, text).tokens();
+        List<ILexToken> tokens = Lexer.tokens(config, text);
         int first = -1;
         int last = -1;
         int i = 0;
-        while (tokens.get(i).kind() != Kind.EOD) {
+        while (!tokens.get(i).isEOD()) {
             int end = formEnd(tokens, i);
-            Token close = tokens.get(end);
-            if (tokens.get(i).start() <= to && close.start() + close.text().length() >= from) {
+            if (tokens.get(i).pos().charStart() <= to && tokens.get(end).pos().charEnd() >= from) {
                 if (first < 0) first = i;
                 last = end;
             }
             i = end + 1;
         }
         if (first < 0) return List.of();
-        int start = tokens.get(first).start();
-        int stop = tokens.get(last).start() + tokens.get(last).text().length();
-        String pretty = PrettyPrinter.print(ScriptText.of(config, text.substring(start, stop)), true, WIDTH);
+        int start = tokens.get(first).pos().charStart();
+        int stop = tokens.get(last).pos().charEnd();
+        String pretty = format(config, text.substring(start, stop));
         pretty = pretty.stripTrailing();
         // a form sharing a line with the one before or after it goes onto a line of its own
-        String before = tokens.get(first).leading();
+        String before = tokens.get(first).leadingTrivia();
         if (first > 0 && before.indexOf('\n') < 0 && before.indexOf('\r') < 0) {
             start -= before.length();
             pretty = "\n" + pretty;
         }
-        Token next = tokens.get(last + 1);
-        if (next.kind() != Kind.EOD && next.leading().indexOf('\n') < 0 && next.leading().indexOf('\r') < 0) {
-            stop += next.leading().length();
+        ILexToken next = tokens.get(last + 1);
+        String after = next.leadingTrivia();
+        if (!next.isEOD() && after.indexOf('\n') < 0 && after.indexOf('\r') < 0) {
+            stop += after.length();
             pretty = pretty + "\n";
         }
         if (pretty.equals(text.substring(start, stop))) return List.of();
@@ -68,15 +67,20 @@ final class Formatting {
                 new Range(Selections.position(text, start), Selections.position(text, stop)), pretty));
     }
 
+    /** The text laid out, keeping comments; unchanged if it has a lexical error */
+    private static String format(SMT.Configuration config, String text) {
+        return SourcePrinter.format(config, text, SourcePrinter.Trivia.COMMENTS, WIDTH, SourcePrinter.DEFAULT_INDENT);
+    }
+
     /** The index of the last token of the top-level form starting at token i: its ')', or the last token
      *  before the end of input if it is not closed */
-    private static int formEnd(List<Token> tokens, int i) {
-        if (tokens.get(i).kind() != Kind.LP) return i;
+    private static int formEnd(List<ILexToken> tokens, int i) {
+        if (!tokens.get(i).isLP()) return i;
         int depth = 0;
-        for (int j = i; tokens.get(j).kind() != Kind.EOD; j++) {
-            Kind k = tokens.get(j).kind();
-            if (k == Kind.LP) depth++;
-            else if (k == Kind.RP && --depth == 0) return j;
+        for (int j = i; !tokens.get(j).isEOD(); j++) {
+            ILexToken t = tokens.get(j);
+            if (t.isLP()) depth++;
+            else if (t.isRP() && --depth == 0) return j;
         }
         return tokens.size() - 2;
     }

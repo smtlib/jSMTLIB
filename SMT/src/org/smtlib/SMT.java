@@ -1110,6 +1110,9 @@ public class SMT {
                     if (smtConfig.print != null && !result.isError()) {
                         printCommand(command);
                     } else if (report(command, result)) {
+                        if (smtConfig.print != null && smtConfig.print != Configuration.PrintMode.PRETTY) {
+                            sourcePrinter().skip(command);
+                        }
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
@@ -1159,47 +1162,52 @@ public class SMT {
         return retcode;
     }
 
-    /** With --print, prints the command; from the source, with the white space and comments before it and
-     *  after it on its line that the mode keeps */
+    /** With --print, prints the command as the mode says: canonically, or from its source by one printer for the
+     *  whole script */
     private void printCommand(ICommand command) {
-        Configuration.PrintMode mode = smtConfig.print;
-        if (mode == Configuration.PrintMode.PRETTY) {
+        if (smtConfig.print == Configuration.PrintMode.PRETTY) {
             smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
             return;
         }
-        StringWriter w = new StringWriter();
-        org.smtlib.sexpr.SourcePrinter.Trivia trivia = mode == Configuration.PrintMode.ALL ? org.smtlib.sexpr.SourcePrinter.Trivia.ALL
-                : mode == Configuration.PrintMode.COMMENTS ? org.smtlib.sexpr.SourcePrinter.Trivia.COMMENTS
-                : org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA;
         try {
-            new org.smtlib.sexpr.SourcePrinter(smtConfig, w, true, trivia, smtConfig.printWidth, smtConfig.printIndent).print(command);
+            sourcePrinter().print(command);
         } catch (IVisitor.VisitorException e) {
             throw new InternalException("Failed to print a command: " + e.getMessage());
         }
-        String text = w.toString();
-        // a laid-out command begins with a line break for a blank line before it, not wanted at the start
-        if (!printedAny && mode != Configuration.PrintMode.ALL && text.startsWith("\n")) text = text.substring(1);
-        smtConfig.log.logOutNoln(text);
-        printedAny = true;
+        flushPrinted();
     }
 
-    /** Whether --print has printed a command */
-    private boolean printedAny = false;
-
-    /** With --print, prints the text after the last command as the mode keeps it: exactly, or its comments */
+    /** With --print, prints the text after the last command as the mode keeps it */
     private void printEnd(String text) {
-        if (smtConfig.print == Configuration.PrintMode.ALL) {
-            smtConfig.log.logOutNoln(text);
-        } else if (smtConfig.print == Configuration.PrintMode.COMMENTS) {
-            int first = text.indexOf(';');
-            if (printedAny && first >= 0 && text.substring(0, first).matches("(?s).*[\\n\\r].*")) smtConfig.log.logOut("");
-            for (int i = first; i >= 0; i = text.indexOf(';', i)) {
-                int end = i;
-                while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
-                smtConfig.log.logOut(text.substring(i, end));
-                i = end;
-            }
+        if (smtConfig.print == Configuration.PrintMode.PRETTY) return;
+        try {
+            sourcePrinter().printEnd(text);
+        } catch (IVisitor.VisitorException e) {
+            throw new InternalException("Failed to print the end of the script: " + e.getMessage());
         }
+        flushPrinted();
+    }
+
+    /** With --print from the source, the printer and what it has printed but not yet logged */
+    private /*@Nullable*/ org.smtlib.sexpr.SourcePrinter printer;
+    private final StringWriter printed = new StringWriter();
+
+    private org.smtlib.sexpr.SourcePrinter sourcePrinter() {
+        if (printer == null) {
+            org.smtlib.sexpr.SourcePrinter.Trivia trivia = switch (smtConfig.print) {
+                case ALL -> org.smtlib.sexpr.SourcePrinter.Trivia.ALL;
+                case COMMENTS -> org.smtlib.sexpr.SourcePrinter.Trivia.COMMENTS;
+                default -> org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA;
+            };
+            printer = new org.smtlib.sexpr.SourcePrinter(smtConfig, printed, true, trivia, smtConfig.printWidth,
+                    smtConfig.printIndent);
+        }
+        return printer;
+    }
+
+    private void flushPrinted() {
+        smtConfig.log.logOutNoln(printed.toString());
+        printed.getBuffer().setLength(0);
     }
 
     /** Prints a command's response: an error with its location, 'success' unless suppressed, or

@@ -5,7 +5,8 @@ import org.eclipse.lsp4j.CompletionItemKind;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.SMT;
-import org.smtlib.sexpr.ScriptText;
+import org.smtlib.sexpr.ILexToken;
+import org.smtlib.sexpr.Lexer;
 
 import java.io.File;
 import java.util.ArrayDeque;
@@ -53,38 +54,35 @@ final class Completions {
     record Context(Deque<Open> open, String prefix) {}
 
     static Context context(SMT.Configuration config, String text, int offset) {
-        ScriptText st = ScriptText.of(config, text);
         Deque<Open> open = new ArrayDeque<>();
         String prefix = "";
-        for (ScriptText.Token t : st.tokens()) {
-            int s = t.start();
-            int e = s + t.text().length();
-            if (s >= offset) break;
-            if (e >= offset && t.kind() == ScriptText.Kind.ATOM) {
-                prefix = t.text().substring(0, offset - s);
+        for (ILexToken t : Lexer.tokens(config, text)) {
+            int s = t.pos().charStart();
+            int e = t.pos().charEnd();
+            if (s >= offset || t.isEOD()) break;
+            String txt = t.sourceText();
+            boolean atom = !t.isLP() && !t.isRP() && !t.isError();
+            if (e >= offset && atom) {
+                prefix = txt.substring(0, offset - s);
                 break;
             }
-            switch (t.kind()) {
-                case LP -> open.push(new Open());
-                case RP -> {
+            if (t.isLP()) {
+                open.push(new Open());
+            } else if (t.isRP()) {
+                if (!open.isEmpty()) {
+                    Open closed = open.pop();
                     if (!open.isEmpty()) {
-                        Open closed = open.pop();
-                        if (!open.isEmpty()) {
-                            Open parent = open.peek();
-                            parent.elements.add("(...)");
-                            parent.childHeads.add(closed.head);
-                            parent.childLists.add(closed.childHeads);
-                            parent.childElements.add(closed.elements);
-                        }
+                        Open parent = open.peek();
+                        parent.elements.add("(...)");
+                        parent.childHeads.add(closed.head);
+                        parent.childLists.add(closed.childHeads);
+                        parent.childElements.add(closed.elements);
                     }
                 }
-                default -> {
-                    if (!open.isEmpty()) {
-                        Open o = open.peek();
-                        if (o.elements.isEmpty()) o.head = t.text();
-                        o.elements.add(t.text());
-                    }
-                }
+            } else if (!open.isEmpty()) {
+                Open o = open.peek();
+                if (o.elements.isEmpty()) o.head = txt;
+                o.elements.add(txt);
             }
         }
         return new Context(open, prefix);

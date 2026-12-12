@@ -117,7 +117,9 @@ public class SourcePrinter extends Printer {
             continueLine = midLine;
             try {
                 super.print(expr);
-                emit(layout.render(outerTrivia, text));
+                String out = layout.render(outerTrivia, text);
+                // a blank line before the first command is not kept
+                emit(last == 0 && out.startsWith("\n") ? out.substring(1) : out);
             } finally {
                 layout = null;
             }
@@ -129,6 +131,26 @@ public class SourcePrinter extends Printer {
         if (text == null) return;
         emit(text);
         afterSource = true;
+    }
+
+    /** Records that a command of the script was not printed (e.g. it is reported as an error instead), so that
+     *  laying out what follows takes account of where in its line the command ended */
+    public void skip(ICommand command) {
+        midLine = outerTrivia && command.trailingTrivia() == null;
+        afterSource = outerTrivia;
+    }
+
+    /** Prints the end of a script: the trivia after its last command (the end-of-input token's leading trivia,
+     *  plus that token's own text), exactly with ALL, else laid out */
+    public void printEnd(String text) throws IVisitor.VisitorException {
+        if (trivia == Trivia.ALL) {
+            emit(text);
+            return;
+        }
+        Layout end = new Layout(width, indent, trivia == Trivia.COMMENTS);
+        end.trivia(midLine ? Layout.afterLineEnd(text) : text);
+        String out = end.render(true, null);
+        emit(last == 0 && out.startsWith("\n") ? out.substring(1) : out);
     }
 
     /**
@@ -156,16 +178,12 @@ public class SourcePrinter extends Printer {
                 if (p.errorCommand() != null) sp.print(p.errorCommand());
                 if (cmd != null) sp.print(cmd);
             }
-            Layout end = new Layout(width, indent, trivia == Trivia.COMMENTS);
-            String lead = p.peekToken().leadingTrivia();
-            end.trivia(sp.midLine ? Layout.afterLineEnd(lead) : lead);
-            w.append(end.render(true, null));
+            sp.printEnd(p.peekToken().leadingTrivia());
         } catch (java.io.IOException | org.smtlib.IParser.ParserException | org.smtlib.IParser.AbortInputException
                 | IVisitor.VisitorException e) {
             return text;
         }
-        String out = w.toString();
-        return out.startsWith("\n") ? out.substring(1) : out;
+        return w.toString();
     }
 
     /** Whether the text has an error token, white space other than space, tab, CR and LF between tokens, or text
