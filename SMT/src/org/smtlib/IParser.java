@@ -44,10 +44,10 @@ public interface IParser extends ILexer {
     /** Parses a value for an attribute, returning null with error messages if an error occurs */
     /*@Nullable*/IAttributeValue parseAttributeValue() throws IOException, ParserException;
 
-    /** Parses an SMT-LIB command, if the parser is looking at text representing
-     * a valid SMT-LIB command; returns null and logs errors if the text is not a
-     * valid command.
-     * @return the command or null
+    /** Parses the next SMT-LIB command. Input that is not a valid command is reported and returned as
+     * an ICommand.Ierror, which reprints the input but cannot be executed or
+     * canonically printed; a command that follows that input is returned by the next call.
+     * @return the command, an ErrorCommand, or null at the end of input
      * @throws java.io.IOException if an IO problem happened during parsing
      */
     /*@Nullable*/ ICommand parseCommand() throws IOException, ParserException;

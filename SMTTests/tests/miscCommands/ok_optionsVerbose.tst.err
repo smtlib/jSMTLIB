@@ -1,11 +1,10 @@
 #Start parsing text input
 #start test
 #Command to execute: ; OPTIONS: --verbose 1 --solver test
-; Issue #110: --verbose in an OPTIONS directive gives portable output. FileTests reads
-; the properties before the directive's flags apply, and processCommandLine() does not
-; read them again, so no "#reading properties" line (which embeds this checkout's jar
-; path) is logged.
-
+#Command to execute: ; Issue #110: --verbose in an OPTIONS directive gives portable output. FileTests reads
+#Command to execute: ; the properties before the directive's flags apply, and processCommandLine() does not
+#Command to execute: ; read them again, so no "#reading properties" line (which embeds this checkout's jar
+#Command to execute: ; path) is logged.
 #Command to execute: (set-logic QF_UF)
 #set-logic QF_UF
 #Installing theory Core

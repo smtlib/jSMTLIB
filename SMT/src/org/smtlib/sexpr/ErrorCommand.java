@@ -6,6 +6,7 @@ package org.smtlib.sexpr;
 
 import java.io.IOException;
 
+import org.smtlib.ICommand;
 import org.smtlib.IResponse;
 import org.smtlib.ISolver;
 import org.smtlib.IVisitor;
@@ -16,9 +17,9 @@ import org.smtlib.impl.Command;
  * failed to parse, stray tokens, or input aborted by control-X (#92, #116). Its sourceElements are
  * the tokens and partly parsed nodes in source order, so SourcePrinter reprints the input exactly.
  * It has no canonical form, so Printer (and the solver translators that extend it) refuse it, and
- * executing it is an error. See Parser.errorCommand().
+ * executing it is an error. Parser.parseCommand returns it.
  */
-public class ErrorCommand extends Command {
+public class ErrorCommand extends Command implements ICommand.Ierror {
 
     /** Not an SMT-LIB command name: no input parses as this command */
     @Override

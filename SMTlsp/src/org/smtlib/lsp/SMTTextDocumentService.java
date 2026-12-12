@@ -266,7 +266,8 @@ public final class SMTTextDocumentService implements TextDocumentService {
             java.util.Deque<Integer> pushes = new java.util.ArrayDeque<>();
             int previousEnd = 0;
             for (ICommand cmd : doc.commands()) {
-                if (cmd.pos() == null) continue;
+                // comment lines are folded by the scan of the text between other commands
+                if (cmd.pos() == null || cmd instanceof ICommand.Icomment) continue;
                 addCommentFolds(doc.source(), previousEnd, cmd.pos().charStart(), list);
                 previousEnd = cmd.pos().charEnd();
                 Range r = PositionUtils.toRange(cmd.pos());
@@ -292,7 +293,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
     }
 
     /** Adds a comment fold for each run of two or more whole comment lines in [from,to) of the source,
-     *  which holds only white space and comments (comments are token trivia, not commands, since #92) */
+     *  which holds only white space, comments and comment commands */
     private static void addCommentFolds(/*@Nullable*/ org.smtlib.ISource source, int from, int to,
             List<FoldingRange> list) {
         if (source == null) return;

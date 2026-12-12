@@ -112,6 +112,13 @@ public class SourcePrinter extends Printer {
     @Override
     public <T extends INode> void print(T expr) throws IVisitor.VisitorException {
         String text = outerTrivia && expr instanceof ICommand c ? c.trailingTrivia() : null;
+        if (outerTrivia && trivia != Trivia.ALL && expr instanceof ICommand.Icomment c && parsedText(c) != null) {
+            // a comment on its own line, laid out as trivia (dropped with NOTRIVIA)
+            if (trivia == Trivia.COMMENTS) printEnd(leadingTrivia(c) + parsedText(c) + (text == null ? "" : text));
+            midLine = false;
+            afterSource = true;
+            return;
+        }
         if (trivia != Trivia.ALL && layout == null) {
             layout = new Layout(width, indent, trivia == Trivia.COMMENTS);
             continueLine = midLine;
@@ -175,7 +182,6 @@ public class SourcePrinter extends Printer {
         try {
             while (!p.isEOD()) {
                 ICommand cmd = p.parseCommand();
-                if (p.errorCommand() != null) sp.print(p.errorCommand());
                 if (cmd != null) sp.print(cmd);
             }
             sp.printEnd(p.peekToken().leadingTrivia());
@@ -373,9 +379,28 @@ public class SourcePrinter extends Printer {
         return printSource(e) ? null : super.visit(e);
     }
 
+    /** The source text of a parsed comment command, without its line break; else null */
+    private static /*@Nullable*/ String parsedText(ICommand.Icomment e) {
+        return e instanceof IPos.IPosable n && n.pos() instanceof Lexer.TokenPos p && p.source() != null
+                ? p.source().chars().subSequence(p.charStart(), p.charEnd()).toString() : null;
+    }
+
+    /** The leading trivia of a comment command with a source position; else empty */
+    private static String leadingTrivia(ICommand.Icomment e) {
+        return e instanceof IPos.IPosable n && n.pos() instanceof Lexer.TokenPos p && p.source() != null
+                ? p.source().chars().subSequence(p.triviaStart, p.charStart()).toString() : "";
+    }
+
     @Override
     public Void visit(ICommand.Icomment e) throws IVisitor.VisitorException {
         if (printSource(e)) return null;
+        String source = parsedText(e);
+        if (source != null && layout == null) {
+            // a parsed comment prints as its source; its line break is its trailing trivia
+            if (afterSource) printTrivia(leadingTrivia(e), false);
+            emit(source);
+            return null;
+        }
         if (layout != null) {
             // laid out as trivia before the next token
             String lead = afterSource && e instanceof IPos.IPosable n && n.pos() instanceof Lexer.TokenPos p && p.source() != null

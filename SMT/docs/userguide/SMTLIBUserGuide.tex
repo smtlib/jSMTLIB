@@ -369,9 +369,8 @@ The next command, {\tt quit}, is not a valid command; the application responds b
 error and an error message in SMT-LIB format. The last command, {\tt (exit)}, is split across three lines to 
 demonstrate the {\tt ...>} prompt that issued while in a command.
 
-Sometimes in interactive mode, the parser has difficulty recovering from an error and insists (by showing the
-secondary prompt {\tt ...>}) that it is in the middle of parsing a command. To forcibly reset the parser to
-the beginning of a command, type a control-X.
+In interactive mode, typing a control-X while a command is executing interrupts it. At any other time a
+control-X is an invalid character.
 
 In interactive mode, an end-of-input indication (a quick pseudo-exit command) can be input with either a
 control-D or control-Z character.  Whether these are received and acted on by jSMTLIB may depend on your

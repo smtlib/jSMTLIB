@@ -207,7 +207,7 @@ final class SessionImpl implements SmtSession {
         try {
             while (!p.isEOD()) {
                 ICommand c = p.parseCommand();
-                if (c == null || p.commandHasError()) {
+                if (c == null || c instanceof ICommand.Ierror || p.commandHasError()) {
                     IResponse.IError e = p.lastError();
                     throw new IParser.ParserException(e == null ? null : e.pos(),
                             e == null ? "the text is not a valid script" : e.errorMsg());

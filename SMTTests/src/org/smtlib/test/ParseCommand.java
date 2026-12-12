@@ -42,6 +42,7 @@ public class ParseCommand {
         ISource source = config.smtFactory.createSource(input,null);
         IParser p = new org.smtlib.sexpr.Parser(config,source);
         ICommand e = p.parseCommand();
+        if (e instanceof ICommand.Ierror) e = null;
         if (e != null) {
             List<IResponse> errs = TypeChecker.validate(config, e);
             for (IResponse err : errs) config.log.logError((IResponse.IError)err);

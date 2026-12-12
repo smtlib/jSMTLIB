@@ -754,8 +754,8 @@ public class SMT {
     protected boolean pipelineInput = false;
 
 
-    /** Whether the input is exhausted; Ctrl-X met while looking ahead discards the partial input,
-     *  as it does inside parseCommand */
+    /** Whether the input is exhausted; an AbortInputException met while looking ahead discards the
+     *  partial input */
     private boolean atEnd(IParser p) throws IOException, ParserException {
         while (true) {
             try {
@@ -770,10 +770,10 @@ public class SMT {
     /** The solver while it executes a command, else null */
     private volatile /*@Nullable*/ ISolver executing = null;
 
-    /** Ctrl-X typed on standard input aborts the current command: one being read is discarded by
-     *  the lexer (so the character is passed on); one being executed is interrupted here, after
-     *  printing the main thread's stack (useful if something loops). Then the next command is read.
-     *  Returns standard input with the Ctrl-X watched for. */
+    /** Ctrl-X typed on standard input while a command is executing interrupts it, after printing the
+     *  main thread's stack (useful if something loops); then the next command is read. At other times
+     *  the character is passed on, and the lexer reports it as an invalid character. Returns standard
+     *  input with the Ctrl-X watched for. */
     private InputStream watchForCtrlX(InputStream in) {
         PipedInputStream pin = new PipedInputStream(1 << 16);
         PipedOutputStream pout;
@@ -883,54 +883,24 @@ public class SMT {
         String endText() throws IOException, ParserException;
     }
 
-    /** The commands a parser reads; a command with comments before it is preceded by a C_comment
-     *  holding them, which is forwarded to the solver and echoed (#42), except with --print, which
-     *  prints them, if its mode keeps them, as part of the command */
+    /** The commands a parser reads; a comment on its own line is a C_comment, which is forwarded to the
+     *  solver and echoed (#42) */
     private final class ParsedCommands implements CommandSource {
         private final IParser p;
-        /** The token whose comments were last looked for */
-        private /*@Nullable*/ org.smtlib.sexpr.ILexToken commented;
-        /** Whether the command last returned is such a C_comment, which has no errors of its own */
-        private boolean comment;
-        /** A command parsed with input before it that did not parse, returned after that input's ErrorCommand */
-        private /*@Nullable*/ ICommand held;
         ParsedCommands(IParser p) {
             this.p = p;
         }
         @Override public ICommand next() throws IOException, ParserException {
-            if (held != null) {
-                ICommand c = held;
-                held = null;
-                return c;
-            }
-            org.smtlib.sexpr.ILexToken t = p.peekToken();
-            if (t != commented && smtConfig.print == null) {
-                commented = t;
-                String text = org.smtlib.sexpr.Lexer.commentsBefore(t);
-                if (text != null) {
-                    org.smtlib.command.C_comment c = new org.smtlib.command.C_comment(text);
-                    // Its leading trivia is what precedes the comments (see Lexer.commentsBefore)
-                    int end = t.pos().charStart();
-                    c.setPos(new org.smtlib.sexpr.Lexer.TokenPos(t.triviaStart(), end - text.length(), end, t.pos().source()));
-                    comment = true;
-                    return c;
-                }
-            }
-            comment = false;
-            ICommand c = p.parseCommand();
-            org.smtlib.sexpr.ErrorCommand e = p instanceof org.smtlib.sexpr.Parser sp ? sp.errorCommand() : null;
-            if (e == null) return c;
-            held = c;
-            return e;
+            return p.parseCommand();
         }
         @Override public boolean atEnd() throws IOException, ParserException {
-            return held == null && SMT.this.atEnd(p);
+            return SMT.this.atEnd(p);
         }
         @Override public boolean hasError() {
-            return !comment && p.commandHasError();
+            return p.commandHasError();
         }
         @Override public boolean hasLexicalError() {
-            return !comment && p.commandHasLexicalError();
+            return p.commandHasLexicalError();
         }
         @Override public IResponse lastError() {
             return p.lastError();
@@ -1013,7 +983,7 @@ public class SMT {
                 try {
                     command = p.next();
                     // Input that did not parse: the parser has reported it; --print prints it
-                    if (command == null || command instanceof org.smtlib.sexpr.ErrorCommand) {
+                    if (command == null || command instanceof ICommand.Ierror) {
                         if (command != null && smtConfig.print != null) printCommand(command);
                         retcode = 1;
                         if (abortMode) {
@@ -1061,10 +1031,12 @@ public class SMT {
                         }
                     }
 
-                    if (smtConfig.echo) {
-                        smtConfig.log.logDiag(smtConfig.defaultPrinter.toString(command));
+                    if (smtConfig.echo || smtConfig.verbose != 0) {
+                        String echoed = smtConfig.echo ? smtConfig.defaultPrinter.toString(command) : command.toString();
+                        // a comment's text ends with its line break
+                        if (command instanceof ICommand.Icomment) echoed = echoed.stripTrailing();
+                        smtConfig.log.logDiag(smtConfig.echo ? echoed : "#Command to execute: " + echoed);
                     }
-                    else if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Command to execute: " +  command);
                     boolean isSmtlibVersionInfo = command instanceof ICommand.Iset_info
                             && Content.same(Utils.SMTLIB_VERSION, ((ICommand.Iset_info) command).infoflag());
                     if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
@@ -1180,8 +1152,9 @@ public class SMT {
      *  whole script */
     private void printCommand(ICommand command) {
         if (smtConfig.print == Configuration.PrintMode.PRETTY) {
+            if (command instanceof ICommand.Icomment) return; // no comments
             // input that did not parse has no canonical form: it is printed from its tokens, on one line
-            smtConfig.log.logOut(command instanceof org.smtlib.sexpr.ErrorCommand
+            smtConfig.log.logOut(command instanceof ICommand.Ierror
                     ? org.smtlib.sexpr.SourcePrinter.write(smtConfig, command, org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA, 0)
                     : smtConfig.defaultPrinter.toString(command).stripTrailing());
             return;

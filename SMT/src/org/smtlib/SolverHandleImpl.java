@@ -250,7 +250,7 @@ final class SolverHandleImpl implements SolverHandle {
                     break;
                 }
                 ICommand c = p.parseCommand();
-                if (c == null || p.commandHasError()) {
+                if (c == null || c instanceof ICommand.Ierror || p.commandHasError()) {
                     IResponse.IError e = p.lastError();
                     if (e == null) e = config.responseFactory.error("the command could not be parsed");
                     errors.add(e);

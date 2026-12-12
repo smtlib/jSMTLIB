@@ -115,10 +115,11 @@ public class SourceTokensTests {
     }
 
     @Test
-    public void commentIsTriviaAndACodeBuiltOneIsPrinted() throws Exception {
+    public void parsedCommentPrintsItsSourceAndACodeBuiltOnePrintsCanonically() throws Exception {
         SMT.Configuration config = config(true);
-        ICommand c = parseOne(config, "; a comment\n(check-sat)");
-        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
+        List<ICommand> commands = SourceTokens.parse(config, "  ; a comment\n(check-sat)").commands();
+        Assert.assertEquals("; a comment", SourcePrinter.write(config, commands.get(0)));
+        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, commands.get(1)));
         C_comment built = new C_comment("; built");
         Assert.assertEquals(Printer.write(config, built), SourcePrinter.write(config, built));
     }
@@ -151,51 +152,73 @@ public class SourceTokensTests {
         }
     }
 
-    /** Each call of parseCommand: the source text of its ErrorCommand (or "-") and of its command (or "-") */
+    /** The source text of each command parseCommand returns until it returns null, an ErrorCommand's marked "error: " */
     private static List<String> calls(SMT.Configuration config, String text) throws Exception {
         config.log.clearListeners();
         Parser p = new Parser(config, config.smtFactory.createSource(text, null));
         List<String> calls = new ArrayList<>();
-        while (true) {
-            ICommand c = p.parseCommand();
-            ErrorCommand e = p.errorCommand();
-            if (c == null && e == null && p.isEOD()) break;
-            calls.add((e == null ? "-" : SourcePrinter.write(config, e)) + " | " + (c == null ? "-" : SourcePrinter.write(config, c)));
+        ICommand c;
+        while ((c = p.parseCommand()) != null) {
+            calls.add((c instanceof ErrorCommand ? "error: " : "") + SourcePrinter.write(config, c));
         }
+        Assert.assertTrue(p.isEOD());
         return calls;
     }
 
     @Test
     public void failedCommandIsAnErrorCommand() throws Exception {
-        Assert.assertEquals(List.of("(assert (f x) junk) | -", "- | (check-sat)"),
+        Assert.assertEquals(List.of("error: (assert (f x) junk)", "(check-sat)"),
                 calls(config(true), "(assert (f x) junk) (check-sat)"));
-        Assert.assertEquals(List.of("(frob 1 (2)) | -", "- | (check-sat)"),
+        Assert.assertEquals(List.of("error: (frob 1 (2))", "(check-sat)"),
                 calls(config(true), "(frob 1 (2)) (check-sat)"));
     }
 
     @Test
     public void strayTokensAreAnErrorCommand() throws Exception {
-        Assert.assertEquals(List.of("foo ; c\n  bar | -", "- | (check-sat)"),
+        Assert.assertEquals(List.of("error: foo ; c\n  bar", "(check-sat)"),
                 calls(config(true), "foo ; c\n  bar (check-sat)"));
     }
 
     @Test
     public void unterminatedCommandIsAnErrorCommandWithoutTheEnd() throws Exception {
         String text = "(assert (and x  ; c\n";
-        Assert.assertEquals(List.of("(assert (and x | -"), calls(config(true), text));
+        Assert.assertEquals(List.of("error: (assert (and x"), calls(config(true), text));
         SourceTokens.Parsed p = SourceTokens.parse(config(true), text);
         Assert.assertEquals(text, SourceTokens.reprint(config(true), p));
     }
 
+    /** A comment on its own line is a C_comment; one after a command on its line is that command's trailing trivia */
     @Test
-    public void abortedInputPrecedesTheNextCommand() throws Exception {
-        String text = "(push\n\u0018\n(push 1)";
-        Assert.assertEquals(List.of("(push\n\u0018 | (push 1)"), calls(config(true), text));
+    public void ownLineCommentIsACommand() throws Exception {
+        String text = "; a\n\n  ; b\n(push 1) ; c\n(pop 1)\n; d\n";
+        for (boolean tokens : new boolean[] { true, false }) {
+            Assert.assertEquals(List.of("; a", "; b", "(push 1)", "(pop 1)"), calls(config(tokens), text));
+        }
+        SMT.Configuration config = config(true);
+        config.log.clearListeners();
+        Parser p = new Parser(config, config.smtFactory.createSource(text, null));
+        p.parseCommand();
+        ICommand.Icomment b = (ICommand.Icomment) p.parseCommand();
+        Assert.assertEquals("  ; b\n", b.text());
+        Assert.assertEquals("\n", ((org.smtlib.impl.Command) b).trailingTrivia());
+        Assert.assertEquals(" ; c\n", p.parseCommand().trailingTrivia());
+        SourceTokens.Parsed parsed = SourceTokens.parse(config(true), text);
+        Assert.assertEquals(text, SourceTokens.reprint(config(true), parsed));
+    }
+
+    /** A comment within a command is trivia */
+    @Test
+    public void commentWithinACommandIsTrivia() throws Exception {
+        Assert.assertEquals(List.of("(assert ; a\n true)"), calls(config(true), "(assert ; a\n true)"));
     }
 
     @Test
-    public void noErrorCommandWithoutSourceTokens() throws Exception {
-        Assert.assertEquals(List.of("- | -", "- | (check-sat)"), calls(config(false), "(assert (f x) junk) (check-sat)"));
+    public void errorCommandWithoutSourceTokensHoldsItsTokens() throws Exception {
+        Assert.assertEquals(List.of("error: (assert (f x) junk)", "(check-sat)"), calls(config(false), "(assert (f x) junk) (check-sat)"));
+        SMT.Configuration config = config(false);
+        config.log.clearListeners();
+        Parser p = new Parser(config, config.smtFactory.createSource("(assert (f x) junk)", null));
+        Assert.assertTrue(p.parseCommand().sourceElements().stream().allMatch(e -> e instanceof org.smtlib.sexpr.ILexToken));
     }
 
     @Test
@@ -203,8 +226,7 @@ public class SourceTokensTests {
         SMT.Configuration config = config(true);
         Parser p = new Parser(config, config.smtFactory.createSource("(assert junk junk)", null));
         config.log.clearListeners();
-        Assert.assertNull(p.parseCommand());
-        ErrorCommand e = p.errorCommand();
+        ErrorCommand e = (ErrorCommand) p.parseCommand();
         Assert.assertTrue(Printer.write(config, e), Printer.write(config, e).startsWith("<<ERROR"));
         Assert.assertTrue(e.execute(new org.smtlib.solvers.Solver_test(config, (String) null)).isError());
         Assert.assertEquals("(assert junk junk)", e.toString());
@@ -236,7 +258,7 @@ public class SourceTokensTests {
         // laid out: a comment inside a list breaks it; with outer trivia, the command ends its line
         Assert.assertEquals("; head\n(assert\n  (and |x| ; c\n    #x0A))\n", print(text, SourcePrinter.Trivia.COMMENTS));
         Assert.assertEquals("(assert (and |x| #x0A))\n", print(text, SourcePrinter.Trivia.NOTRIVIA));
-        ICommand c = parseOne(config(true), text);
+        ICommand c = parseOne(config(true), text.substring(text.indexOf('\n') + 1));
         Assert.assertEquals("(assert (and |x| #x0A))", SourcePrinter.write(config(true), c, SourcePrinter.Trivia.NOTRIVIA));
     }
 
@@ -277,7 +299,7 @@ public class SourceTokensTests {
 
     @Test
     public void commandsKeepTheRestOfTheirLineAsTrailingTrivia() throws Exception {
-        Assert.assertEquals(List.of("(check-sat)| ; same\n", "(push 1)|  ", "(pop 1)|\n", "(exit)|"),
+        Assert.assertEquals(List.of("(check-sat)| ; same\n", "; lead|\n", "(push 1)|  ", "(pop 1)|\n", "(exit)|"),
                 trailing("(check-sat) ; same\n\n; lead\n(push 1)  (pop 1)\n(exit)"));
         Assert.assertEquals(List.of("(check-sat)|\r\n", "(exit)|\r\n"), trailing("(check-sat)\r\n(exit)\r\n"));
         Assert.assertEquals(List.of("(exit)| ; end"), trailing("(exit) ; end"));
@@ -294,11 +316,9 @@ public class SourceTokensTests {
         String text = ")  ; stray\n(push 1)\n(frob 1) ; bad\n\n; lead\n(pop 1) foo (exit)";
         Parser p = new Parser(config, config.smtFactory.createSource(text, null));
         List<String> list = new ArrayList<>();
-        while (true) {
-            ICommand c = p.parseCommand();
-            ErrorCommand e = p.errorCommand();
-            if (c == null && e == null && p.isEOD()) break;
-            if (e != null) list.add(SourcePrinter.write(config, e) + "|" + e.trailingTrivia());
+        ICommand c;
+        while ((c = p.parseCommand()) != null) {
+            if (c instanceof ErrorCommand e) list.add(SourcePrinter.write(config, e) + "|" + e.trailingTrivia());
         }
         Assert.assertEquals(List.of(")|  ; stray\n", "(frob 1)| ; bad\n", "foo| "), list);
         Assert.assertEquals(") ; stray\n(push 1)\n(frob 1) ; bad\n\n; lead\n(pop 1)\nfoo\n(exit)\n",
@@ -314,11 +334,12 @@ public class SourceTokensTests {
     public void outerTriviaIncludesTheTrailingTrivia() throws Exception {
         SMT.Configuration config = config(true);
         String text = "  ; lead\n(check-sat) ; c\n";
-        ICommand c = parseOne(config, text);
+        List<ICommand> commands = SourceTokens.parse(config, text).commands();
         StringWriter w = new StringWriter();
-        new SourcePrinter(config, w, true).print(c);
+        SourcePrinter sp = new SourcePrinter(config, w, true);
+        for (ICommand c : commands) sp.print(c);
         Assert.assertEquals(text, w.toString());
-        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
+        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, commands.get(1)));
         Assert.assertEquals("; lead\n(check-sat) ; c\n", print(text, SourcePrinter.Trivia.COMMENTS));
         Assert.assertEquals("(check-sat)\n", print(text, SourcePrinter.Trivia.NOTRIVIA));
     }

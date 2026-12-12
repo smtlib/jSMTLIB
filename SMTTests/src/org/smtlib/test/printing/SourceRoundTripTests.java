@@ -56,13 +56,16 @@ public class SourceRoundTripTests {
         for (ICommand c : parsed.commands()) checkNodes(config, text, c);
     }
 
-    /** Without source tokens, SourcePrinter prints each parsed command as Printer does */
+    /** Without source tokens, SourcePrinter prints each parsed command as Printer does (input that
+     *  did not parse has no canonical form) */
     @Test
     public void printsAsPrinterWithoutSourceTokens() throws Exception {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
         config.sourceTokens = false;
         for (ICommand c : SourceTokens.parse(config, text).commands()) {
+            // input that did not parse has no canonical form; a parsed comment prints its source
+            if (c instanceof ICommand.Ierror || c instanceof ICommand.Icomment) continue;
             Assert.assertEquals(Printer.write(config, c), SourcePrinter.write(config, c));
         }
     }
@@ -101,6 +104,11 @@ public class SourceRoundTripTests {
      *  is a node (a leaf atom); then its child nodes, recursively */
     private void checkNodes(SMT.Configuration config, String text, Object node) {
         if (!(node instanceof IPos.IPosable n) || node instanceof ILexToken) return;
+        // a parsed comment owns no tokens: it prints as the text of its position
+        if (node instanceof ICommand.Icomment) {
+            Assert.assertEquals(text.substring(n.pos().charStart(), n.pos().charEnd()), SourcePrinter.write(config, (INode) node));
+            return;
+        }
         List<Object> elements = n.sourceElements();
         Assert.assertNotNull("no source elements: " + node, elements);
         IPos p = n.pos();
