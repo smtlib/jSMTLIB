@@ -283,7 +283,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `workspace/semanticTokens/refresh` | No | |
 | `textDocument/codeAction` | Yes | *Name this assertion* (`refactor.rewrite`) on an assertion without a name, and *Name all assertions* (`source`): each term becomes `(! t :named aN)`, N the assertion's line, made unique. Unsat cores list only named assertions. |
 | `codeAction/resolve` | No | Actions are complete when sent. |
-| `textDocument/formatting` | Yes | Pretty-prints the document in width 80, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
+| `textDocument/formatting` | Yes | Pretty-prints the document in width 120, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
 | `textDocument/rangeFormatting` | Yes | The range is widened to the whole top-level commands it touches, which are formatted as the document is; a command sharing a line with another is moved onto its own line. |
 | `textDocument/onTypeFormatting` | No | |
 | `textDocument/inlayHint` | Yes | After a `sat` answer that still applies, each declared constant's value in the model, after its declaration, if that declaration is in scope at the end of the run. |

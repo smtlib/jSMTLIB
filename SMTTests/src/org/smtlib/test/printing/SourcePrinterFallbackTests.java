@@ -59,6 +59,18 @@ public class SourcePrinterFallbackTests {
         for (INode n : nodes) check(n);
     }
 
+    /** A code-built tree is laid out as parsed text is (#229) */
+    @Test
+    public void codeBuiltTreeIsLaidOut() throws Exception {
+        IExpr conj = f.fcn(f.symbol("and"), f.symbol("alpha"), f.symbol("beta"), f.symbol("gamma"), f.symbol("delta"));
+        ICommand c = new org.smtlib.command.C_assert(f.fcn(f.symbol("=>"), conj, f.symbol("epsilon")));
+        String text = "(assert (=> (and alpha beta gamma delta) epsilon))";
+        Assert.assertEquals(text, SourcePrinter.write(config, c, SourcePrinter.Trivia.NOTRIVIA, 0));
+        String laidOut = SourcePrinter.write(config, c, SourcePrinter.Trivia.NOTRIVIA, 30);
+        Assert.assertTrue(laidOut, laidOut.contains("\n"));
+        Assert.assertEquals(SourcePrinter.format(config, text, SourcePrinter.Trivia.NOTRIVIA, 30, 2), laidOut + "\n");
+    }
+
     /** A response that is not IPosable reaches Printer's fallback, which reports it */
     @Test
     public void undelegatedResponseIsReportedByBoth() {

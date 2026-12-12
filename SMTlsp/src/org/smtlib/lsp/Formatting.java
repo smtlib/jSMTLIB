@@ -18,7 +18,7 @@ import org.smtlib.sexpr.SourcePrinter;
 final class Formatting {
 
     /** The width the formatted text should fit in */
-    static final int WIDTH = 80;
+    static final int WIDTH = SourcePrinter.DEFAULT_WIDTH;
 
     private Formatting() {}
 
