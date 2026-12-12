@@ -638,11 +638,15 @@ public class SMT {
         return ret;
     }
 
+    /** The SMT-LIB version when exec() began, before any script set one; restored for each file and at each reset */
+    private /*@Nullable*/ SMT.Configuration.SMTLIB smtlibAtStart = null;
+
     /** The last check-sat status seen during execution; null if no check-sat has been executed yet. */
     public /*@Nullable*/ IResponse checkSatStatus = null;
 
     /** Executes, presuming all options (e.g. from the command-line) are set in the configuration object */
     public int exec() {
+        smtlibAtStart = smtConfig.smtlib;
         try {
             int retcode = 0;
             IParser p;
@@ -683,11 +687,10 @@ public class SMT {
                 // the settings a file's set-option or set-info may change, restored for each file
                 boolean nosuccess = smtConfig.nosuccess;
                 PrintStream out = smtConfig.log.getOut(), diag = smtConfig.log.getDiag();
-                SMT.Configuration.SMTLIB smtlib = smtConfig.smtlib;
                 for (String file: smtConfig.files) {
                     smtConfig.nosuccess = nosuccess;
                     smtConfig.log.setChannels(out, diag);
-                    smtConfig.smtlib = smtlib;
+                    smtConfig.smtlib = smtlibAtStart;
                     try {
                         // "-" reads standard input as a file (#138); only its first mention reads anything
                         boolean stdin = file.equals("-");
@@ -1068,6 +1071,8 @@ public class SMT {
                             }
                         }
                     }
+                    // a reset forgets the script's :smt-lib-version; a new one may follow at once
+                    if (command instanceof ICommand.Ireset && !result.isError()) smtConfig.smtlib = smtlibAtStart;
                     // A leading comment must not count as "using up" the first-command slot --
                     // it's not a real script command, just carried along so it can be
                     // forwarded to the solver (see issue #42).
