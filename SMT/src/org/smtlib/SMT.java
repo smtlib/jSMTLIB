@@ -236,9 +236,26 @@ public class SMT {
         /** True if the application is to echo commands as it executes them; only applies in interactiveMode mode */
         public boolean echo = false;
 
-        /** If true (--print), each command is parsed and type-checked, without a solver process, and printed
-         *  with the default printer in place of its response */
-        public boolean print = false;
+        /** How --print prints the input, which it parses and type-checks without a solver process,
+         *  printing each command in place of its response */
+        public enum PrintMode {
+            /** canonical, by the default printer: single spacing, one command per line, no comments */ PRETTY,
+            /** exactly as in the source: all white space and comments */ ALL,
+            /** from the source, single-spaced, with comments */ COMMENTS,
+            /** from the source, single-spaced, without comments */ NOTRIVIA;
+
+            /** The mode's command-line word */
+            public String word() { return name().toLowerCase(java.util.Locale.ROOT); }
+        }
+
+        /** The --print mode, or null if commands are executed */
+        public /*@Nullable*/ PrintMode print = null;
+
+        /** The line width for --print comments and notrivia; 0 means unlimited */
+        public int printWidth = 120;
+
+        /** The indentation step for --print comments and notrivia */
+        public int printIndent = 2;
 
         /** If true, commands are sent to the solver without waiting for each response where that is
          *  possible (AbstractSolver.sendPipelined), and the responses are read as they arrive: by the
@@ -860,10 +877,14 @@ public class SMT {
         IResponse lastError();
         /** Skips the rest of the current input line (interactive --abort) */
         void abortLine() throws IOException;
+        /** At the end of input, the white space and comments after the last command and any
+         *  end-of-input character; else empty */
+        String endText() throws IOException, ParserException;
     }
 
     /** The commands a parser reads; a command with comments before it is preceded by a C_comment
-     *  holding them, which is forwarded to the solver and echoed (#42) */
+     *  holding them, which is forwarded to the solver and echoed (#42), except with --print, which
+     *  prints them, if its mode keeps them, as part of the command */
     private final class ParsedCommands implements CommandSource {
         private final IParser p;
         /** The token whose comments were last looked for */
@@ -875,7 +896,7 @@ public class SMT {
         }
         @Override public ICommand next() throws IOException, ParserException {
             org.smtlib.sexpr.ILexToken t = p.peekToken();
-            if (t != commented) {
+            if (t != commented && smtConfig.print == null) {
                 commented = t;
                 String text = org.smtlib.sexpr.Lexer.commentsBefore(t);
                 if (text != null) {
@@ -905,6 +926,11 @@ public class SMT {
         @Override public void abortLine() throws IOException {
             p.abortLine();
         }
+        @Override public String endText() throws IOException, ParserException {
+            if (!p.isEOD()) return "";
+            org.smtlib.sexpr.ILexToken t = p.peekToken();
+            return t.leadingTrivia() + t.sourceText();
+        }
     }
 
     /** Commands already built, none null: none has a syntax error */
@@ -930,6 +956,9 @@ public class SMT {
             return null;
         }
         @Override public void abortLine() {
+        }
+        @Override public String endText() {
+            return "";
         }
     }
 
@@ -1078,8 +1107,8 @@ public class SMT {
                         if (pipelineFailed) retcode = 1;
                         continue;
                     }
-                    if (smtConfig.print && !result.isError()) {
-                        smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
+                    if (smtConfig.print != null && !result.isError()) {
+                        printCommand(command);
                     } else if (report(command, result)) {
                         retcode = 1;
                         if (abortMode) {
@@ -1103,6 +1132,7 @@ public class SMT {
                 }
             }
             scriptExited = command instanceof ICommand.Iexit;
+            if (smtConfig.print != null && !scriptExited) printEnd(p.endText());
             finishPipelined(pipeliner);
             checkSatStatus = solver.checkSatStatus();
         } catch (IOException e) {
@@ -1127,6 +1157,41 @@ public class SMT {
         }
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Exiting program");
         return retcode;
+    }
+
+    /** With --print, prints the command; from the source, with the white space and comments before it and
+     *  after it on its line that the mode keeps */
+    private void printCommand(ICommand command) {
+        Configuration.PrintMode mode = smtConfig.print;
+        if (mode == Configuration.PrintMode.PRETTY) {
+            smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
+            return;
+        }
+        StringWriter w = new StringWriter();
+        org.smtlib.sexpr.SourcePrinter.Trivia trivia = mode == Configuration.PrintMode.ALL ? org.smtlib.sexpr.SourcePrinter.Trivia.ALL
+                : mode == Configuration.PrintMode.COMMENTS ? org.smtlib.sexpr.SourcePrinter.Trivia.COMMENTS
+                : org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA;
+        try {
+            new org.smtlib.sexpr.SourcePrinter(smtConfig, w, true, trivia).print(command);
+        } catch (IVisitor.VisitorException e) {
+            throw new InternalException("Failed to print a command: " + e.getMessage());
+        }
+        if (mode == Configuration.PrintMode.ALL) smtConfig.log.logOutNoln(w.toString());
+        else smtConfig.log.logOut(w.toString().stripTrailing());
+    }
+
+    /** With --print, prints the text after the last command as the mode keeps it: exactly, or its comments */
+    private void printEnd(String text) {
+        if (smtConfig.print == Configuration.PrintMode.ALL) {
+            smtConfig.log.logOutNoln(text);
+        } else if (smtConfig.print == Configuration.PrintMode.COMMENTS) {
+            for (int i = text.indexOf(';'); i >= 0; i = text.indexOf(';', i)) {
+                int end = i;
+                while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
+                smtConfig.log.logOut(text.substring(i, end));
+                i = end;
+            }
+        }
     }
 
     /** Prints a command's response: an error with its location, 'success' unless suppressed, or
@@ -1301,7 +1366,16 @@ public class SMT {
             } else if ("--echo".equals(s)) {
                 options.echo = true;
             } else if ("--print".equals(s)) {
-                options.print = true;
+                options.print = Configuration.PrintMode.PRETTY;
+                // the settings are optional, so a following argument is taken as them only if it looks like them
+                if (i < args.length && isPrintSettings(args[i])) {
+                    String msg = setPrintSettings(options, args[i++]);
+                    if (msg != null) {
+                        error(msg);
+                        usage();
+                        return 1;
+                    }
+                }
             } else if ("--nosuccess".equals(s) || "-q".equals(s)) {
                 options.nosuccess = true;
             } else if ("--abort".equals(s)) {
@@ -1439,7 +1513,7 @@ public class SMT {
             options.setOptions.add(so);
         }
 
-        if (options.print) {
+        if (options.print != null) {
             // type-checked by the test solver, which needs no process
             options.solvername = Utils.TEST_SOLVER;
             options.executable = null;
@@ -1634,7 +1708,8 @@ public class SMT {
         /** a file or directory */ PATH,
         /** a solver name */ SOLVER,
         /** an SMT-LIB option: a keyword and a value */ SMTLIB_OPTION,
-        /** a file name, or stdout or stderr */ CHANNEL
+        /** a file name, or stdout or stderr */ CHANNEL,
+        /** optional settings: comma-separated words and name=value items, as its argument lists */ SETTINGS
     }
 
     /**
@@ -1697,9 +1772,15 @@ public class SMT {
                 List.of("seed for the solver's random number generator, if it has one (0, the default, sets none)")),
         new Option("--echo", null, OptionKind.FLAG, false, null, c -> c.echo,
                 List.of("if enabled, commands are echoed to diagnostic output when successfully parsed")),
-        new Option("--print", null, OptionKind.FLAG, false, null, c -> c.print,
-                List.of("if enabled, each command is parsed, type-checked and printed with the default printer,",
-                "in place of its response; no solver is started (--solver, --exec and --pipeline are ignored)")),
+        new Option("--print", null, OptionKind.SETTINGS, false, "[pretty|all|comments|notrivia][,width=N][,indent=N]",
+                c -> c.print == null ? null : c.print.word() + (c.printWidth == 120 ? "" : ",width=" + c.printWidth)
+                        + (c.printIndent == 2 ? "" : ",indent=" + c.printIndent),
+                List.of("if enabled, commands are printed, not executed:",
+                "each is type-checked and printed in place of its response, or reported if it has an error;",
+                "no solver is started (--solver, --exec and --pipeline are ignored);",
+                "pretty (the default): canonical, one command per line, no comments; all: exactly as in the source;",
+                "comments: from the source, single-spaced, with comments; notrivia: likewise, without comments;",
+                "width (default 120, 0 for unlimited) and indent (default 2) apply to comments and notrivia")),
         new Option("--abort", null, OptionKind.FLAG, false, null, c -> c.abort,
                 List.of("if enabled, an error causes immediate exit (on interactive standard input, the rest of its line is skipped)")),
         new Option("--pipeline", null, OptionKind.FLAG, false, null, c -> c.pipeline,
@@ -1721,6 +1802,56 @@ public class SMT {
     /** The command-line options, in the order --help lists them */
     public static List<Option> options() {
         return OPTIONS;
+    }
+
+    /** Whether the argument is --print's settings: one of its items is a mode or a width or indent setting */
+    private static boolean isPrintSettings(String arg) {
+        for (String item : arg.split(",", -1)) {
+            if (item.startsWith("width=") || item.startsWith("indent=")) return true;
+            for (Configuration.PrintMode m : Configuration.PrintMode.values()) {
+                if (m.word().equals(item)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Sets the configuration from --print's settings; returns an error message, or null if they are valid */
+    private static /*@Nullable*/ String setPrintSettings(Configuration options, String arg) {
+        boolean mode = false;
+        boolean width = false;
+        boolean indent = false;
+        for (String item : arg.split(",", -1)) {
+            Configuration.PrintMode m = null;
+            for (Configuration.PrintMode pm : Configuration.PrintMode.values()) {
+                if (pm.word().equals(item)) m = pm;
+            }
+            if (m != null) {
+                if (mode) return "The --print option has more than one mode: " + arg;
+                mode = true;
+                options.print = m;
+            } else if (item.startsWith("width=") || item.startsWith("indent=")) {
+                boolean isWidth = item.startsWith("width=");
+                String name = isWidth ? "width" : "indent";
+                if (isWidth ? width : indent) return "The --print option sets " + name + " more than once: " + arg;
+                int n;
+                try {
+                    n = Integer.parseInt(item.substring(name.length() + 1));
+                } catch (NumberFormatException e) {
+                    n = -1;
+                }
+                if (n < 0) return "The --print " + name + " must be a non-negative integer: " + item;
+                if (isWidth) {
+                    width = true;
+                    options.printWidth = n;
+                } else {
+                    indent = true;
+                    options.printIndent = n;
+                }
+            } else {
+                return "Unknown --print setting '" + item + "' in " + arg;
+            }
+        }
+        return null;
     }
 
     /** Prints a summary of the command-line arguments */

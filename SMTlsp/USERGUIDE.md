@@ -76,7 +76,7 @@ configuration. An error on the server's own command line stops the server, with 
 | `--pipeline`, `--no-pipeline` | How runs send commands to the solver. |
 | `--nosuccess`, `-q` | Omits `success` responses from a run's transcript. |
 | `--echo`, `--verbose`, `-v` | Add the echoed commands or diagnostic detail to a run's transcript. |
-| `--print` | Runs print each command instead of using a solver, as on the command line. |
+| `--print` | Runs print each command, pretty-printed or exactly as in the source, instead of using a solver, as on the command line. |
 | `--abort` | Stops a run at its first error. Checking as you type ignores it and reports every error. |
 | `--testing`, `--noshow` | Accepted; they make no difference in the server. |
 | file arguments, `--text` | Rejected: the document being edited is the input. |

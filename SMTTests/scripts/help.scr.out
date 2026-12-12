@@ -35,8 +35,12 @@ The recognized options are these:
         may be repeated
     --seed <int> : seed for the solver's random number generator, if it has one (0, the default, sets none)
     --echo : if enabled, commands are echoed to diagnostic output when successfully parsed
-    --print : if enabled, each command is parsed, type-checked and printed with the default printer,
-        in place of its response; no solver is started (--solver, --exec and --pipeline are ignored)
+    --print [pretty|all|comments|notrivia][,width=N][,indent=N] : if enabled, commands are printed, not executed:
+        each is type-checked and printed in place of its response, or reported if it has an error;
+        no solver is started (--solver, --exec and --pipeline are ignored);
+        pretty (the default): canonical, one command per line, no comments; all: exactly as in the source;
+        comments: from the source, single-spaced, with comments; notrivia: likewise, without comments;
+        width (default 120, 0 for unlimited) and indent (default 2) apply to comments and notrivia
     --abort : if enabled, an error causes immediate exit (on interactive standard input, the rest of its line is skipped)
     --pipeline : if enabled, commands in file (including -) or --text input are sent to the solver without
         waiting for each response where possible; the output is the same

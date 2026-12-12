@@ -49,7 +49,7 @@ public final class Checker {
         c.executable = null;
         c.abort = false;
         c.pipeline = false;
-        c.print = false;
+        c.print = null;
         c.echo = false;
         c.verbose = 0;
         c.text = text;

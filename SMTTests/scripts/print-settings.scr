@@ -1,0 +1,14 @@
+### --print's optional settings (#92): a mode and width= and indent= in any order; pretty ignores width and indent;
+### an argument with none of them is a file, not settings; a repeated, unknown or malformed setting is a
+### command-line error (only its first line is kept)
+##EXITCODE 0
+$SMT_CMD --print --text "(set-logic QF_UF)  ; c"; echo "exit $?"
+$SMT_CMD --print width=0,indent=4 --text "(set-logic QF_UF)  ; c"; echo "exit $?"
+$SMT_CMD --print indent=4,notrivia,width=0 --text "(set-logic QF_UF)  ; c"; echo "exit $?"
+$SMT_CMD --print no-such-file.smt2 | head -1; echo "exit ${PIPESTATUS[0]}"
+$SMT_CMD --print all,comments --text "(set-logic QF_UF)" | head -1; echo "exit ${PIPESTATUS[0]}"
+$SMT_CMD --print indent=1,indent=2 --text "(set-logic QF_UF)" | head -1; echo "exit ${PIPESTATUS[0]}"
+$SMT_CMD --print all,widht=3 --text "(set-logic QF_UF)" | head -1; echo "exit ${PIPESTATUS[0]}"
+$SMT_CMD --print all, --text "(set-logic QF_UF)" | head -1; echo "exit ${PIPESTATUS[0]}"
+$SMT_CMD --print width=x --text "(set-logic QF_UF)" | head -1; echo "exit ${PIPESTATUS[0]}"
+$SMT_CMD --print comments,indent=-2 --text "(set-logic QF_UF)" | head -1; echo "exit ${PIPESTATUS[0]}"

@@ -234,16 +234,16 @@ public class SourceTokensTests {
         String text = "; head\n(assert  ( and  |x| ; c\n   #x0A  ) )";
         Assert.assertEquals(text, print(text, SourcePrinter.Trivia.ALL));
         Assert.assertEquals("; head\n(assert (and |x| ; c\n#x0A))", print(text, SourcePrinter.Trivia.COMMENTS));
-        Assert.assertEquals("(assert (and |x| #x0A))", print(text, SourcePrinter.Trivia.NONE));
+        Assert.assertEquals("(assert (and |x| #x0A))", print(text, SourcePrinter.Trivia.NOTRIVIA));
         ICommand c = parseOne(config(true), text);
-        Assert.assertEquals("(assert (and |x| #x0A))", SourcePrinter.write(config(true), c, SourcePrinter.Trivia.NONE));
+        Assert.assertEquals("(assert (and |x| #x0A))", SourcePrinter.write(config(true), c, SourcePrinter.Trivia.NOTRIVIA));
     }
 
     @Test
     public void triviaOptionsPassToChildPrinters() throws Exception {
         SMT.Configuration config = config(true);
         StringWriter w = new StringWriter();
-        Printer p = new SourcePrinter(config, new StringWriter(), false, SourcePrinter.Trivia.NONE).newPrinter(w);
+        Printer p = new SourcePrinter(config, new StringWriter(), false, SourcePrinter.Trivia.NOTRIVIA).newPrinter(w);
         parseOne(config, "(assert  (and  x  y))").accept(p);
         Assert.assertEquals("(assert (and x y))", w.toString());
     }
@@ -301,7 +301,7 @@ public class SourceTokensTests {
         Assert.assertEquals(text, w.toString());
         Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
         Assert.assertEquals("; lead\n(check-sat) ; c\n", print(text, SourcePrinter.Trivia.COMMENTS));
-        Assert.assertEquals("(check-sat)", print(text, SourcePrinter.Trivia.NONE));
+        Assert.assertEquals("(check-sat)", print(text, SourcePrinter.Trivia.NOTRIVIA));
     }
 
     /** Input that fails to be read past its first line */

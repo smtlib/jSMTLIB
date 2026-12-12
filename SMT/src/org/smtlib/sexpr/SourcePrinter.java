@@ -40,7 +40,7 @@ public class SourcePrinter extends Printer {
         COMMENTS,
         /** None; tokens are separated by one space where needed (not after a left parenthesis or
          *  before a right one) */
-        NONE
+        NOTRIVIA
     }
 
     /** Which of a token's leading white space and comments are printed */
