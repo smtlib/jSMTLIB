@@ -232,9 +232,15 @@ public class SourcePrinter extends Printer {
 
     /** The source text of the node with the given trivia, without its own leading trivia */
     static public <T extends INode> String write(SMT.Configuration smtConfig, T e, Trivia trivia) {
+        return write(smtConfig, e, trivia, DEFAULT_WIDTH);
+    }
+
+    /** The source text of the node with the given trivia, without its own leading trivia, laid out (unless
+     *  trivia is ALL) in the given width (0 for unlimited) */
+    static public <T extends INode> String write(SMT.Configuration smtConfig, T e, Trivia trivia, int width) {
         try {
             StringWriter w = new StringWriter();
-            new SourcePrinter(smtConfig, w, false, trivia).print(e);
+            new SourcePrinter(smtConfig, w, false, trivia, width, DEFAULT_INDENT).print(e);
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
             return "<<ERROR: " + ex.getMessage() + ">>";

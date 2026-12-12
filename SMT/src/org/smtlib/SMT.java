@@ -891,10 +891,17 @@ public class SMT {
         private /*@Nullable*/ org.smtlib.sexpr.ILexToken commented;
         /** Whether the command last returned is such a C_comment, which has no errors of its own */
         private boolean comment;
+        /** A command parsed with input before it that did not parse, returned after that input's ErrorCommand */
+        private /*@Nullable*/ ICommand held;
         ParsedCommands(IParser p) {
             this.p = p;
         }
         @Override public ICommand next() throws IOException, ParserException {
+            if (held != null) {
+                ICommand c = held;
+                held = null;
+                return c;
+            }
             org.smtlib.sexpr.ILexToken t = p.peekToken();
             if (t != commented && smtConfig.print == null) {
                 commented = t;
@@ -909,10 +916,14 @@ public class SMT {
                 }
             }
             comment = false;
-            return p.parseCommand();
+            ICommand c = p.parseCommand();
+            org.smtlib.sexpr.ErrorCommand e = p instanceof org.smtlib.sexpr.Parser sp ? sp.errorCommand() : null;
+            if (e == null) return c;
+            held = c;
+            return e;
         }
         @Override public boolean atEnd() throws IOException, ParserException {
-            return SMT.this.atEnd(p);
+            return held == null && SMT.this.atEnd(p);
         }
         @Override public boolean hasError() {
             return !comment && p.commandHasError();
@@ -1000,7 +1011,9 @@ public class SMT {
             while (!(command instanceof ICommand.Iexit) && !p.atEnd()) {
                 try {
                     command = p.next();
-                    if (command == null) {
+                    // Input that did not parse: the parser has reported it; --print prints it
+                    if (command == null || command instanceof org.smtlib.sexpr.ErrorCommand) {
+                        if (command != null && smtConfig.print != null) printCommand(command);
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {
@@ -1166,7 +1179,10 @@ public class SMT {
      *  whole script */
     private void printCommand(ICommand command) {
         if (smtConfig.print == Configuration.PrintMode.PRETTY) {
-            smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
+            // input that did not parse has no canonical form: it is printed from its tokens, on one line
+            smtConfig.log.logOut(command instanceof org.smtlib.sexpr.ErrorCommand
+                    ? org.smtlib.sexpr.SourcePrinter.write(smtConfig, command, org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA, 0)
+                    : smtConfig.defaultPrinter.toString(command).stripTrailing());
             return;
         }
         try {
@@ -1792,7 +1808,8 @@ public class SMT {
                 c -> c.print == null ? null : c.print.word() + (c.printWidth == org.smtlib.sexpr.SourcePrinter.DEFAULT_WIDTH ? "" : ",width=" + c.printWidth)
                         + (c.printIndent == org.smtlib.sexpr.SourcePrinter.DEFAULT_INDENT ? "" : ",indent=" + c.printIndent),
                 List.of("if enabled, commands are printed, not executed:",
-                "each is type-checked and printed in place of its response, or reported if it has an error;",
+                "each is type-checked and printed in place of its response, or reported if it has a type error;",
+                "input that does not parse is reported, then printed;",
                 "no solver is started (--solver, --exec and --pipeline are ignored);",
                 "pretty (the default): canonical, one command per line, no comments; all: exactly as in the source;",
                 "comments: from the source, single-spaced, with comments; notrivia: likewise, without comments;",

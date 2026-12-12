@@ -36,7 +36,8 @@ The recognized options are these:
     --seed <int> : seed for the solver's random number generator, if it has one (0, the default, sets none)
     --echo : if enabled, commands are echoed to diagnostic output when successfully parsed
     --print [pretty|all|comments|notrivia][,width=N][,indent=N] : if enabled, commands are printed, not executed:
-        each is type-checked and printed in place of its response, or reported if it has an error;
+        each is type-checked and printed in place of its response, or reported if it has a type error;
+        input that does not parse is reported, then printed;
         no solver is started (--solver, --exec and --pipeline are ignored);
         pretty (the default): canonical, one command per line, no comments; all: exactly as in the source;
         comments: from the source, single-spaced, with comments; notrivia: likewise, without comments;
