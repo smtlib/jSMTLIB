@@ -255,7 +255,8 @@ public class SMT {
         /** The file to which to write the communication, for debugging or reference; null means default */
         /*@Nullable*/ public String logfile = null;
 
-        /** The files of SMT-LIB commands to process; if null or empty then the standard input is used */ // FIXME -- are these processed as if concateneated or with intervening reset
+        /** The files of SMT-LIB commands to process; if null or empty then the standard input is used.
+         *  Each file is processed separately, with its own solver, starting from the command-line settings. */
         /*@Nullable*/ public List<String> files = new LinkedList<String>();
 
         /** A string containing the SMT-LIB commands to use; if null the given file is used; if non-null
@@ -682,7 +683,14 @@ public class SMT {
                 // Otherwise, iterate over all the files
                 smtConfig.interactive = false;
                 boolean stdinRead = false;
+                // the settings a file's set-option or set-info may change, restored for each file
+                boolean nosuccess = smtConfig.nosuccess;
+                PrintStream out = smtConfig.log.getOut(), diag = smtConfig.log.getDiag();
+                SMT.Configuration.SMTLIB smtlib = smtConfig.smtlib;
                 for (String file: smtConfig.files) {
+                    smtConfig.nosuccess = nosuccess;
+                    smtConfig.log.setChannels(out, diag);
+                    smtConfig.smtlib = smtlib;
                     try {
                         // "-" reads standard input as a file (#138); only its first mention reads anything
                         boolean stdin = file.equals("-");

@@ -1,0 +1,18 @@
+##EXITCODE 0
+# Each input file is processed separately: a file's set-option and set-info :smt-lib-version
+# do not carry into the next file, which starts from the command-line settings.
+# Each "f2" block must show success lines, the default channel, and declare-const accepted.
+_tmpdir=$(mktemp -d)
+trap 'rm -rf "$_tmpdir"' EXIT
+cd "$_tmpdir" || exit 1
+printf '(set-info :smt-lib-version 2.0)\n(set-option :print-success false)\n(set-option :regular-output-channel "f1.txt")\n' > f1.smt2
+printf '(echo "f2")\n(set-logic QF_LIA)\n(declare-const x Int)\n(get-option :print-success)\n(get-option :regular-output-channel)\n' > f2.smt2
+echo "== two files"
+$SMT_CMD --solver test f1.smt2 f2.smt2
+echo "== f1.txt"
+cat f1.txt
+echo "== -q: f2 starts with print-success false"
+rm -f f1.txt
+$SMT_CMD --solver test -q f1.smt2 f2.smt2
+echo "== f1.txt"
+cat f1.txt
