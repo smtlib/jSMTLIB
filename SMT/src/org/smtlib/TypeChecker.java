@@ -4,7 +4,6 @@
  * Created August 2010
  */
 package org.smtlib;
-// FIXME- NEEDS REVIEW; use an interface?
 
 import java.math.BigInteger;
 import java.util.*;
@@ -688,7 +687,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     private ISort makeBitVec(int length) throws IVisitor.VisitorException {
         List<IExpr.IIndex> nums = new LinkedList<IExpr.IIndex>();
         nums.add(smtConfig.exprFactory.numeral(length));
-        // FIXME - use a pre-constructed symbol for BitVec when it does not have a position?
         IIdentifier id = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.BITVEC),nums);
         ISort s = smtConfig.sortFactory.createSortExpression(id, new ISort[0]);
         s.accept(this);
@@ -1129,7 +1127,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     errors = true;
                 } else if (a.attrValue() instanceof ISymbol && badSymbol((ISymbol)a.attrValue())) {
                     errors = true;
-                } else if (name.equals(":named")) { // FIXME - use a canonical representation
+                } else if (name.equals(Utils.NAMED)) {
                     IAttributeValue v = a.attrValue();
                     if (!(v instanceof ISymbol)) {
                         result.add(smtConfig.responseFactory.error(v==null?a.keyword().pos():v.pos(),"Expected a symbol after :named"));
@@ -1156,7 +1154,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                                 "The expression being named is not closed - this symbol is a let-bound variable: "
                                 + smtConfig.defaultPrinter.toString(frame.letBound));
                     }
-                } else if (name.equals(":pattern")) {
+                } else if (name.equals(Utils.PATTERN)) {
                     IAttributeValue v = a.attrValue();
                     if (!isQuantifierBody) {
                         result.add(smtConfig.responseFactory.error(a.keyword().pos(),"A :pattern may only annotate the body of a forall or exists"));
@@ -1582,7 +1580,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ISort.IAbbreviation s) throws IVisitor.VisitorException {
-        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IAbbreviation " + s);// FIXME - check sort
+        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IAbbreviation " + s);
         return null;
     }
 

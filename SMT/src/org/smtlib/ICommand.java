@@ -153,8 +153,7 @@ public interface ICommand extends INode, IPos.IPosable {
         Iset_option set_option(IKeyword option, IAttributeValue value);
     }
 
-    /** Interface to be implemented by all objects representing SMT-LIB scripts. A script may consist of a file or an explicit list of commands. */ // FIXME - Or both?
-    // FIXME - move to org.smtlib?
+    /** Interface to be implemented by all objects representing SMT-LIB scripts. A script may consist of a file or an explicit list of commands. */
     static public interface IScript extends INode {
         /** The file the script is read from, or null if it is an explicit list of commands. */
         /*@Nullable*/ IStringLiteral filename();

@@ -58,7 +58,7 @@ public class SMT {
      * settings); it also holds factory objects that are used to create objects for the particular
      * concrete syntax being used; it also holds a few internal state values
      */
-    static public class Configuration implements Cloneable, IConfiguration { // FIXME - make cloneable?
+    static public class Configuration implements Cloneable, IConfiguration {
         /* If you want to add an option to the configuration:
          * - add a field here
          * - edit the copy constructor
@@ -292,8 +292,6 @@ public class SMT {
             return null;
         }
 
-        // FIXME - review the use of out/diag/log/stdout/stderr
-
         /** If non-null, the file name (or 'stdout'/'stderr') to use for regular output. */
         /*@Nullable*/ public String out = null;
         /** If non-null, the file name (or 'stdout'/'stderr') to use for diagnostic output. */
@@ -404,7 +402,7 @@ public class SMT {
                             log.logDiag("Command " + className + " is supposed to inherit from " + ICommand.class);
                             continue;
                         }
-                        @SuppressWarnings("unchecked") // FIXME - do better on checking typing
+                        @SuppressWarnings("unchecked")
                         Class<? extends ICommand> cl = (Class<? extends ICommand>)clazzz; // Check for this - implementation may be wrong
                         commands.put(name, cl);
                         return cl;
@@ -419,7 +417,6 @@ public class SMT {
 
         // These should not be set by the user - they hold internal state - they are public because
         // they need to be seen in other packages of this tool
-        // FIXME - can this internal state be removed from the configuration
 
 
         /** This variable records whether we are reading from standard input,
@@ -951,7 +948,6 @@ public class SMT {
         // Commands submitted to a running solver stop at the first error, the solver kept running
         boolean haltOnError = !atStart;
         boolean abortMode = smtConfig.abort || haltOnError;
-        // FIXME: if (smtConfig.verboseSolver)
         int retcode = 0;
         // :smt-lib-version may only be set as the first command of a script, or immediately
         // after a reset (which conceptually returns to the state right after start, though
@@ -1144,9 +1140,9 @@ public class SMT {
             }
             smtConfig.log.logError(eresult);
             return true;
-        } else if (result.toString().equals("success")) {  // FIXME need a better way to do this
+        } else if (result.isSuccess()) {
             if (!smtConfig.nosuccess) smtConfig.log.logOut(result);
-        } else if (!result.toString().isEmpty()) { // FIXME - is there a more abstract way to do this?
+        } else if (!result.isEmpty()) {
             smtConfig.log.logOut(result);
         }
         return false;

@@ -752,6 +752,9 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         public Translator(Writer w) { super(Solver_z3_4_3.this.smtConfig, w); }
 
         @Override
+        public Translator newPrinter(Writer w) { return new Translator(w); }
+
+        @Override
         public Void visit(IFcnExpr e) throws IVisitor.VisitorException {
             // z3 4.3 rejects - with more than two arguments ("wrong number of arguments"), so it is
             // written left-associated. (Its other n-ary operators are accepted as is.)
@@ -775,17 +778,11 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             if (length == 1) {
                 iter.next().accept(this);
             } else {
-                try {
-                    w.append("(");
-                    w.append(fcnname);
-                    w.append(" ");
-                    leftassoc(fcnname,length-1,iter);
-                    w.append(" ");
-                    iter.next().accept(this);
-                    w.append(")");
-                } catch (IOException ex) {
-                    throw new IVisitor.VisitorException(null,ex); // FIXME - null ?
-                }
+                append("(" + fcnname + " ");
+                leftassoc(fcnname,length-1,iter);
+                append(" ");
+                iter.next().accept(this);
+                append(")");
             }
         }
     }

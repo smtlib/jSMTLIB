@@ -5,9 +5,6 @@
  */
 package org.smtlib;
 
-// FIXME - document IVisitor, including an example of an implementation and a discussion about accept; not sure it is used
-// FIXME - figure out how to properly do Nullable for generic types
-// FIXME - do a review of all of the visit methods to be sure we have the structure correct
 
 import org.smtlib.ICommand.IScript;
 import org.smtlib.IExpr.*;

@@ -34,7 +34,7 @@ public class Utils {
     public static final String ATTRIBUTE = "!";
 
     /** The keyword for a quantifier trigger pattern attribute */
-    public static final String PATTERN = ":pattern";
+    public static final String PATTERN = org.smtlib.Utils.PATTERN;
 
     // SMT-LIB keyword strings used by the sexpr parser and printer; values
     // match org.smtlib.Utils but are held here so Parser/Printer need only one Utils import.

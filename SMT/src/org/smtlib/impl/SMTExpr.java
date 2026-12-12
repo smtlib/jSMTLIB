@@ -183,8 +183,6 @@ public abstract class SMTExpr implements IExpr {
         @Override public /*@Nullable*/ IIdentifier declaration() { return declaration; }
         @Override public void setDeclaration(/*@Nullable*/ IIdentifier declaration) { this.declaration = declaration; }
 
-        // FIXME - this incorporates some concrete syntax
-
         /** The canonical text: without enclosing bars. */
         protected String value;
         /** The text as written, with any enclosing bars. */
@@ -219,7 +217,13 @@ public abstract class SMTExpr implements IExpr {
         public String toString() { return originalString; }
 
         @Override
-        public boolean isOK() { return value.equals(Response.OK) || value.equals(Response.EMPTY.value()); }
+        public boolean isOK() { return isSuccess() || isEmpty(); }
+
+        @Override
+        public boolean isSuccess() { return value.equals(Response.OK); }
+
+        @Override
+        public boolean isEmpty() { return value.isEmpty(); }
 
         @Override public boolean isError() { return false; }
     }
@@ -658,7 +662,6 @@ public abstract class SMTExpr implements IExpr {
             return attr.attrValue();
         }
 
-        // FIXME - do we really want this here
         @Override
         public void validExpression(IExpr expr)  throws IVisitor.VisitorException {}
 

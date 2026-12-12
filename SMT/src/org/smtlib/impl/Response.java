@@ -5,7 +5,6 @@
  */
 package org.smtlib.impl;
 
-// FIXME - Document Response; fix how it's classes fit into the Sexpr class hierarchy
 
 import java.util.LinkedList;
 import java.util.List;

@@ -1023,7 +1023,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     static final Set<String> reservedWords;
     static final Set<String> nonchainables;
     static {
-        // FIXME - this builds in the theories - we should abstract both the naming and the mappings for arbitrary arguments
         // Translations of SMT-LIB standard concrete names to Simplify names
         // Anything not here is considered to be uninterpreted and the
         // SMT-LIB name will be encoded into a unique Simplify name
@@ -1652,7 +1651,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             // as the name, defined in definitions. Other attributes (e.g. :pattern) are dropped.
             ISymbol name = null;
             for (IAttribute<?> a: e.attributes()) {
-                if (a.keyword().value().equals(":named")) name = (ISymbol)a.attrValue();
+                if (a.keyword().value().equals(Utils.NAMED)) name = (ISymbol)a.attrValue();
             }
             if (name == null) return e.expr().accept(this);
             ISort sort = e.expr().sort();
