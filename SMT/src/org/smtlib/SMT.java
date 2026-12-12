@@ -451,8 +451,9 @@ public class SMT {
 
         /** If true, the parser gives each node of a parsed command its own tokens and child nodes, and
          *  keeps input that does not parse in an ErrorCommand, so the input can be reprinted exactly
-         *  (sexpr.SourcePrinter, #92); each token's leading white space and comments are kept either way */
-        public boolean sourceTokens = true;
+         *  (sexpr.SourcePrinter, #92); each token's leading white space and comments are kept either way.
+         *  Off by default, as it costs memory; the command-line tool sets it for --print */
+        public boolean sourceTokens = false;
 
         /** Reports a properties file that exists but could not be read; reading goes on without it */
         private void reportPropertiesError(String path, Exception e) {
@@ -1546,6 +1547,7 @@ public class SMT {
         }
 
         if (options.print != null) {
+            options.sourceTokens = true;
             // type-checked by the test solver, which needs no process
             options.solvername = Utils.TEST_SOLVER;
             options.executable = null;

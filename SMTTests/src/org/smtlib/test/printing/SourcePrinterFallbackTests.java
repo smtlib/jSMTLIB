@@ -97,6 +97,7 @@ public class SourcePrinterFallbackTests {
 
     @Test
     public void newPrinterAndToStringPrintSource() throws Exception {
+        config.sourceTokens = true;
         SourceTokens.Parsed parsed = SourceTokens.parse(config, "(assert  (and x  y))");
         ICommand c = parsed.commands().get(0);
         SourcePrinter sp = new SourcePrinter(config, new StringWriter());

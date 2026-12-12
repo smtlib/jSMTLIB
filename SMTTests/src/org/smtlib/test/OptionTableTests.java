@@ -86,6 +86,18 @@ public class OptionTableTests {
         Assert.assertEquals(0, smt.smtConfig.printIndent);
     }
 
+    /** Source tokens are kept only with --print; the API default is off (#92) */
+    @Test
+    public void sourceIsKeptOnlyForPrint() {
+        Assert.assertFalse("API default", new SMT.Configuration().sourceTokens);
+        SMT smt = quiet();
+        Assert.assertEquals(0, smt.processCommandLine(new String[] { "f.smt2" }, smt.smtConfig));
+        Assert.assertFalse(smt.smtConfig.sourceTokens);
+        smt = quiet();
+        Assert.assertEquals(0, smt.processCommandLine(new String[] { "--print", "f.smt2" }, smt.smtConfig));
+        Assert.assertTrue(smt.smtConfig.sourceTokens);
+    }
+
     @Test
     public void shortNamesAreAliases() {
         for (SMT.Option o : SMT.options()) {

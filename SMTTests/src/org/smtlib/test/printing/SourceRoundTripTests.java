@@ -47,6 +47,7 @@ public class SourceRoundTripTests {
     public void reprintsExactly() throws Exception {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
+        config.sourceTokens = true;
         SourceTokens.Parsed parsed = SourceTokens.parse(config, text);
         // Input ends at an end-of-input character (control-D), if any
         IPos end = parsed.parser().peekToken().pos();
@@ -71,6 +72,7 @@ public class SourceRoundTripTests {
     public void parserPositionsLieOnTokenBoundaries() throws Exception {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
+        config.sourceTokens = true;
         java.util.Set<Integer> starts = new java.util.HashSet<>(), ends = new java.util.HashSet<>();
         List<int[]> ranges = new java.util.ArrayList<>();
         Parser parser = new Parser(config, config.smtFactory.createSource(text, null)) {
