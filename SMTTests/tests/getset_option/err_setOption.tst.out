@@ -8,7 +8,7 @@
 (error "Expected true or false as the value of :produce-unsat-cores")
 (error "Expected true or false as the value of :interactive-mode")
 (error "Expected a numeral as the value of :random-seed")
-success
+unsupported
 (error "Expected an attribute value here, instead of a )")
 (error "Expected a keyword (beginning with a colon) here, instead of a )")
 (error "Expected an attribute value here, instead of a keyword")
