@@ -288,6 +288,24 @@ public class SourceTokensTests {
     }
 
     @Test
+    public void errorCommandsKeepTheRestOfTheirLineAsTrailingTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        config.log.clearListeners();
+        String text = ")  ; stray\n(push 1)\n(frob 1) ; bad\n\n; lead\n(pop 1) foo (exit)";
+        Parser p = new Parser(config, config.smtFactory.createSource(text, null));
+        List<String> list = new ArrayList<>();
+        while (true) {
+            ICommand c = p.parseCommand();
+            ErrorCommand e = p.errorCommand();
+            if (c == null && e == null && p.isEOD()) break;
+            if (e != null) list.add(SourcePrinter.write(config, e) + "|" + e.trailingTrivia());
+        }
+        Assert.assertEquals(List.of(")|  ; stray\n", "(frob 1)| ; bad\n", "foo| "), list);
+        Assert.assertEquals(") ; stray\n(push 1)\n(frob 1) ; bad\n\n; lead\n(pop 1)\nfoo\n(exit)\n",
+                SourcePrinter.format(config, text, SourcePrinter.Trivia.COMMENTS, 80, 2));
+    }
+
+    @Test
     public void codeBuiltCommandHasNoTrailingTrivia() {
         Assert.assertNull(new org.smtlib.command.C_check_sat().trailingTrivia());
     }
