@@ -1,5 +1,6 @@
 ; OPTIONS: --print notrivia
-; --print notrivia prints each command from its source, single-spaced, without comments (#92)
+; --print notrivia prints each command from its source, single-spaced and laid out in width 120, without
+; comments or blank lines (#92)
 (set-logic   QF_BV)   ; a comment after a command
 
 

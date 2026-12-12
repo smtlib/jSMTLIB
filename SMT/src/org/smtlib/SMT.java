@@ -252,10 +252,10 @@ public class SMT {
         public /*@Nullable*/ PrintMode print = null;
 
         /** The line width for --print comments and notrivia; 0 means unlimited */
-        public int printWidth = 120;
+        public int printWidth = org.smtlib.sexpr.SourcePrinter.DEFAULT_WIDTH;
 
         /** The indentation step for --print comments and notrivia */
-        public int printIndent = 2;
+        public int printIndent = org.smtlib.sexpr.SourcePrinter.DEFAULT_INDENT;
 
         /** If true, commands are sent to the solver without waiting for each response where that is
          *  possible (AbstractSolver.sendPipelined), and the responses are read as they arrive: by the
@@ -1172,20 +1172,28 @@ public class SMT {
                 : mode == Configuration.PrintMode.COMMENTS ? org.smtlib.sexpr.SourcePrinter.Trivia.COMMENTS
                 : org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA;
         try {
-            new org.smtlib.sexpr.SourcePrinter(smtConfig, w, true, trivia).print(command);
+            new org.smtlib.sexpr.SourcePrinter(smtConfig, w, true, trivia, smtConfig.printWidth, smtConfig.printIndent).print(command);
         } catch (IVisitor.VisitorException e) {
             throw new InternalException("Failed to print a command: " + e.getMessage());
         }
-        if (mode == Configuration.PrintMode.ALL) smtConfig.log.logOutNoln(w.toString());
-        else smtConfig.log.logOut(w.toString().stripTrailing());
+        String text = w.toString();
+        // a laid-out command begins with a line break for a blank line before it, not wanted at the start
+        if (!printedAny && mode != Configuration.PrintMode.ALL && text.startsWith("\n")) text = text.substring(1);
+        smtConfig.log.logOutNoln(text);
+        printedAny = true;
     }
+
+    /** Whether --print has printed a command */
+    private boolean printedAny = false;
 
     /** With --print, prints the text after the last command as the mode keeps it: exactly, or its comments */
     private void printEnd(String text) {
         if (smtConfig.print == Configuration.PrintMode.ALL) {
             smtConfig.log.logOutNoln(text);
         } else if (smtConfig.print == Configuration.PrintMode.COMMENTS) {
-            for (int i = text.indexOf(';'); i >= 0; i = text.indexOf(';', i)) {
+            int first = text.indexOf(';');
+            if (printedAny && first >= 0 && text.substring(0, first).matches("(?s).*[\\n\\r].*")) smtConfig.log.logOut("");
+            for (int i = first; i >= 0; i = text.indexOf(';', i)) {
                 int end = i;
                 while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
                 smtConfig.log.logOut(text.substring(i, end));
@@ -1773,8 +1781,8 @@ public class SMT {
         new Option("--echo", null, OptionKind.FLAG, false, null, c -> c.echo,
                 List.of("if enabled, commands are echoed to diagnostic output when successfully parsed")),
         new Option("--print", null, OptionKind.SETTINGS, false, "[pretty|all|comments|notrivia][,width=N][,indent=N]",
-                c -> c.print == null ? null : c.print.word() + (c.printWidth == 120 ? "" : ",width=" + c.printWidth)
-                        + (c.printIndent == 2 ? "" : ",indent=" + c.printIndent),
+                c -> c.print == null ? null : c.print.word() + (c.printWidth == org.smtlib.sexpr.SourcePrinter.DEFAULT_WIDTH ? "" : ",width=" + c.printWidth)
+                        + (c.printIndent == org.smtlib.sexpr.SourcePrinter.DEFAULT_INDENT ? "" : ",indent=" + c.printIndent),
                 List.of("if enabled, commands are printed, not executed:",
                 "each is type-checked and printed in place of its response, or reported if it has an error;",
                 "no solver is started (--solver, --exec and --pipeline are ignored);",

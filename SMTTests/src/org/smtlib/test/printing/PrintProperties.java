@@ -6,10 +6,12 @@ import java.util.List;
 import org.junit.Assert;
 import org.smtlib.SMT;
 import org.smtlib.sexpr.PrettyPrinter;
+import org.smtlib.sexpr.SourcePrinter;
 import org.smtlib.sexpr.ScriptText;
 
 /**
- * The properties every script must have under ScriptText and PrettyPrinter (#222): the exact text is
+ * The properties every script must have under ScriptText, PrettyPrinter and SourcePrinter's layout (#222, #92):
+ * the exact text is
  * reproduced; trivia holds only whitespace and comments; and, for a script without lexical errors, each
  * pretty printer keeps the tokens (re-read from its output), is idempotent, and keeps every comment in
  * order (or, without comments, prints none).
@@ -29,6 +31,10 @@ final class PrintProperties {
                 Assert.assertEquals(label + ": a script with a lexical error is printed unchanged",
                         text, PrettyPrinter.print(st, comments, 80));
             }
+            for (SourcePrinter.Trivia trivia : new SourcePrinter.Trivia[] { SourcePrinter.Trivia.COMMENTS, SourcePrinter.Trivia.NOTRIVIA }) {
+                Assert.assertEquals(label + ": a script with a lexical error is laid out unchanged (" + trivia + ")",
+                        text, SourcePrinter.format(config, text, trivia, 80, 2));
+            }
             return;
         }
         for (int width : WIDTHS) {
@@ -38,6 +44,17 @@ final class PrintProperties {
                 ScriptText again = ScriptText.of(config, out);
                 Assert.assertEquals(what + ": tokens\n" + out, tokens(st), tokens(again));
                 Assert.assertEquals(what + ": idempotent", out, PrettyPrinter.print(again, comments, width));
+                Assert.assertEquals(what + ": comments\n" + out, comments ? st.comments() : List.of(), again.comments());
+                Assert.assertFalse(what + ": starts with a line break\n" + out, out.startsWith("\n"));
+                Assert.assertTrue(what + ": trailing white space between tokens\n" + out, noTrailingSpace(again));
+            }
+            for (SourcePrinter.Trivia trivia : new SourcePrinter.Trivia[] { SourcePrinter.Trivia.COMMENTS, SourcePrinter.Trivia.NOTRIVIA }) {
+                boolean comments = trivia == SourcePrinter.Trivia.COMMENTS;
+                String what = label + " (SourcePrinter " + trivia + ", width " + width + ")";
+                String out = SourcePrinter.format(config, text, trivia, width, 2);
+                ScriptText again = ScriptText.of(config, out);
+                Assert.assertEquals(what + ": tokens\n" + out, tokens(st), tokens(again));
+                Assert.assertEquals(what + ": idempotent", out, SourcePrinter.format(config, out, trivia, width, 2));
                 Assert.assertEquals(what + ": comments\n" + out, comments ? st.comments() : List.of(), again.comments());
                 Assert.assertFalse(what + ": starts with a line break\n" + out, out.startsWith("\n"));
                 Assert.assertTrue(what + ": trailing white space between tokens\n" + out, noTrailingSpace(again));

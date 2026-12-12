@@ -26,7 +26,8 @@ import org.smtlib.SMT;
  * node (e.g. one built in code) prints as Printer prints it, with its children printed by this
  * printer. A token's leading white space and comments are printed only when the output before it
  * is source text, so a parsed node inside a node built in code is printed without them.
- * The Trivia option selects which of a token's leading white space and comments are printed.
+ * The Trivia option selects which of a token's leading white space and comments are printed. With COMMENTS
+ * or NOTRIVIA, what {@link #print} prints is laid out (see {@link Layout}) in the given width and indentation.
  * Printer itself never prints source text, so the solver translators that extend it cannot.
  */
 public class SourcePrinter extends Printer {
@@ -35,11 +36,10 @@ public class SourcePrinter extends Printer {
     public enum Trivia {
         /** All of them, as in the source */
         ALL,
-        /** The comments, each followed by a line break; tokens are otherwise separated by one space
-         *  where needed */
+        /** The comments; tokens are otherwise single-spaced and, by print, laid out (see Layout) */
         COMMENTS,
-        /** None; tokens are separated by one space where needed (not after a left parenthesis or
-         *  before a right one) */
+        /** None; tokens are single-spaced (no space after a left parenthesis or before a right one) and,
+         *  by print, laid out */
         NOTRIVIA
     }
 
@@ -55,14 +55,44 @@ public class SourcePrinter extends Printer {
     /** Whether print adds a command's trailing trivia */
     private final boolean outerTrivia;
 
+    /** The default line width */
+    public static final int DEFAULT_WIDTH = 120;
+
+    /** The default indentation step */
+    public static final int DEFAULT_INDENT = 2;
+
+    /** The line width for layout; 0 means unlimited */
+    private final int width;
+
+    /** The indentation step for layout */
+    private final int indent;
+
+    /** While print lays out a node (Trivia COMMENTS or NOTRIVIA), what is printed; else null */
+    private /*@Nullable*/ Layout layout;
+
+    /** Whether the last command printed with outerTrivia had no trailing trivia, so that the next token's
+     *  leading trivia begins on its line */
+    private boolean midLine = false;
+
+    /** Whether the leading trivia of the next token laid out begins on a line already printed */
+    private boolean continueLine = false;
+
     /** Creates a printer writing to w that prints the given trivia; if outerTrivia, the first token
      *  printed has its leading trivia, and print adds a command's trailing trivia (so commands printed
-     *  one after another reproduce their input) */
-    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean outerTrivia, Trivia trivia) {
+     *  one after another reproduce their input). With COMMENTS or NOTRIVIA, print lays out what it prints
+     *  in the given width (0 for unlimited) with the given indentation step. */
+    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean outerTrivia, Trivia trivia, int width, int indent) {
         super(smtConfig, w);
         afterSource = outerTrivia;
         this.outerTrivia = outerTrivia;
         this.trivia = trivia;
+        this.width = width;
+        this.indent = indent;
+    }
+
+    /** Creates a printer as above, with the default width and indentation */
+    public SourcePrinter(SMT.Configuration smtConfig, Writer w, boolean outerTrivia, Trivia trivia) {
+        this(smtConfig, w, outerTrivia, trivia, DEFAULT_WIDTH, DEFAULT_INDENT);
     }
 
     /** Creates a printer writing to w that prints all trivia; if outerTrivia, the first token printed
@@ -76,30 +106,100 @@ public class SourcePrinter extends Printer {
         this(smtConfig, w, false);
     }
 
-    /** Prints the node; if outerTrivia, followed by its trailing trivia if it is a parsed command */
+    /** Prints the node; if outerTrivia, followed by its trailing trivia if it is a parsed command. With
+     *  COMMENTS or NOTRIVIA, the node is laid out; if outerTrivia, its text then begins with a line break if
+     *  the source had a blank line before it, and ends with a line break. */
     @Override
     public <T extends INode> void print(T expr) throws IVisitor.VisitorException {
-        super.print(expr);
         String text = outerTrivia && expr instanceof ICommand c ? c.trailingTrivia() : null;
+        if (trivia != Trivia.ALL && layout == null) {
+            layout = new Layout(width, indent, trivia == Trivia.COMMENTS);
+            continueLine = midLine;
+            try {
+                super.print(expr);
+                emit(layout.render(outerTrivia, text));
+            } finally {
+                layout = null;
+            }
+            midLine = outerTrivia && expr instanceof ICommand && text == null;
+            afterSource = true;
+            return;
+        }
+        super.print(expr);
         if (text == null) return;
-        if (trivia == Trivia.ALL) {
-            emit(text);
-        } else if (trivia == Trivia.COMMENTS) {
-            int i = text.indexOf(';');
-            if (i >= 0) {
-                int end = i;
-                while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
-                if (needsSpace()) emit(" ");
-                emit(text.substring(i, end));
-                emit("\n");
+        emit(text);
+        afterSource = true;
+    }
+
+    /**
+     * The script text laid out with Trivia COMMENTS or NOTRIVIA in the given width (0 for unlimited) and indentation
+     * step: each command starts a line; with COMMENTS, the comments are kept, and one blank line is kept where the
+     * source had any before a command or a comment. Text with a lexical error is returned unchanged. It is parsed
+     * with a copy of the configuration that reports nothing.
+     */
+    public static String format(SMT.Configuration smtConfig, String text, Trivia trivia, int width, int indent) {
+        SMT.Configuration c;
+        try {
+            c = smtConfig.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new IllegalStateException(e);
+        }
+        c.log.clearListeners();
+        c.sourceTokens = true;
+        if (hasLexicalError(c, text)) return text;
+        Parser p = new Parser(c, c.smtFactory.createSource(text, null));
+        StringWriter w = new StringWriter();
+        SourcePrinter sp = new SourcePrinter(c, w, true, trivia, width, indent);
+        try {
+            while (!p.isEOD()) {
+                ICommand cmd = p.parseCommand();
+                if (p.errorCommand() != null) sp.print(p.errorCommand());
+                if (cmd != null) sp.print(cmd);
+            }
+            Layout end = new Layout(width, indent, trivia == Trivia.COMMENTS);
+            String lead = p.peekToken().leadingTrivia();
+            end.trivia(sp.midLine ? Layout.afterLineEnd(lead) : lead);
+            w.append(end.render(true, null));
+        } catch (java.io.IOException | org.smtlib.IParser.ParserException | org.smtlib.IParser.AbortInputException
+                | IVisitor.VisitorException e) {
+            return text;
+        }
+        String out = w.toString();
+        return out.startsWith("\n") ? out.substring(1) : out;
+    }
+
+    /** Whether the text has an error token, white space other than space, tab, CR and LF between tokens, or text
+     *  after an end-of-input character: laying it out could change how it is read */
+    private static boolean hasLexicalError(SMT.Configuration c, String text) {
+        Lexer lexer = new Lexer(c, c.smtFactory.createSource(text, null));
+        try {
+            while (true) {
+                ILexToken t = lexer.getToken();
+                String lead = t.leadingTrivia();
+                if (t.isError() || lead == null || !isTrivia(lead)) return true;
+                if (t.isEOD()) return t.triviaStart() + lead.length() + t.sourceText().length() < text.length();
+            }
+        } catch (java.io.IOException | org.smtlib.IParser.ParserException | org.smtlib.IParser.AbortInputException e) {
+            return true;
+        }
+    }
+
+    /** Whether the text is SMT-LIB white space (space, tab, CR, LF) and comments only */
+    private static boolean isTrivia(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ';') {
+                while (i + 1 < s.length() && s.charAt(i + 1) != '\n' && s.charAt(i + 1) != '\r') i++;
+            } else if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+                return false;
             }
         }
-        afterSource = true;
+        return true;
     }
 
     @Override
     public SourcePrinter newPrinter(Writer w) {
-        return new SourcePrinter(smtConfig, w, false, trivia);
+        return new SourcePrinter(smtConfig, w, false, trivia, width, indent);
     }
 
     @Override
@@ -116,7 +216,7 @@ public class SourcePrinter extends Printer {
     static public <T extends INode> String write(SMT.Configuration smtConfig, T e, Trivia trivia) {
         try {
             StringWriter w = new StringWriter();
-            e.accept(new SourcePrinter(smtConfig, w, false, trivia));
+            new SourcePrinter(smtConfig, w, false, trivia).print(e);
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
             return "<<ERROR: " + ex.getMessage() + ">>";
@@ -125,8 +225,35 @@ public class SourcePrinter extends Printer {
 
     @Override
     protected void append(String s) throws IVisitor.VisitorException {
-        emit(s);
+        if (layout != null) layout.atom(s, "");
+        else emit(s);
         afterSource = false;
+    }
+
+    @Override
+    protected void open() throws IVisitor.VisitorException {
+        if (layout == null) {
+            super.open();
+            return;
+        }
+        layout.open("");
+        afterSource = false;
+    }
+
+    @Override
+    protected void close() throws IVisitor.VisitorException {
+        if (layout == null) {
+            super.close();
+            return;
+        }
+        layout.close("");
+        afterSource = false;
+    }
+
+    @Override
+    protected void space() throws IVisitor.VisitorException {
+        if (layout == null) super.space();
+        else afterSource = false;
     }
 
     /** Prints s */
@@ -140,6 +267,16 @@ public class SourcePrinter extends Printer {
     public void printToken(ILexToken t) throws IVisitor.VisitorException {
         String text = t.sourceText();
         if (text == null) throw new IVisitor.VisitorException(t.pos(), "A token without source: " + t);
+        if (layout != null) {
+            String lead = afterSource ? t.leadingTrivia() : "";
+            if (continueLine) lead = Layout.afterLineEnd(lead);
+            continueLine = false;
+            if (t.isLP()) layout.open(lead);
+            else if (t.isRP()) layout.close(lead);
+            else layout.atom(text, lead);
+            afterSource = true;
+            return;
+        }
         if (afterSource) printTrivia(t.leadingTrivia(), t.isRP());
         emit(text);
         afterSource = true;
@@ -215,6 +352,15 @@ public class SourcePrinter extends Printer {
     @Override
     public Void visit(ICommand.Icomment e) throws IVisitor.VisitorException {
         if (printSource(e)) return null;
+        if (layout != null) {
+            // laid out as trivia before the next token
+            String lead = afterSource && e instanceof IPos.IPosable n && n.pos() instanceof Lexer.TokenPos p && p.source() != null
+                    ? p.source().chars().subSequence(p.triviaStart, p.charStart()).toString() : "";
+            StringWriter w = new StringWriter();
+            new Printer(smtConfig, w).print(e);
+            layout.trivia(lead + w);
+            return null;
+        }
         // A comment command's own leading trivia (e.g. one the command-line tool makes, see SMT.ParsedCommands)
         if (afterSource && e instanceof IPos.IPosable n && n.pos() instanceof Lexer.TokenPos p && p.source() != null) {
             printTrivia(p.source().chars().subSequence(p.triviaStart, p.charStart()).toString(), false);

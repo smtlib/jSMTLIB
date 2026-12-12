@@ -233,8 +233,9 @@ public class SourceTokensTests {
     public void triviaOptionsKeepTheSourceSpelling() throws Exception {
         String text = "; head\n(assert  ( and  |x| ; c\n   #x0A  ) )";
         Assert.assertEquals(text, print(text, SourcePrinter.Trivia.ALL));
-        Assert.assertEquals("; head\n(assert (and |x| ; c\n#x0A))", print(text, SourcePrinter.Trivia.COMMENTS));
-        Assert.assertEquals("(assert (and |x| #x0A))", print(text, SourcePrinter.Trivia.NOTRIVIA));
+        // laid out: a comment inside a list breaks it; with outer trivia, the command ends its line
+        Assert.assertEquals("; head\n(assert\n  (and |x| ; c\n    #x0A))\n", print(text, SourcePrinter.Trivia.COMMENTS));
+        Assert.assertEquals("(assert (and |x| #x0A))\n", print(text, SourcePrinter.Trivia.NOTRIVIA));
         ICommand c = parseOne(config(true), text);
         Assert.assertEquals("(assert (and |x| #x0A))", SourcePrinter.write(config(true), c, SourcePrinter.Trivia.NOTRIVIA));
     }
@@ -301,7 +302,7 @@ public class SourceTokensTests {
         Assert.assertEquals(text, w.toString());
         Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
         Assert.assertEquals("; lead\n(check-sat) ; c\n", print(text, SourcePrinter.Trivia.COMMENTS));
-        Assert.assertEquals("(check-sat)", print(text, SourcePrinter.Trivia.NOTRIVIA));
+        Assert.assertEquals("(check-sat)\n", print(text, SourcePrinter.Trivia.NOTRIVIA));
     }
 
     /** Input that fails to be read past its first line */

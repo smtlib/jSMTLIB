@@ -1,5 +1,6 @@
-; OPTIONS: --print comments,width=0
-; --print comments prints each command from its source, single-spaced, keeping its comments (#92)
+; OPTIONS: --print comments
+; --print comments prints each command from its source, single-spaced and laid out in width 120, keeping its
+; comments and one blank line where the source has any (#92)
 (set-logic   QF_BV)   ; a comment after a command
 
 
