@@ -81,7 +81,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public <T extends INode> String toString(T expr) {
         try {
             StringWriter sw = new StringWriter();
-            expr.accept(new Printer(smtConfig, sw)); // FIXME = should be same type as receiver
+            expr.accept(newPrinter(sw));
             return sw.toString();
         } catch (IVisitor.VisitorException e) {
             return "<<ERROR: " + e.getMessage() + ">>";

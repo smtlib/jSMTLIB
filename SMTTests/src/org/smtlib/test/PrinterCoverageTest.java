@@ -348,5 +348,8 @@ public class PrinterCoverageTest {
         Printer.WithLines fresh = seed.newPrinter(sw2);
         fresh.print(script);
         Assert.assertEquals(expected.toString(), sw2.toString());
+
+        // toString() prints with a printer of the receiver's type (#207)
+        Assert.assertEquals(expected.toString(), seed.toString(script));
     }
 }

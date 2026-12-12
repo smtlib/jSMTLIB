@@ -10,8 +10,6 @@ import org.smtlib.IExpr.IIdentifier;
  */
 
 public interface ILanguage {
-    // FIXME - should we be able to query the theories that are part of this language; the name of the language?
-    // FIXME - should we add the symbol table to the argument lists?
 
     /** Checks whether the given expression is permitted in the language, throwing an exception if not */
     void validExpression(IExpr expression) throws IVisitor.VisitorException;

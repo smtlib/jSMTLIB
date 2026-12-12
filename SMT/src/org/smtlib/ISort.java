@@ -173,7 +173,7 @@ public interface ISort extends INode, IPosable {
     /** An interface to represent the Sort of a function; this is
      * not something that can be written as a sort expression in SMT-LIB,
      * but it is convenient to be able to represent the sorts of function
-     * ids uniformly with the sorts of other ids.  // FIXME - perhaps we can get around this - IFcnSort
+     * ids uniformly with the sorts of other ids.
      */
     static public interface IFcnSort extends ISort {
         /** The result sort. */

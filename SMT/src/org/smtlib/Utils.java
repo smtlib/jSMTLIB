@@ -71,11 +71,17 @@ public class Utils {
     /** Name of the BitVector sort */
     public static final String BITVEC = "BitVec";
 
-    /** The string designating an option item */
-    public static final String PRINT_SUCCESS = ":print-success";  // FIXME - change remainder of Strings to IKeywords
+    /** The keyword of the attribute that names a term */
+    public static final String NAMED = ":named";
+
+    /** The keyword for a quantifier trigger pattern attribute */
+    public static final String PATTERN = ":pattern";
 
     /** The string designating an option item */
-    public static final String INTERACTIVE_MODE = ":interactive-mode";  // FIXME - name changed
+    public static final String PRINT_SUCCESS = ":print-success";
+
+    /** The string designating an option item */
+    public static final String INTERACTIVE_MODE = ":interactive-mode";
 
     /** The string designating an option item */
     public static final String PRODUCE_ASSERTIONS = ":produce-assertions";
@@ -980,7 +986,6 @@ public class Utils {
      * iterator (or null if there is no attribute tail at all). Shared by loadTheory's sort
      * declarations and loadFuns' function declarations, since both end with the same
      * attribute* grammar production. */
-    // FIXME - this needs a bit of explanatory documentation
     private List<IExpr.IAttribute<?>> parseAttributeTail(Iterator<ISexpr> iter2, /*@Nullable*/ ISexpr firstKey) {
         List<IExpr.IAttribute<?>> attrs = new LinkedList<IExpr.IAttribute<?>>();
         ISexpr key = firstKey;

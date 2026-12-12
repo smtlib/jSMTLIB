@@ -86,9 +86,7 @@ public class Parser extends Lexer implements IParser {
     // See the documentation in the interface
     @Override
     public /*@Nullable*/ICommand.IScript parseScript() throws IOException {
-        // FIXME - review/fix the following comment
-        // NOTE: interactive is set false here because it is only ever used for parsing exec scripts
-        // if it is used to parse top-level scripts, we have to pass in the appropriate value
+        // A script's commands are not interactive input: interactive is false while they are parsed
         boolean interactive = smtConfig.interactive;
         IScript scr;
         try {
@@ -276,7 +274,6 @@ public class Parser extends Lexer implements IParser {
                     smtConfig.topLevel = true;
                     continue;
                 } catch (ParserException e) {
-                    // FIXME - is an RP a good recovery token? -- used to be end of line
                     if (e.getMessage() != null) lastError = smtConfig.log.logError(smtConfig.responseFactory.error(e.pos(),e.getMessage()));
                     if (!recoverByLine()) {
                         try { skipToDepth(commandDepth); } catch (ParserException ex) { /* already recovering */ }
@@ -536,7 +533,7 @@ public class Parser extends Lexer implements IParser {
         if (!isLP()) {
             ILexToken token = getToken();
             if (token instanceof SMTExpr.Error) throw new ParserException(token.errorPos(), lexMessage(token));
-            if (token instanceof IExpr) return (IExpr)token; // FIXME - do we need to check that this is just a literal or symbol
+            if (token instanceof IExpr) return (IExpr)token; // only literal and symbol tokens are IExprs
             throw error(token.pos(), "Expected an expression here");
         }
         ILexToken lp = getToken();
@@ -1169,8 +1166,6 @@ public class Parser extends Lexer implements IParser {
         if ("unsupported".equals(response)) return f.unsupported();
         if ("true".equals(response)) return smtConfig.exprFactory.symbol("true");
         if ("false".equals(response)) return smtConfig.exprFactory.symbol("false");
-        // FIXME - more - iterate over a list?
-
         // Text that is not SMT-LIB (e.g. bitwuzla's "[error] ...") does not parse (#118); the
         // whole reply is then the error (#148)
         ISexpr sexpr;

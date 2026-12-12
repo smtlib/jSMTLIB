@@ -62,7 +62,6 @@ public class Script extends Pos.Printable implements IScript {
     }
 
     /** Executes the current list */
-    // FIXME _ should we have an incremental read and execute option?
     @Override
     public IResponse execute(ISolver solver) {
         SMT.Configuration smtConfig = solver.smt();

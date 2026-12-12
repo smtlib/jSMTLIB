@@ -221,7 +221,6 @@ public class Solver_test implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a get-assertions command is issued");
         }
-        // FIXME - do we really want to call get-option here? it involves going to the solver?
         if (!smtConfig.relax && !Content.is(get_option(smtConfig.exprFactory.keyword(Utils.produceAssertionsKey(smtConfig))), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-assertions command is only valid if " + Utils.produceAssertionsKey(smtConfig) + " has been enabled");
         }
@@ -514,7 +513,7 @@ public class Solver_test implements ISolver {
 
     /** The text used for an identifier. */
     protected String encode(IIdentifier id) {
-        return id.toString(); // FIXME composite definitions; encode the String?
+        return id.toString();
     }
 
     @Override 
@@ -603,7 +602,7 @@ public class Solver_test implements ISolver {
             ISort args[] = new ISort[cmd.parameters().size()];
             int i = 0;
             for (IExpr.IDeclaration d: cmd.parameters()) {
-                args[i++] = d.sort(); // FIXME - use resolved sort?
+                args[i++] = d.sort();
                 //newp.add(smtConfig.exprFactory.declaration(d.parameter(),d.sort(),d.pos()));
             }
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
