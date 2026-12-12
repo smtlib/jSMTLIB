@@ -91,7 +91,13 @@ public class Lexer implements ILexer {
         try {
             ILexToken t;
             do {
-                t = lexer.getToken();
+                try {
+                    t = lexer.getToken();
+                } catch (AbortInputException e) {
+                    // a control-X, which the lexer has consumed
+                    int end = lexer.matcher.regionStart();
+                    t = lexer.setPos(lexer.new LexError("Input aborted"), lexer.tokenPos(end - 1, end));
+                }
                 list.add(t);
             } while (!t.isEOD());
         } catch (IOException | ParserException e) {

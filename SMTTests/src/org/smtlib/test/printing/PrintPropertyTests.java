@@ -17,14 +17,14 @@ import org.junit.runners.ParameterizedWithNames;
 /**
  * The printing properties (PrintProperties) on every script of the test suites, the logic and theory
  * files, and the pretty-printing corpus (#222). Most of these scripts have few comments and nearly
- * pretty whitespace: a baseline; PrettyPrintStressTests and the corpus stress the printers.
+ * pretty whitespace: a baseline; LayoutStressTests and the corpus stress the layout.
  */
 @RunWith(ParameterizedWithNames.class)
-public class ScriptTextPropertyTests {
+public class PrintPropertyTests {
 
     private final File file;
 
-    public ScriptTextPropertyTests(String name, File file) {
+    public PrintPropertyTests(String name, File file) {
         this.file = file;
     }
 

@@ -18,7 +18,7 @@ import org.smtlib.sexpr.SourcePrinter;
 
 /**
  * Golden layouts by SourcePrinter for the pretty-printing corpus, tests/prettyprint (#92): each {@code <name>.smt2}
- * is laid out in width 80 with Trivia COMMENTS ({@code <name>.smt2.pretty}) and NOTRIVIA
+ * is laid out in width 80 with Trivia COMMENTS ({@code <name>.smt2.comments}) and NOTRIVIA
  * ({@code <name>.smt2.notrivia}). A mismatch writes {@code .actual} beside the golden file.
  */
 @RunWith(ParameterizedWithNames.class)
@@ -33,7 +33,7 @@ public class LayoutTests {
     @Parameters
     public static Collection<Object[]> data() {
         List<File> files = new ArrayList<>();
-        ScriptTextPropertyTests.collect(Corpus.prettyprint(), files, ".smt2");
+        PrintPropertyTests.collect(Corpus.prettyprint(), files, ".smt2");
         Collection<Object[]> data = new ArrayList<>();
         for (File f : files) data.add(new Object[] { f.getName(), f });
         return data;
@@ -41,7 +41,7 @@ public class LayoutTests {
 
     @Test
     public void comments() throws IOException {
-        compare(SourcePrinter.Trivia.COMMENTS, ".pretty");
+        compare(SourcePrinter.Trivia.COMMENTS, ".comments");
     }
 
     @Test

@@ -13,15 +13,16 @@ import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized.Parameters;
 import org.junit.runners.ParameterizedWithNames;
 import org.smtlib.SMT;
-import org.smtlib.sexpr.ScriptText;
+import org.smtlib.sexpr.ILexToken;
+import org.smtlib.sexpr.Lexer;
 
 /**
- * Generated stress cases for the printers (#222): from each seed script, variants with a comment, odd
+ * Generated stress cases for SourcePrinter's layout (#222, #92): from each seed script, variants with a comment, odd
  * whitespace, or no whitespace (where none is needed) at each token boundary in turn, each checked for
  * the printing properties (PrintProperties). Seeds: the pretty-printing corpus and every 25th test script.
  */
 @RunWith(ParameterizedWithNames.class)
-public class PrettyPrintStressTests {
+public class LayoutStressTests {
 
     /** At most this many boundaries of a seed are varied (evenly spread) */
     private static final int MAX_BOUNDARIES = 200;
@@ -31,16 +32,16 @@ public class PrettyPrintStressTests {
 
     private final File seed;
 
-    public PrettyPrintStressTests(String name, File seed) {
+    public LayoutStressTests(String name, File seed) {
         this.seed = seed;
     }
 
     @Parameters
     public static Collection<Object[]> data() {
         List<File> seeds = new ArrayList<>();
-        ScriptTextPropertyTests.collect(Corpus.prettyprint(), seeds, ".smt2");
+        PrintPropertyTests.collect(Corpus.prettyprint(), seeds, ".smt2");
         List<File> tests = new ArrayList<>();
-        ScriptTextPropertyTests.collect(Corpus.folder("tests"), tests, ".tst");
+        PrintPropertyTests.collect(Corpus.folder("tests"), tests, ".tst");
         for (int i = 0; i < tests.size(); i += 25) seeds.add(tests.get(i));
         Collection<Object[]> data = new ArrayList<>();
         for (File f : seeds) data.add(new Object[] { f.getPath(), f });
@@ -50,16 +51,15 @@ public class PrettyPrintStressTests {
     @Test
     public void variants() throws IOException {
         String text = new String(Files.readAllBytes(seed.toPath()), StandardCharsets.UTF_8);
-        ScriptText st = ScriptText.of(new SMT().smtConfig, text);
-        if (PrintProperties.hasLexicalError(st)) return;
-        List<ScriptText.Token> tokens = st.tokens();
+        List<ILexToken> tokens = Lexer.tokens(new SMT().smtConfig, text);
+        if (PrintProperties.hasLexicalError(tokens, text)) return;
         int step = Math.max(1, tokens.size() / MAX_BOUNDARIES);
         for (int b = 0; b < tokens.size(); b += step) {
             for (String insert : INSERTS) {
                 if (insert.isEmpty() && !mayTouch(tokens, b)) continue;
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < tokens.size(); i++) {
-                    sb.append(i == b ? insert : tokens.get(i).leading()).append(tokens.get(i).text());
+                    sb.append(i == b ? insert : tokens.get(i).leadingTrivia()).append(tokens.get(i).sourceText());
                 }
                 PrintProperties.check(sb.toString(), seed.getName() + " with " + quote(insert) + " before token " + b);
             }
@@ -68,12 +68,11 @@ public class PrettyPrintStressTests {
 
     /** Whether token b may follow token b-1 with nothing between them: one of them is a parenthesis, or b
      *  is the end of input (a comment there would need its line break kept) */
-    private static boolean mayTouch(List<ScriptText.Token> tokens, int b) {
+    private static boolean mayTouch(List<ILexToken> tokens, int b) {
         if (b == 0) return true;
-        ScriptText.Kind prev = tokens.get(b - 1).kind();
-        ScriptText.Kind cur = tokens.get(b).kind();
-        return prev == ScriptText.Kind.LP || prev == ScriptText.Kind.RP
-                || cur == ScriptText.Kind.LP || cur == ScriptText.Kind.RP || cur == ScriptText.Kind.EOD;
+        ILexToken prev = tokens.get(b - 1);
+        ILexToken cur = tokens.get(b);
+        return prev.isLP() || prev.isRP() || cur.isLP() || cur.isRP() || cur.isEOD();
     }
 
     private static String quote(String s) {

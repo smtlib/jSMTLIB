@@ -23,7 +23,7 @@ import org.smtlib.sexpr.Printer;
 import org.smtlib.sexpr.SourcePrinter;
 
 /**
- * Every script of the printing corpus (see ScriptTextPropertyTests) reprints
+ * Every script of the printing corpus (see PrintPropertyTests) reprints
  * exactly from its parse tree (#92); and every node that owns tokens prints as the source text of its
  * position, as does every token in it printed alone; input that did not parse is in ErrorCommands. Without
  * source tokens, every parsed command prints as Printer prints it. In a script without errors, every position
@@ -40,7 +40,7 @@ public class SourceRoundTripTests {
 
     @Parameters
     public static Collection<Object[]> data() {
-        return ScriptTextPropertyTests.data();
+        return PrintPropertyTests.data();
     }
 
     @Test
