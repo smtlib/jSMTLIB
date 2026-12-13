@@ -32,7 +32,6 @@ import org.smtlib.IExpr.IKeyword;
 import org.smtlib.IExpr.IQualifiedIdentifier;
 import org.smtlib.IExpr.IStringLiteral;
 import org.smtlib.IParser.ParserException;
-import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.impl.Pos;
 import org.smtlib.sexpr.Printer;
 import org.smtlib.Utils;
@@ -499,7 +498,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
         // Save the options on our side as well
-        options.put(Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20) ? Utils.PRODUCE_ASSERTIONS : option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         IResponse r = checkPrintSuccess(smtConfig,key,value);
         if (r != null) return r;
 
@@ -533,7 +532,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
 
     /** The value of the option as set here, else unsupported */
     private IResponse optionValue(String option) {
-        IAttributeValue value = options.get(Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)? Utils.PRODUCE_ASSERTIONS : option);
+        IAttributeValue value = options.get(Utils.currentOptionName(smtConfig, option));
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }

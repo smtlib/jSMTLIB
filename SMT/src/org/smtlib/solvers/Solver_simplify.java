@@ -25,7 +25,6 @@ import org.smtlib.ISort.IFcnSort;
 import org.smtlib.ISort.IParameter;
 import org.smtlib.IExpr.*;
 import org.smtlib.IVisitor.VisitorException;
-import org.smtlib.SMT.Configuration.SMTLIB;
 
 // Note - simplify appears to have problems if the set of assertions pushed
 // via BG_PUSH are not consistent.  At least, it does not produce counterexample
@@ -560,8 +559,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** Simplify has no get-option; answered from the values kept by set_option */
     @Override
     public IResponse get_option(IKeyword key) {
-        String option = key.value();
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
+        String option = Utils.currentOptionName(smtConfig, key.value());
         if (Utils.PRINT_SUCCESS.equals(option)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         IAttributeValue value = Solver_test.optionValue(options, smtConfig.utils, option);
         if (value == null) return smtConfig.responseFactory.unsupported();
@@ -939,8 +937,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the regular output " + e.getMessage());
             }
         }
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
-        options.put(option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         return smtConfig.responseFactory.success();
     }
 

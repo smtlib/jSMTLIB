@@ -92,6 +92,11 @@ public class Utils {
         return smtConfig.atLeastVersion(SMTLIB.V25) ? PRODUCE_ASSERTIONS : INTERACTIVE_MODE;
     }
 
+    /** The option's current name: after SMT-LIB 2.0, :interactive-mode is the old name of :produce-assertions */
+    public static String currentOptionName(SMT.Configuration smtConfig, String option) {
+        return INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20) ? PRODUCE_ASSERTIONS : option;
+    }
+
     /** The string designating an option item */
     public static final String GLOBAL_DECLARATIONS = ":global-declarations";
 
@@ -732,7 +737,6 @@ public class Utils {
         } catch (Exception e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
                     null, "Failed to read the logic file for " + name + ": " + e));
-        } finally {
         }
     }
 

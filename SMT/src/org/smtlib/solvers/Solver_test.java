@@ -10,7 +10,6 @@ import java.util.*;
 import org.smtlib.*;
 import org.smtlib.ICommand.*;
 import org.smtlib.IExpr.*;
-import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.impl.Response;
 
 /** This class is a Solver implementation that simply type-checks formulae and checks that
@@ -458,15 +457,13 @@ public class Solver_test implements ISolver {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the regular output " + e.getMessage());
             }
         }
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
-        options.put(option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         return smtConfig.responseFactory.success();
     }
 
     @Override
     public IResponse get_option(IKeyword key) {
-        String v = key.value();
-        if (Utils.INTERACTIVE_MODE.equals(v) && !smtConfig.isVersion(SMTLIB.V20)) v = Utils.PRODUCE_ASSERTIONS;
+        String v = Utils.currentOptionName(smtConfig, key.value());
         if (Utils.PRINT_SUCCESS.equals(v)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         IAttributeValue value = optionValue(options, smtConfig.utils, v);
         if (value == null) return smtConfig.responseFactory.unsupported();
