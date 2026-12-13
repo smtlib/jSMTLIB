@@ -191,6 +191,18 @@ public class SMT {
             public static SMTLIB find(String id) { for (SMTLIB e: SMTLIB.values()) { if (e.id.equals(id)) return e; } return null; }
         }
 
+        /** After a solver accepts {@code (set-info :smt-lib-version v)}: makes v the configured version; an unknown
+         *  version is warned about and the newest is used. Other set-info attributes change nothing. */
+        public void noteSetInfo(IKeyword key, IAttributeValue value) {
+            if (!Content.same(Utils.SMTLIB_VERSION, key) || !(value instanceof IExpr.IDecimal)) return;
+            String v = value.toString();
+            smtlib = SMTLIB.find("V" + v);
+            if (smtlib == null) {
+                SMTLIB[] all = SMTLIB.values();
+                log.logWarning(value.pos(), "SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length-1]);
+            }
+        }
+
         /** Returns the configured version, defaulting to the highest declared version when smtlib is null or unrecognized. */
         private SMTLIB currentVersion() {
             SMTLIB[] values = SMTLIB.values();
@@ -1058,21 +1070,7 @@ public class SMT {
                                 command.pos(),
                                 "The " + smtConfig.solvername + " solver does not support this operation: " + e.getMessage());
                         }
-                        if (!result.isError() && isSmtlibVersionInfo) {
-                            ICommand.Iset_info si = (ICommand.Iset_info) command;
-                            if (si.value() instanceof IExpr.IDecimal) {
-                                String v = si.value().toString();
-                                smtConfig.smtlib = SMT.Configuration.SMTLIB.find("V" + v);
-                                if (smtConfig.smtlib == null) {
-                                    SMT.Configuration.SMTLIB[] all = SMT.Configuration.SMTLIB.values();
-                                    smtConfig.log.logWarning(si.value().pos(),
-                                            "SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length-1]);
-                                }
-                            }
-                        }
                     }
-                    // a reset forgets the script's :smt-lib-version; a new one may follow at once
-                    if (command instanceof ICommand.Ireset && !result.isError()) smtConfig.smtlib = smtlibAtStart;
                     // A leading comment must not count as "using up" the first-command slot --
                     // it's not a real script command, just carried along so it can be
                     // forwarded to the solver (see issue #42).

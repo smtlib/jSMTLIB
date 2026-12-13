@@ -1210,6 +1210,7 @@ public class AbstractSolver implements ISolver {
      *  (--out, --diag) as they are when the solver starts */
     protected void recordStartupSettings() {
         nosuccessAtStart = smtConfig.nosuccess;
+        smtlibAtStart = smtConfig.smtlib;
         outAtStart = smtConfig.log.getOut();
         diagAtStart = smtConfig.log.getDiag();
         regularChannelAtStart = options.get(Utils.REGULAR_OUTPUT_CHANNEL);
@@ -1224,6 +1225,7 @@ public class AbstractSolver implements ISolver {
      *  error if the solver rejects a setting, else null. */
     protected /*@Nullable*/ IResponse applyStartupSettings() throws IOException {
         smtConfig.nosuccess = nosuccessAtStart;
+        smtConfig.smtlib = smtlibAtStart;
         smtConfig.log.setChannels(outAtStart, diagAtStart);
         restoreOption(Utils.REGULAR_OUTPUT_CHANNEL, regularChannelAtStart);
         restoreOption(Utils.DIAGNOSTIC_OUTPUT_CHANNEL, diagnosticChannelAtStart);
@@ -1239,6 +1241,9 @@ public class AbstractSolver implements ISolver {
 
     /** The value of {@code smtConfig.nosuccess} when the solver started */
     protected boolean nosuccessAtStart;
+
+    /** The SMT-LIB version when the solver started: a (reset) forgets a script's :smt-lib-version */
+    protected SMT.Configuration./*@Nullable*/ SMTLIB smtlibAtStart;
 
     /** The output channels when the solver started */
     protected java.io.PrintStream outAtStart, diagAtStart;
@@ -1484,7 +1489,9 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#set_info(IExpr.IKeyword, IExpr.IAttributeValue)  */
     @Override
     public IResponse set_info(IKeyword key, IAttributeValue value){
-        return sendCommand(smtConfig.commandFactory.set_info(key, value));
+        IResponse r = sendCommand(smtConfig.commandFactory.set_info(key, value));
+        if (!r.isError()) smtConfig.noteSetInfo(key, value);
+        return r;
     }
 
     // The get- commands are sent without checking their preconditions: a conforming solver reports

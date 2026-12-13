@@ -950,7 +950,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
         if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
-        // nothing reads set-info values here; they are not options (#233)
+        // nothing else reads set-info values here; they are not options (#233)
+        smtConfig.noteSetInfo(key, value);
         return smtConfig.responseFactory.success();
     }
 
