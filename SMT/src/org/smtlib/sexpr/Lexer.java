@@ -349,9 +349,8 @@ public class Lexer implements ILexer {
     }
 
     /** Sets the position of an AST node and returns it; while tokens are being recorded (see
-     *  sourceEntries), a node that is not itself a token also takes as its sourceElements the recorded
-     *  tokens and nodes within pos, which are its own tokens and children since children are positioned
-     *  before their parent (#92) */
+     *  sourceEntries), a node that is not itself a token also takes as its sourceTokens the recorded
+     *  tokens within pos that no child holds, since children are positioned before their parent (#92) */
     protected <T extends IPosable> T setPos(T t, IPos pos) {
         t.setPos(pos);
         if (claimNodes && sourceEntries != null && pos != null && !(t instanceof ILexToken)) claim(t, pos);
@@ -362,8 +361,7 @@ public class Lexer implements ILexer {
      *  source order, that no positioned node has yet taken as its own; else null */
     protected /*@Nullable*/ java.util.List<Object> sourceEntries;
 
-    /** Whether positioned nodes take their tokens and children as sourceElements
-     *  (SMT.Configuration.sourceTokens) */
+    /** Whether positioned nodes take their tokens as sourceTokens (SMT.Configuration.sourceTokens) */
     protected boolean claimNodes;
 
     /** The start of a recorded token or node */
@@ -372,22 +370,22 @@ public class Lexer implements ILexer {
         return p.charStart();
     }
 
-    /** Gives node, positioned at pos, the recorded entries within pos as its sourceElements, replacing
-     *  them by node itself */
+    /** Gives node, positioned at pos, the recorded tokens within pos as its sourceTokens, replacing the
+     *  entries within pos by node itself (so a child's tokens are not its parent's) */
     private void claim(IPosable node, IPos pos) {
         java.util.List<Object> entries = sourceEntries;
         int first = entries.size();
         while (first > 0 && entryStart(entries.get(first - 1)) >= pos.charStart()) first--;
         java.util.List<Object> taken = entries.subList(first, entries.size());
-        java.util.List<Object> own = new java.util.ArrayList<>(taken.size());
+        java.util.List<ILexToken> own = new java.util.ArrayList<>(taken.size());
         java.util.List<Object> after = null;
         for (Object e : taken) {
             if (e == node) {
                 // positioned again (with a wider range): keep what it already has
-                java.util.List<Object> had = node.sourceElements();
+                java.util.List<ILexToken> had = node.sourceTokens();
                 if (had != null) own.addAll(had);
             } else if (entryStart(e) < pos.charEnd()) {
-                own.add(e);
+                if (e instanceof ILexToken t) own.add(t);
             } else {
                 if (after == null) after = new java.util.ArrayList<>();
                 after.add(e);
@@ -396,7 +394,7 @@ public class Lexer implements ILexer {
         taken.clear();
         entries.add(node);
         if (after != null) entries.addAll(after);
-        node.setSourceElements(java.util.List.copyOf(own));
+        node.setSourceTokens(java.util.List.copyOf(own));
     }
 
     /** Holds the lookahead token - should only be read and written by peekToken/getToken;

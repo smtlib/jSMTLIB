@@ -20,11 +20,11 @@ import org.smtlib.IVisitor;
 import org.smtlib.SMT;
 
 /**
- * Prints a parsed tree as its source text (#92). A node with sourceElements (see
- * SMT.Configuration.sourceTokens) prints its own tokens, each with its leading white space and
- * comments, and its child nodes, in source order; a leaf token prints its source text; any other
- * node (e.g. one built in code) prints as Printer prints it, with its children printed by this
- * printer. A token's leading white space and comments are printed only when the output before it
+ * Prints a parsed tree as its source text (#92). Every node is printed as Printer prints it, from its
+ * fields; where Printer writes a parenthesis or keyword of a node with sourceTokens (see
+ * SMT.Configuration.sourceTokens), the node's next such token is printed instead, with its leading
+ * white space and comments. A leaf token prints its source text. So an edited tree prints its new
+ * children, and a node built in code is laid out as Printer lays it out. A token's leading white space and comments are printed only when the output before it
  * is source text, so a parsed node inside a node built in code is printed without them.
  * The Trivia option selects which of a token's leading white space and comments are printed. With COMMENTS
  * or NOTRIVIA, what {@link #print} prints is laid out (see {@link Layout}) in the given width and indentation.
@@ -255,35 +255,60 @@ public class SourcePrinter extends Printer {
 
     @Override
     protected void append(String s) throws IVisitor.VisitorException {
-        if (layout != null) layout.atom(s, "");
-        else emit(s);
+        if (layout != null) {
+            layout.atom(s, "");
+        } else {
+            if (pendingSpace) emit(" ");
+            emit(s);
+        }
+        pendingSpace = false;
         afterSource = false;
     }
 
     @Override
     protected void open() throws IVisitor.VisitorException {
-        if (layout == null) {
+        ILexToken t = take("(");
+        if (t != null) {
+            printOwn(t);
+        } else if (layout == null) {
             super.open();
-            return;
+        } else {
+            layout.open("");
+            afterSource = false;
         }
-        layout.open("");
-        afterSource = false;
     }
 
     @Override
     protected void close() throws IVisitor.VisitorException {
-        if (layout == null) {
+        ILexToken t = take(")");
+        if (t != null) {
+            printOwn(t);
+        } else if (layout == null) {
             super.close();
-            return;
+        } else {
+            layout.close("");
+            afterSource = false;
         }
-        layout.close("");
-        afterSource = false;
     }
 
     @Override
+    protected void atom(String s) throws IVisitor.VisitorException {
+        ILexToken t = take(s);
+        if (t != null) printOwn(t);
+        else super.atom(s);
+    }
+
+    /** Within a node with source tokens, the next token's leading trivia separates it, if it has them;
+     *  elsewhere a space separates elements, and the next token is printed without its leading trivia */
+    @Override
     protected void space() throws IVisitor.VisitorException {
-        if (layout == null) super.space();
-        else afterSource = false;
+        if (cursor() != null) {
+            if (layout == null) pendingSpace = true;
+        } else if (layout == null) {
+            super.space();
+        } else {
+            afterSource = false;
+        }
     }
 
     /** Prints s */
@@ -308,6 +333,8 @@ public class SourcePrinter extends Printer {
             return;
         }
         if (afterSource) printTrivia(t.leadingTrivia(), t.isRP());
+        else if (pendingSpace) emit(" ");
+        pendingSpace = false;
         emit(text);
         afterSource = true;
     }
@@ -338,22 +365,103 @@ public class SourcePrinter extends Printer {
         return last != 0 && last != '\n' && last != '(';
     }
 
-    /** Prints e from its source if it is a token with a source or has sourceElements; returns whether it did */
-    protected boolean printSource(Object e) throws IVisitor.VisitorException {
-        if (e instanceof ILexToken t) {
-            IPos p = t.pos();
-            if (p == null || p.source() == null) return false;
+    /** Prints a visit of a node */
+    @FunctionalInterface
+    protected interface Visit {
+        /** Prints the node */
+        Void run() throws IVisitor.VisitorException;
+    }
+
+    /** The own tokens of a node being printed, and how many of them are printed or passed */
+    private static final class Cursor {
+        final List<ILexToken> tokens;
+        int next = 0;
+        /** Whether a token of the node has been printed from source: its later tokens and children from
+         *  the same source are then in place, so their leading trivia is printed */
+        boolean started = false;
+        Cursor(List<ILexToken> tokens) {
+            this.tokens = tokens;
+        }
+    }
+
+    /** For each node being printed, innermost last, its cursor, or null if it has no sourceTokens */
+    private final java.util.ArrayList<Cursor> cursors = new java.util.ArrayList<>();
+
+    /** Whether Printer asked for a space that is printed only if the next token is not printed with its
+     *  leading trivia */
+    private boolean pendingSpace = false;
+
+    /** The cursor of the node being printed, or null */
+    private /*@Nullable*/ Cursor cursor() {
+        return cursors.isEmpty() ? null : cursors.get(cursors.size() - 1);
+    }
+
+    /** The next own token of the node being printed that is the given text (a parenthesis or keyword), which
+     *  is then passed, with any before it (left over from children replaced by an edit); null if there is none */
+    private /*@Nullable*/ ILexToken take(String text) {
+        Cursor c = cursor();
+        if (c == null) return null;
+        for (int i = c.next; i < c.tokens.size(); i++) {
+            ILexToken t = c.tokens.get(i);
+            if (text.equals("(") ? t.isLP() : text.equals(")") ? t.isRP() : text.equals(t.sourceText())) {
+                c.next = i + 1;
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /** Prints t, an own token of the node being printed */
+    private void printOwn(ILexToken t) throws IVisitor.VisitorException {
+        Cursor c = cursor();
+        if (c.started) afterSource = true;
+        c.started = true;
+        printToken(t);
+    }
+
+    /** Whether node e is in place in the node being printed: that node has printed a token from source, and
+     *  e is from the same source (so e's leading trivia is that of its place) */
+    private boolean inPlace(INode e) {
+        Cursor c = cursor();
+        if (c == null || !c.started || !(e instanceof IPos.IPosable n) || n.pos() == null) return false;
+        IPos p = c.tokens.get(0).pos();
+        return p != null && n.pos().source() == p.source();
+    }
+
+    /** Prints node e by printer, as Printer prints it but with its own tokens from its source; a leaf token
+     *  with a source prints as that source. Every node printed goes through here. */
+    protected Void visitNode(INode e, Visit printer) throws IVisitor.VisitorException {
+        if (inPlace(e)) afterSource = true;
+        if (e instanceof ILexToken t && t.pos() != null && t.pos().source() != null) {
+            // a leaf child: passes the parent's tokens before it
+            Cursor c = cursor();
+            if (c != null) {
+                int i = c.tokens.subList(c.next, c.tokens.size()).indexOf(t);
+                if (i >= 0) c.next += i + 1;
+                c.started = true;
+            }
             printToken(t);
-            return true;
+            return null;
         }
-        if (!(e instanceof IPos.IPosable n)) return false;
-        List<Object> elements = n.sourceElements();
-        if (elements == null) return false;
-        for (Object o : elements) {
-            if (o instanceof ILexToken t) printToken(t);
-            else ((INode)o).accept(this);
+        if (e instanceof ErrorCommand ec) {
+            cursors.add(null);
+            try {
+                for (Object o : ec.elements()) {
+                    if (o instanceof ILexToken t) printToken(t);
+                    else ((INode) o).accept(this);
+                }
+            } finally {
+                cursors.remove(cursors.size() - 1);
+            }
+            return null;
         }
-        return true;
+        List<ILexToken> own = e instanceof IPos.IPosable n ? n.sourceTokens() : null;
+        cursors.add(own == null || own.isEmpty() ? null : new Cursor(own));
+        try {
+            return printer.run();
+        } finally {
+            cursors.remove(cursors.size() - 1);
+        }
     }
 
     // Every visit method of Printer is overridden (checked by a test), so that every node, at any
@@ -361,22 +469,22 @@ public class SourcePrinter extends Printer {
 
     @Override
     public Void visit(ICommand e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iassert e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Icheck_sat e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Icheck_sat_assuming e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     /** The source text of a parsed comment command, without its line break; else null */
@@ -393,7 +501,6 @@ public class SourcePrinter extends Printer {
 
     @Override
     public Void visit(ICommand.Icomment e) throws IVisitor.VisitorException {
-        if (printSource(e)) return null;
         String source = parsedText(e);
         if (source != null && layout == null) {
             // a parsed comment prints as its source; its line break is its trailing trivia
@@ -419,381 +526,381 @@ public class SourcePrinter extends Printer {
 
     @Override
     public Void visit(ICommand.Ideclare_const e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ideclare_datatype e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ideclare_datatypes e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ideclare_fun e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ideclare_sort e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ideclare_sort_parameter e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Idefine_const e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Idefine_fun e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Idefine_fun_rec e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Idefine_funs_rec e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Idefine_sort e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iecho e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iexit e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_assertions e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_assignment e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_info e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_model e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_option e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_proof e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_unsat_assumptions e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_unsat_core e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iget_value e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ipop e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ipush e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ireset e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Ireset_assertions e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.IScript e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iset_info e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iset_logic e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ICommand.Iset_option e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IAsIdentifier e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IAttribute<? extends org.smtlib.IAttributeValue> e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IAttributedExpr e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IBinaryLiteral e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IBinding e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IConstructor e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IDecimal e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IDeclaration e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IError e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IExists e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IForall e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IFunctionDeclaration e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IHexLiteral e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IKeyword e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.ILambda e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.ILet e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IMatch e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IMatchCase e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.INumeral e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IParameterizedIdentifier e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IPattern e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IPatternTerms e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.ISelector e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.ISortDeclaration e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.IStringLiteral e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IExpr.ISymbol e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ILogic e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IAssertionsResponse e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IAssignmentResponse e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IAttributeList e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IError e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IProofResponse e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IUnsatAssumptionsResponse e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IUnsatCoreResponse e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(IResponse.IValueResponse e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISort.IAbbreviation e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISort.IApplication e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISort.IDatatype e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISort.IFamily e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISort.IFcnSort e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISort.IParameter e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ITheory e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISexpr.ISeq e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 
     @Override
     public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
+        return visitNode(e, () -> super.visit(e));
     }
 }

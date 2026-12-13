@@ -38,13 +38,10 @@ public class SourceTokensTests {
         return p.commands().get(0);
     }
 
-    /** "text|trivia" for each element: a token's source text and leading trivia, a node's printed source */
+    /** "text|trivia" for each of the node's own tokens */
     private static List<String> elements(IPos.IPosable node) {
         List<String> list = new ArrayList<>();
-        for (Object o : node.sourceElements()) {
-            if (o instanceof ILexToken t) list.add(t.sourceText() + "|" + t.leadingTrivia());
-            else list.add("node " + SourcePrinter.write(new SMT().smtConfig, (INode) o));
-        }
+        for (ILexToken t : node.sourceTokens()) list.add(t.sourceText() + "|" + t.leadingTrivia());
         return list;
     }
 
@@ -68,24 +65,60 @@ public class SourceTokensTests {
         ILexToken t = p.getToken();
         Assert.assertEquals("  ; c\n", t.leadingTrivia());
         ICommand c = parseOne(config, "(assert (and x y))");
-        Assert.assertNull(((IPos.IPosable) c).sourceElements());
+        Assert.assertNull(((IPos.IPosable) c).sourceTokens());
         Assert.assertEquals(Printer.write(config, c), SourcePrinter.write(config, c));
     }
 
     @Test
-    public void nodesOwnTheirTokensAndChildren() throws Exception {
+    public void nodesOwnTheTokensNoChildHolds() throws Exception {
         ICommand c = parseOne(config(true), "(assert (and x (! y :named n)))");
-        Assert.assertEquals(List.of("(|", "assert|", "node (and x (! y :named n))", ")|"), elements((IPos.IPosable) c));
+        Assert.assertEquals(List.of("(|", "assert|", ")|"), elements((IPos.IPosable) c));
         IExpr.IFcnExpr and = (IExpr.IFcnExpr) ((C_assert) c).expr();
-        Assert.assertEquals(List.of("(| ", "and|", "x| ", "node (! y :named n)", ")|"), elements(and));
+        Assert.assertEquals(List.of("(| ", "and|", "x| ", ")|"), elements(and));
         IExpr.IAttributedExpr named = (IExpr.IAttributedExpr) and.args().get(1);
-        Assert.assertEquals(List.of("(| ", "!|", "y| ", "node :named n", ")|"), elements(named));
+        Assert.assertEquals(List.of("(| ", "!|", "y| ", ")|"), elements(named));
+    }
+
+    /** An edited tree prints its new children; the rest keeps its source text and comments */
+    @Test
+    public void anEditedTreePrintsItsNewChildren() throws Exception {
+        SMT.Configuration config = config(true);
+        String text = "(assert (and  x ; c\n   (f y)\n ))";
+        IExpr.IFactory f = config.exprFactory;
+
+        C_assert c1 = (C_assert) parseOne(config, text);
+        ((IExpr.IFcnExpr) c1.expr()).args().set(0, f.symbol("z"));
+        Assert.assertEquals("(assert (and z ; c\n   (f y)\n ))", SourcePrinter.write(config, c1));
+
+        // a replaced child's leading trivia (here a comment) goes with it
+        C_assert c = (C_assert) parseOne(config, text);
+        IExpr.IFcnExpr and2 = (IExpr.IFcnExpr) c.expr();
+        and2.args().set(1, f.fcn(f.symbol("g"), f.numeral(1), f.numeral(2)));
+        Assert.assertEquals("(assert (and  x (g 1 2)\n ))", SourcePrinter.write(config, c));
+
+        // a parsed node moved into a node built in code prints without its leading trivia
+        C_assert c3 = (C_assert) parseOne(config, text);
+        IExpr.IFcnExpr and3 = (IExpr.IFcnExpr) c3.expr();
+        IExpr built = f.fcn(f.symbol("or"), and3.args().get(1), f.symbol("w"));
+        and3.args().set(1, built);
+        Assert.assertEquals("(assert (and  x (or (f y) w)\n ))", SourcePrinter.write(config, c3));
+
+        // more arguments than the source had
+        C_assert c4 = (C_assert) parseOne(config, text);
+        IExpr.IFcnExpr and4 = (IExpr.IFcnExpr) c4.expr();
+        and4.args().add(f.symbol("v"));
+        Assert.assertEquals("(assert (and  x ; c\n   (f y) v\n ))", SourcePrinter.write(config, c4));
+
+        // fewer
+        C_assert c5 = (C_assert) parseOne(config, text);
+        ((IExpr.IFcnExpr) c5.expr()).args().remove(1);
+        Assert.assertEquals("(assert (and  x\n ))", SourcePrinter.write(config, c5));
     }
 
     @Test
     public void tokensOfPlainListsBelongToTheEnclosingNode() throws Exception {
         ICommand c = parseOne(config(true), "(declare-fun f (Int Int) Bool)");
-        Assert.assertEquals(List.of("(|", "declare-fun|", "f| ", "(| ", "node Int", "node Int", ")|", "node Bool", ")|"),
+        Assert.assertEquals(List.of("(|", "declare-fun|", "f| ", "(| ", ")|", ")|"),
                 elements((IPos.IPosable) c));
     }
 
@@ -218,7 +251,7 @@ public class SourceTokensTests {
         SMT.Configuration config = config(false);
         config.log.clearListeners();
         Parser p = new Parser(config, config.smtFactory.createSource("(assert (f x) junk)", null));
-        Assert.assertTrue(p.parseCommand().sourceElements().stream().allMatch(e -> e instanceof org.smtlib.sexpr.ILexToken));
+        Assert.assertTrue(((ErrorCommand) p.parseCommand()).elements().stream().allMatch(e -> e instanceof org.smtlib.sexpr.ILexToken));
     }
 
     @Test

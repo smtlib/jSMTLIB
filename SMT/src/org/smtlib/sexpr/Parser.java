@@ -359,9 +359,8 @@ public class Parser extends Lexer implements IParser {
         if (skipped.isEmpty()) return null;
         IPos first = position(skipped.get(0));
         IPos last = position(skipped.get(skipped.size() - 1));
-        ErrorCommand c = new ErrorCommand();
+        ErrorCommand c = new ErrorCommand(skipped);
         c.setPos(new Pos(first.charStart(), last.charEnd(), first.source()));
-        c.setSourceElements(List.copyOf(skipped));
         return c;
     }
 
@@ -1239,6 +1238,12 @@ public class Parser extends Lexer implements IParser {
             }
         }
         return attributes;
+    }
+
+    /** Positions node from lp through rp and returns it, so that it holds the tokens between them that no
+     *  child holds; for a command's parse method that builds a node of its own (#92) */
+    public <T extends IPos.IPosable> T setPos(T node, ILexToken lp, ILexToken rp) {
+        return setPos(node, pos(lp.pos().charStart(), rp.pos().charEnd()));
     }
 
     /** Parses a left parenthesis, returning null and emitting an error message

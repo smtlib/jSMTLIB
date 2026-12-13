@@ -19,14 +19,15 @@ public interface IPos {
         /** Setting the textual position*/
         void setPos(/*@Nullable*//*@ReadOnly*/IPos pos);
 
-        /** For a node parsed with SMT.Configuration.sourceTokens set, its own lexical tokens (the
-         *  parenthesis, keyword and other tokens of its syntax that no child node owns) and its child
-         *  nodes that own tokens, in source order; null for a node not built that way (#92). A leaf
-         *  atom is itself a token and has none. */
-        default /*@Nullable*/ java.util.List<Object> sourceElements() { return null; }
+        /** For a node parsed with SMT.Configuration.sourceTokens set, the lexical tokens within it that
+         *  no child node holds, in source order: its parentheses and keywords, with the leaf atoms that
+         *  are its direct children; null for a node not built that way (#92). Its children are its
+         *  fields, so an edit that replaces a child cannot leave these out of date. A leaf atom is
+         *  itself a token and has none. */
+        default /*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> sourceTokens() { return null; }
 
-        /** Sets the value of sourceElements(); ignored by a class that does not keep them */
-        default void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) {}
+        /** Sets the value of sourceTokens(); ignored by a class that does not keep them */
+        default void setSourceTokens(/*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> tokens) {}
     }
 
     /** Returns the source object containing the characters */

@@ -14,6 +14,7 @@ import org.junit.runners.Parameterized.Parameters;
 import org.junit.runners.ParameterizedWithNames;
 import org.smtlib.ICommand;
 import org.smtlib.INode;
+import org.smtlib.IVisitor;
 import org.smtlib.IParser;
 import org.smtlib.IPos;
 import org.smtlib.SMT;
@@ -100,28 +101,26 @@ public class SourceRoundTripTests {
         }
     }
 
-    /** A node that owns tokens prints as the text of its position, as does each of its tokens that
-     *  is a node (a leaf atom); then its child nodes, recursively */
+    /** Each node printed (a parsed comment and each leaf atom included) prints as the text of its position */
     private void checkNodes(SMT.Configuration config, String text, Object node) {
-        if (!(node instanceof IPos.IPosable n) || node instanceof ILexToken) return;
-        // a parsed comment owns no tokens: it prints as the text of its position
-        if (node instanceof ICommand.Icomment) {
-            Assert.assertEquals(text.substring(n.pos().charStart(), n.pos().charEnd()), SourcePrinter.write(config, (INode) node));
-            return;
-        }
-        List<Object> elements = n.sourceElements();
-        Assert.assertNotNull("no source elements: " + node, elements);
-        IPos p = n.pos();
-        Assert.assertEquals(text.substring(p.charStart(), p.charEnd()), SourcePrinter.write(config, (INode) node));
-        for (Object o : elements) {
-            if (o instanceof ILexToken t) {
-                if (o instanceof INode leaf) {
-                    IPos q = t.pos();
-                    Assert.assertEquals(text.substring(q.charStart(), q.charEnd()), SourcePrinter.write(config, leaf));
+        if (!(node instanceof INode root)) return;
+        List<INode> nodes = new java.util.ArrayList<>();
+        try {
+            new SourcePrinter(config, new java.io.StringWriter()) {
+                @Override
+                protected Void visitNode(INode e, Visit printer) throws IVisitor.VisitorException {
+                    nodes.add(e);
+                    return super.visitNode(e, printer);
                 }
-            } else {
-                checkNodes(config, text, o);
-            }
+            }.print(root);
+        } catch (IVisitor.VisitorException e) {
+            throw new AssertionError(e);
         }
-    }
-}
+        for (INode n : nodes) {
+            // a node the parser did not position would hold none of its tokens
+            Assert.assertTrue("not positioned: " + n, n instanceof IPos.IPosable pp && pp.pos() != null);
+            IPos.IPosable pn = (IPos.IPosable) n;
+            IPos p = pn.pos();
+            Assert.assertEquals(text.substring(p.charStart(), p.charEnd()), SourcePrinter.write(config, n));
+        }
+    }}

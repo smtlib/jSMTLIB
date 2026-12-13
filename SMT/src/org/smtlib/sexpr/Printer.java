@@ -593,12 +593,30 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(ICommand.Ideclare_fun e) throws IVisitor.VisitorException {
+        // the experimental (--relax) forms: "f (S*) R attribute*" and "par (P+) (f S* R attribute*)"
         return printCommand(e, () -> {
-            e.symbol().accept(this);
-            space();
-            list(e.argSorts(), x -> x.accept(this));
+            List<ISort.IParameter> params = e.parameters();
+            if (params != null) {
+                atom("par"); space();
+                list(params, x -> x.accept(this));
+                space(); open();
+                e.symbol().accept(this);
+                for (ISort sort: e.argSorts()) {
+                    space();
+                    sort.accept(this);
+                }
+            } else {
+                e.symbol().accept(this);
+                space();
+                list(e.argSorts(), x -> x.accept(this));
+            }
             space();
             e.resultSort().accept(this);
+            for (IExpr.IAttribute<?> a: e.attributes()) {
+                space();
+                a.accept(this);
+            }
+            if (params != null) close();
         });
     }
 
