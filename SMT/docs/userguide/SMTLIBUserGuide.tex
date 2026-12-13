@@ -373,9 +373,10 @@ Sometimes in interactive mode, the parser has difficulty recovering from an erro
 secondary prompt {\tt ...>}) that it is in the middle of parsing a command. To forcibly reset the parser to
 the beginning of a command, type a control-X.
 
-In interactive mode, an end-of-input indication (a quick pseudo-exit command) can be input with either a
-control-D or control-Z character.  Whether these are received and acted on by jSMTLIB may depend on your
-operating system and shell.
+In interactive mode, ending the input acts as a quick pseudo-exit command. The terminal, not jSMTLIB,
+recognizes the end-of-input key: control-D at the start of a line in a Unix terminal, control-Z then
+Enter in a Windows console. A control-D character that reaches jSMTLIB itself, as from a file, is an
+invalid character like any other.
 
 \paragraph{Redirected input.} Input to standard-in can also be supplied by redirection from a file:
 \boxedexample{

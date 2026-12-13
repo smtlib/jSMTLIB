@@ -1751,7 +1751,7 @@ public class SMT {
         out.println("    using the command: java -jar jSMTLIB.jar ");
         out.println("The command-line arguments are typical options and files.");
         out.println("If no files are present, commands are read from standard input");
-        out.println("    until a control-D is read, indicating end of input.");
+        out.println("    until the end of input (control-D in a Unix terminal).");
         out.println("If files are listed on the command-line they are processed");
         out.println("    after all options are read and in the order the files are listed.");
         out.println("A file named - is standard input, read as a file: no prompts, and pipelined");
