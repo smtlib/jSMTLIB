@@ -167,39 +167,23 @@ public class Parser extends Lexer implements IParser {
         return e != null ? e : command;
     }
 
-    /** At the top level (not within another command), if a comment begins the next line (after white
-     *  space), returns it as a C_comment, whose leading
-     *  trivia is that white space and whose trailing trivia is its line break; else null. A comment after
-     *  a command on the same line is that command's trailing trivia, and comments after the last command
-     *  are the end of input's leading trivia. */
+    /** At the top level (not within another command), if a comment comes next (after white space),
+     *  returns it as a C_comment, whose leading trivia is that white space and whose trailing trivia is
+     *  its line break; else null. It is read without looking past its line. A comment after a command on
+     *  the same line is that command's trailing trivia. */
     private /*@Nullable*/ Command parseComment() throws IOException {
-        ILexToken t;
-        try {
-            t = peekToken();
-        } catch (ParserException e) {
-            return null; // reported when parseOne reads it
-        }
-        if (sourceEntries != null || t.isEOD() || !(t.pos() instanceof Lexer.TokenPos tp) || tp.source() == null) return null;
-        CharSequence cs = tp.source().chars();
-        int start = tp.triviaStart;
-        int end = tp.charStart();
-        // the trivia is white space and comments, so the first ';' begins a comment
-        int i = start;
-        while (i < end && cs.charAt(i) != ';') i++;
-        if (i == end) return null;
-        int e = i;
-        while (e < end && cs.charAt(e) != '\n' && cs.charAt(e) != '\r') e++;
-        int after = e;
-        if (after < end && cs.charAt(after) == '\r') after++;
-        if (after < end && cs.charAt(after) == '\n') after++;
+        if (sourceEntries != null) return null;
+        int[] c = scanCommentLine();
+        if (c == null) return null;
+        int start = c[0], i = c[1], e = c[2];
+        CharSequence cs = source().chars();
         // its text, forwarded to a solver, keeps the line's indentation
         int line = i;
         while (line > start && cs.charAt(line - 1) != '\n' && cs.charAt(line - 1) != '\r') line--;
-        org.smtlib.command.C_comment c = new org.smtlib.command.C_comment(cs.subSequence(line, e).toString());
-        c.setPos(new Lexer.TokenPos(start, i, e, tp.source()));
-        c.setTrailingEnd(after);
-        tp.triviaStart = after;
-        return c;
+        org.smtlib.command.C_comment comment = new org.smtlib.command.C_comment(cs.subSequence(line, e).toString());
+        comment.setPos(new Lexer.TokenPos(start, i, e, source()));
+        comment.setTrailingEnd(c[3]);
+        return comment;
     }
 
     /** Parses the next command, or returns null if there is none; the input consumed that is not in
@@ -239,7 +223,11 @@ public class Parser extends Lexer implements IParser {
                             peekToken(),
                             "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a #");
                     if (reported.getMessage() != null) smtConfig.log.logError(smtConfig.responseFactory.error(reported.pos(), reported.getMessage()));
-                    if (recoverByLine()) return null;
+                    if (recoverByLine()) {
+                        // consumed, so it is the ErrorCommand; the caller discards the rest of the line
+                        getToken();
+                        return null;
+                    }
                     // Skip to the next LP, matching old null-return behavior -- but log
                     // how many tokens were skipped, for debuggability.
                     int skipped = 0;

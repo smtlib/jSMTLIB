@@ -754,19 +754,6 @@ public class SMT {
     protected boolean pipelineInput = false;
 
 
-    /** Whether the input is exhausted; an AbortInputException met while looking ahead discards the
-     *  partial input */
-    private boolean atEnd(IParser p) throws IOException, ParserException {
-        while (true) {
-            try {
-                return p.isEOD();
-            } catch (AbortInputException e) {
-                smtConfig.log.logOut("Input aborted");
-                smtConfig.topLevel = true;
-            }
-        }
-    }
-
     /** The solver while it executes a command, else null */
     private volatile /*@Nullable*/ ISolver executing = null;
 
@@ -868,9 +855,9 @@ public class SMT {
 
     /** The commands runCommands executes, with what it needs to know of how they were read */
     private interface CommandSource {
-        /** The next command, or null after a parse error */
+        /** The next command (an ICommand.Ierror for input that did not parse), or null at the end of input;
+         *  it is read without looking ahead past it */
         /*@Nullable*/ ICommand next() throws IOException, ParserException;
-        boolean atEnd() throws IOException, ParserException;
         /** Whether the command just returned had a syntax error; whether one was an invalid character */
         boolean hasError();
         boolean hasLexicalError();
@@ -878,8 +865,8 @@ public class SMT {
         IResponse lastError();
         /** Skips the rest of the current input line (interactive --abort) */
         void abortLine() throws IOException;
-        /** At the end of input, the white space and comments after the last command and any
-         *  end-of-input character; else empty */
+        /** At the end of input, the white space after the last command or comment, and any end-of-input
+         *  character; else empty */
         String endText() throws IOException, ParserException;
     }
 
@@ -892,9 +879,6 @@ public class SMT {
         }
         @Override public ICommand next() throws IOException, ParserException {
             return p.parseCommand();
-        }
-        @Override public boolean atEnd() throws IOException, ParserException {
-            return SMT.this.atEnd(p);
         }
         @Override public boolean hasError() {
             return p.commandHasError();
@@ -923,10 +907,7 @@ public class SMT {
             this.commands = commands;
         }
         @Override public ICommand next() {
-            return commands[next++];
-        }
-        @Override public boolean atEnd() {
-            return next >= commands.length;
+            return next < commands.length ? commands[next++] : null;
         }
         @Override public boolean hasError() {
             return false;
@@ -979,12 +960,13 @@ public class SMT {
         try {
             IResponse result = null;
             ICommand command = null;
-            while (!(command instanceof ICommand.Iexit) && !p.atEnd()) {
+            while (!(command instanceof ICommand.Iexit)) {
                 try {
                     command = p.next();
+                    if (command == null) break;
                     // Input that did not parse: the parser has reported it; --print prints it
-                    if (command == null || command instanceof ICommand.Ierror) {
-                        if (command != null && smtConfig.print != null) printCommand(command);
+                    if (command instanceof ICommand.Ierror) {
+                        if (smtConfig.print != null) printCommand(command);
                         retcode = 1;
                         if (abortMode) {
                             if (!smtConfig.interactive) {

@@ -523,6 +523,44 @@ public class Lexer implements ILexer {
         }
     }
 
+    /** If the next input, after white space, is a comment, reads it through its line break and returns
+     *  {where the white space begins, where the comment begins, where it ends, where its line break ends};
+     *  else returns null, having consumed nothing. Reads no further than the comment's line, so it does
+     *  not wait for more interactive input (#92). */
+    public /*@Nullable*/ int[] scanCommentLine() throws IOException {
+        try {
+            int start, stop;
+            TokenPos tp = null;
+            if (nextToken != null) {
+                if (!(nextToken.pos() instanceof TokenPos p)) return null;
+                tp = p;
+                start = tp.triviaStart;
+                stop = tp.charStart();
+            } else {
+                start = matcher.regionStart();
+                stop = csr.length();
+            }
+            int i = start;
+            while (i < stop && hasChar(i) && Character.isWhitespace(csr.charAt(i))) i++;
+            if (!(i < stop && charIs(i, ';'))) return null;
+            int e = i;
+            while (e < stop && hasChar(e) && !charIs(e, '\n') && !charIs(e, '\r')) e++;
+            int after = e;
+            if (after < stop && charIs(after, '\r')) {
+                after++;
+                if (after < stop && charIs(after, '\n')) after++;
+            } else if (after < stop && charIs(after, '\n')) {
+                after++;
+            }
+            if (tp != null) tp.triviaStart = after;
+            else matcher.region(after, csr.length());
+            lineDone = endsLine(after);
+            return new int[]{start, i, e, after};
+        } catch (RuntimeException ex) {
+            throw readFailure(ex);
+        }
+    }
+
     /** Whether there is a character at the given index */
     private boolean hasChar(int index) {
         try {

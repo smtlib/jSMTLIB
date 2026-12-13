@@ -79,9 +79,11 @@ public class CommentAsCommandBugTest {
     public void trailingCommentAtEndOfScriptPrintsWithANewline() throws Exception {
         Parser p = parserFor("(exit)\n; trailing, nothing follows");
         Assert.assertTrue(p.parseCommand() instanceof ICommand.Iexit);
-        Assert.assertNull("a comment is not parsed as a command", p.parseCommand());
-        Assert.assertTrue(p.isEOD());
-        String text = p.peekToken().leadingTrivia().strip();
+        // a comment after the last command is a command too: it is read without looking ahead
+        ICommand comment = p.parseCommand();
+        Assert.assertTrue(comment instanceof ICommand.Icomment);
+        Assert.assertNull(p.parseCommand());
+        String text = ((ICommand.Icomment) comment).text().strip();
         Assert.assertEquals("; trailing, nothing follows", text);
 
         // The source text has no trailing newline after "follows" -- write() must still

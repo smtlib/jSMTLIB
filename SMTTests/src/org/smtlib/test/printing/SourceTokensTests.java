@@ -192,7 +192,7 @@ public class SourceTokensTests {
     public void ownLineCommentIsACommand() throws Exception {
         String text = "; a\n\n  ; b\n(push 1) ; c\n(pop 1)\n; d\n";
         for (boolean tokens : new boolean[] { true, false }) {
-            Assert.assertEquals(List.of("; a", "; b", "(push 1)", "(pop 1)"), calls(config(tokens), text));
+            Assert.assertEquals(List.of("; a", "; b", "(push 1)", "(pop 1)", "; d"), calls(config(tokens), text));
         }
         SMT.Configuration config = config(true);
         config.log.clearListeners();
@@ -275,16 +275,17 @@ public class SourceTokensTests {
     public void commentCommandPrintsItsLeadingTriviaAfterSource() throws Exception {
         SMT.Configuration config = config(true);
         String text = "(check-sat) ; same\n\n; one\n";
-        ICommand c = parseOne(config, text);
-        C_comment comment = new C_comment("; one\n");
-        int end = text.length();
-        comment.setPos(new org.smtlib.sexpr.Lexer.TokenPos(c.pos().charEnd(), end - 6, end, c.pos().source()));
+        List<ICommand> parsed = SourceTokens.parse(config, text).commands();
+        Assert.assertEquals(2, parsed.size());
+        ICommand c = parsed.get(0);
+        ICommand comment = parsed.get(1);
         StringWriter w = new StringWriter();
-        SourcePrinter sp = new SourcePrinter(config, w);
+        SourcePrinter sp = new SourcePrinter(config, w, true);
         sp.print(c);
         sp.print(comment);
         Assert.assertEquals(text, w.toString());
-        Assert.assertEquals("; one\n", SourcePrinter.write(config, comment));
+        // its line break is its trailing trivia
+        Assert.assertEquals("; one", SourcePrinter.write(config, comment));
     }
 
     /** "text|trailing trivia" for each command of text, error commands included */
@@ -303,7 +304,7 @@ public class SourceTokensTests {
                 trailing("(check-sat) ; same\n\n; lead\n(push 1)  (pop 1)\n(exit)"));
         Assert.assertEquals(List.of("(check-sat)|\r\n", "(exit)|\r\n"), trailing("(check-sat)\r\n(exit)\r\n"));
         Assert.assertEquals(List.of("(exit)| ; end"), trailing("(exit) ; end"));
-        Assert.assertEquals(List.of("(exit)|\n"), trailing("(exit)\n; tail\n"));
+        Assert.assertEquals(List.of("(exit)|\n", "; tail|\n"), trailing("(exit)\n; tail\n"));
         Assert.assertEquals(List.of("(assert x y)| ; c\n", "(exit)|"), trailing("(assert x y) ; c\n(exit)"));
         // a vertical tab is not white space: it ends the trailing trivia
         Assert.assertEquals(List.of("(check-sat)| ", "(exit)|"), trailing("(check-sat) \u000B\n(exit)"));
