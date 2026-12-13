@@ -770,13 +770,10 @@ public class Utils {
      *
      * @param name
      *            the name of the theory
-     * @param path
-     *            the directory path in which theory files are stored
      * @return the parsed ITheory
      * @throws SMTLIBException if an error occurs
      */
-    // FIXME Fix the use of path here - it actually is used only for error messages and should not be null
-    public ITheory findTheory(String name, /* @Nullable */ String path) throws SMTLIBException {
+    public ITheory findTheory(String name) throws SMTLIBException {
         ISource source;
         try (var input = openLogicStream(name, null)) {
             SMT.Configuration config = smtConfig.clone();
@@ -796,16 +793,13 @@ public class Utils {
             if (verErr != null) throw new SMTLIBException(verErr);
             return th;
         } catch (IParser.ParserException e) {
-            throw new SMTLIBException(smtConfig.log.logError(smtConfig.responseFactory.error(
-                    e.pos(), "Failed to parse the theory file " + name + " in " + path
-                            + ": " + e)));
+            throw new SMTLIBException(smtConfig.responseFactory.error(
+                    e.pos(), "Failed to parse the theory file " + name + ": " + e.getMessage()));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {
-            throw new SMTLIBException(smtConfig.log.logError(smtConfig.responseFactory.error(
-                    null, "Failed to read the theory file " + name + " in " + path
-                            + ": " + e)));
-        } finally {
+            throw new SMTLIBException(smtConfig.responseFactory.error(
+                    null, "Failed to read the theory file " + name + ": " + e));
         }
     }
 
@@ -843,7 +837,7 @@ public class Utils {
             SymbolTable symTable) {
         ITheory th = null;
         try {
-            th = findTheory(theoryName, smtConfig.logicPath);
+            th = findTheory(theoryName);
         } catch (SMTLIBException e) {
             return e.errorResponse;
         }
@@ -893,7 +887,7 @@ public class Utils {
                 smtConfig.relax = true;
                 ITheory th;
                 try {
-                    th = findTheory(theoryName.value(), smtConfig.logicPath);
+                    th = findTheory(theoryName.value());
                 } catch (SMTLIBException e) {
                     return e.errorResponse;
                 } finally {
