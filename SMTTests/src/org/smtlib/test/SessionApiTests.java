@@ -152,6 +152,55 @@ public class SessionApiTests {
         Assert.assertTrue(session.handles().isEmpty());
     }
 
+    // :smt-lib-version and settings (#207); define-const is new in 2.7
+
+    private static void assertNeeds27(RunResult r) {
+        Assert.assertEquals(r.errors().toString(), 1, r.errors().size());
+        Assert.assertTrue(r.errors().get(0).errorMsg(), r.errors().get(0).errorMsg().contains("requires SMT-LIB V2.7"));
+    }
+
+    @Test
+    public void setInfoVersionAppliesToLaterCommands() throws Exception {
+        try (SolverHandle h = session.start("test")) {
+            RunResult r = h.run("(set-info :smt-lib-version 2.6)(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            assertNeeds27(r);
+        }
+        try (SolverHandle h = session.start("test")) {
+            IExpr.IFactory f = session.exprs();
+            Assert.assertFalse(h.set_info(f.keyword(":smt-lib-version"), f.decimal("2.6")).isError());
+            RunResult r = h.run("(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            assertNeeds27(r);
+        }
+    }
+
+    @Test
+    public void resetForgetsTheVersion() throws Exception {
+        try (SolverHandle h = session.start("test")) {
+            RunResult r = h.run("(set-info :smt-lib-version 2.6)(reset)(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            Assert.assertEquals(r.errors().toString(), 0, r.exitCode());
+        }
+        try (SolverHandle h = session.start("test")) {
+            h.run("(set-info :smt-lib-version 2.6)", null, false, null);
+            Assert.assertFalse(h.reset().isError());
+            RunResult r = h.run("(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            Assert.assertEquals(r.errors().toString(), 0, r.exitCode());
+        }
+    }
+
+    @Test
+    public void handlesDoNotShareScriptSettings() throws Exception {
+        IExpr.IFactory f = session.exprs();
+        try (SolverHandle h1 = session.start("test")) {
+            RunResult r1 = h1.run("(set-info :smt-lib-version 2.6)(set-option :print-success false)", null, false, null);
+            Assert.assertEquals(r1.errors().toString(), 0, r1.exitCode());
+            try (SolverHandle h2 = session.start("test")) {
+                Assert.assertEquals("true", session.printer().toString(h2.get_option(f.keyword(":print-success"))));
+                RunResult r2 = h2.run("(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+                Assert.assertEquals(r2.errors().toString(), 0, r2.exitCode());
+            }
+        }
+    }
+
     // Parsing
 
     @Test

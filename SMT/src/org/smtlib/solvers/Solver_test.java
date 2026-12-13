@@ -53,6 +53,9 @@ public class Solver_test implements ISolver {
     /** The value of {@code smtConfig.nosuccess} when the solver started */
     protected boolean nosuccessAtStart;
 
+    /** The SMT-LIB version when the solver started */
+    protected SMT.Configuration./*@Nullable*/ SMTLIB smtlibAtStart;
+
     /** The output channels when the solver started */
     protected java.io.PrintStream outAtStart, diagAtStart;
 
@@ -61,6 +64,7 @@ public class Solver_test implements ISolver {
      *  error if a --set-option option is rejected, else null. */
     protected /*@Nullable*/ IResponse applyStartupSettings() {
         smtConfig.nosuccess = nosuccessAtStart;
+        smtConfig.smtlib = smtlibAtStart;
         smtConfig.log.setChannels(outAtStart, diagAtStart);
         if (smtConfig.seed != 0) options.put(Utils.RANDOM_SEED, smtConfig.exprFactory.numeral(smtConfig.seed));
         return smtConfig.applySetOptions(this);
@@ -112,6 +116,7 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse start() {
         nosuccessAtStart = smtConfig.nosuccess;
+        smtlibAtStart = smtConfig.smtlib;
         outAtStart = smtConfig.log.getOut();
         diagAtStart = smtConfig.log.getDiag();
         assertionSetStack.add(0,new LinkedList<IExpr>());
@@ -474,6 +479,7 @@ public class Solver_test implements ISolver {
         String invalid = Utils.invalidSetInfoValue(key, value);
         if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         infos.put(key.value(),value);
+        smtConfig.noteSetInfo(key, value);
         return smtConfig.responseFactory.success();
     }
 
