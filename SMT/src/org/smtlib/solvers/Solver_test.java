@@ -473,9 +473,6 @@ public class Solver_test implements ISolver {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
         if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
-        if (!Utils.setInfoKeywords.contains(key.value())) {
-            smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
-        }
         infos.put(key.value(),value);
         return smtConfig.responseFactory.success();
     }

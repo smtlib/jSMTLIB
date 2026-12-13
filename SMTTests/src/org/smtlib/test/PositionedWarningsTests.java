@@ -63,9 +63,10 @@ public class PositionedWarningsTests {
         }
     }
 
+    /** A nonstandard set-info attribute is accepted silently, as by a compliant solver (#207) */
     @Test public void nonstandardSetInfo() {
         Recorder r = run("--text", "(set-info :foo 1)");
-        Assert.assertEquals(List.of(":foo is not a standard set-info attribute @ :foo"), r.warnings);
+        Assert.assertEquals(List.of(), r.warnings);
         Assert.assertEquals(List.of(), r.diags);
     }
 
