@@ -24,8 +24,10 @@ import org.smtlib.SMT;
  * fields; where Printer writes a parenthesis or keyword of a node with sourceTokens (see
  * SMT.Configuration.sourceTokens), the node's next such token is printed instead, with its leading
  * white space and comments. A leaf token prints its source text. So an edited tree prints its new
- * children, and a node built in code is laid out as Printer lays it out. A token's leading white space and comments are printed only when the output before it
- * is source text, so a parsed node inside a node built in code is printed without them.
+ * children, and a node built in code is laid out as Printer lays it out. A token's leading white space and
+ * comments are printed when the output before it is source text, or when it is in place in a node already
+ * printing from source; so a parsed node inside a node built in code is printed without them. Positions are
+ * used only to read source text: they refer to where each token came from, not to where it is printed.
  * The Trivia option selects which of a token's leading white space and comments are printed. With COMMENTS
  * or NOTRIVIA, what {@link #print} prints is laid out (see {@link Layout}) in the given width and indentation.
  * Printer itself never prints source text, so the solver translators that extend it cannot.

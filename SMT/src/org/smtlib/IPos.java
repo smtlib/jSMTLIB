@@ -6,14 +6,16 @@
 package org.smtlib;
 
 /** This is an interface that supplies information about a range in textual position within
- * a source of characters.
+ * a source of characters. A node's position is where it came from: it stays the same when the tree is
+ * edited or copied, so it is not the node's place in text printed from the edited tree (reparse that
+ * text for positions in it). A node built in code has none.
  * @author David R. Cok
  */
 public interface IPos {
 
     /** This interface identifies classes that can have their position set */
     static public interface IPosable {
-        /** Textual position of this object */
+        /** Textual position of this object: where it came from (see IPos), or null */
         /*@Nullable*//*@ReadOnly*/IPos pos();
 
         /** Setting the textual position*/
