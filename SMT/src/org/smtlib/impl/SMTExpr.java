@@ -745,6 +745,9 @@ public abstract class SMTExpr implements IExpr {
         public String value() { return this.message; }
 
         @Override
+        public boolean isError() { return true; }
+
+        @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
 
     }

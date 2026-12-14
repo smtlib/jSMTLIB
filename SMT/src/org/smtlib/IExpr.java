@@ -429,7 +429,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
 
     /** This interface represents an error, e.g. a parsing error that is part of a larger
      * expression.  Using an error expression as a sub-expression allows further error
-     * checking to be performed.
+     * checking to be performed. It is an error to type-check, print or execute one (#116).
      */
     static public interface IError extends IExpr {
         /** Returns an informational message about the error */

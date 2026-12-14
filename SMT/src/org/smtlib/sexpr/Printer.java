@@ -84,8 +84,14 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             expr.accept(newPrinter(sw));
             return sw.toString();
         } catch (IVisitor.VisitorException e) {
-            return "<<ERROR: " + e.getMessage() + ">>";
+            return errorText(smtConfig, e);
         }
+    }
+
+    /** The text for a node that cannot be printed: (:error "message"), an S-expression that is neither a
+     *  term nor a command, so no solver accepts it (#116) */
+    static public String errorText(SMT.Configuration smtConfig, IVisitor.VisitorException e) {
+        return "(:error " + smtConfig.utils.quote(String.valueOf(e.getMessage())) + ")";
     }
 
     /** Writes the given expression and outputs as a String, following the given
@@ -96,7 +102,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             e.accept(new Printer(smtConfig, w));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return errorText(smtConfig, ex);
         }
     }
 
@@ -204,10 +210,8 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /*@Nullable*/
     @Override
     public Void visit(org.smtlib.IExpr.IError e) throws IVisitor.VisitorException {
-        append("(error ");
-        append(smtConfig.utils.quote(e.value()));
-        append(")");
-        return null;
+        // no SMT-LIB text: printing one would send it to a solver (#116)
+        throw new VisitorException(e.pos(), "An error node has no SMT-LIB text: " + e.value());
     }
 
     @Override
@@ -527,6 +531,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
                     ex);
         } catch (InvocationTargetException ex) {
+            if (ex.getTargetException() instanceof IVisitor.VisitorException ve) throw ve;
             throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
                     ex.getTargetException());
         } catch (NoSuchMethodException ex) {

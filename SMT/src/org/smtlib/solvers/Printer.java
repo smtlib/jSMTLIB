@@ -41,7 +41,7 @@ public class Printer extends org.smtlib.sexpr.Printer {
             e.accept(new Printer(smtConfig, w));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return org.smtlib.sexpr.Printer.errorText(smtConfig, ex);
         }
     }
 
