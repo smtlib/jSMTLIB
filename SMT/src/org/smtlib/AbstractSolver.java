@@ -289,15 +289,9 @@ public class AbstractSolver implements ISolver {
     /** Answers a set-option of :print-success locally (it is never sent), else returns null */
     public IResponse checkPrintSuccess(SMT.Configuration smtConfig,IKeyword key, IAttributeValue value) {
         if (Content.same(key, printSuccess)) {
-            // C_set_option.parse() already rejects this eagerly for any text-driven
-            // script -- but this method is also reachable directly via
-            // smtConfig.commandFactory.set_option(key,value), which bypasses that
-            // parse-time check entirely (see issue #41), so a value that isn't literally
-            // true/false can't just be assumed to be "false" the way the previous
-            // !value.toString().equals("true") check silently did.
-            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
-                return smtConfig.responseFactory.error(value.pos(), "The value of the " + key.value() + " option must be 'true' or 'false'");
-            }
+            // a C_set_option can't hold a wrongly typed value, but ISolver.set_option can be given one (#41, #174)
+            String invalid = Utils.invalidOptionValue(key, value);
+            if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
             smtConfig.nosuccess = Content.is(value, Utils.FALSE);
             return successOrEmpty(smtConfig);
         }
@@ -1363,13 +1357,25 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#push(int) */
     @Override
     public IResponse push(int number) {
+        if (number < 0) return negativeCount(number);
         return sendChange(StackChange.PUSH, smtConfig.commandFactory.push(smtConfig.exprFactory.numeral(number)));
     }
 
     /** @see org.smtlib.ISolver#pop(int) */
     @Override
     public IResponse pop(int number) {
+        if (number < 0) return negativeCount(number);
         return sendChange(StackChange.POP, smtConfig.commandFactory.pop(smtConfig.exprFactory.numeral(number)));
+    }
+
+    /** The error for a negative push or pop count, which only the API can give (#174) */
+    protected IResponse negativeCount(int number) {
+        return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
+    }
+
+    /** The error for get_value() with no terms, which only the API can give (#174) */
+    protected IResponse noTerms() {
+        return smtConfig.responseFactory.error(org.smtlib.command.C_get_value.NO_TERMS);
     }
 
     /** @see org.smtlib.ISolver#assertExpr(IExpr) */
@@ -1812,6 +1818,7 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#get_value(IExpr... )*/
     @Override
     public IResponse get_value(IExpr... terms){
+        if (terms.length == 0) return noTerms();
         if (endedByTimeLimit) return smtConfig.responseFactory.timeout();
         String response = null;
         try {

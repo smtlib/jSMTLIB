@@ -434,6 +434,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (!logicSet) {
             return smtConfig.responseFactory.error("The logic must be set before a pop command is issued");
         }
+        if (number < 0) return negativeCount(number);
         if (number == 0) return  successOrEmpty(smtConfig);
         try {
             // No client-side bound check: z3-4.3 validates a pop count against its own stack
@@ -449,6 +450,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (!logicSet) {
             return smtConfig.responseFactory.error("The logic must be set before a push command is issued");
         }
+        if (number < 0) return negativeCount(number);
         if (number == 0) return recordChange(StackChange.PUSH, smtConfig.responseFactory.success());
         try {
             // Used to convert any push() error into success whenever !isWindows (issue #53),
@@ -723,6 +725,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** See get_model: z3 4.3 defaults :produce-models to true */
     @Override 
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         if (!Content.is(optionValue(Utils.PRODUCE_MODELS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-value command is only valid if :produce-models has been enabled");
         }

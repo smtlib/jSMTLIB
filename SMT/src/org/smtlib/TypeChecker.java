@@ -126,13 +126,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
         return true;
     }
 
-    /** Reports a binder with no variables; returns true if the list is empty */
-    protected boolean noVariables(List<?> list, String binder, IPos pos) {
-        if (!list.isEmpty()) return false;
-        error(pos, "At least one variable must be bound by " + binder);
-        return true;
-    }
-
     /** Utility method for printing an expression, using the default printer */
     protected String pr(IExpr e) {
         return smtConfig.defaultPrinter.toString(e);
@@ -447,7 +440,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(INumeral e) {
-        if (e.value().signum() < 0) error(e.pos(), "A numeral may not be negative: " + e.value());
         IFcnSort sort = symTable.lookup(0,NUMERAL_SYM);
         if (sort == null) error(e.pos(),"No sort specified for numeral");
         return save(e,sort == null ? null : sort.resultSort());
@@ -526,10 +518,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
             }
             if (mapSort != null) msg = "(" + name + " ...) is read as (@ " + name + " ...): " + msg;
             error(e.pos(),msg);
-            return null;
-        } else if (e.args().isEmpty()) {
-            // (c) for a constant c: an application must have at least one argument
-            error(e.pos(), "The function symbol " + name + " takes no arguments, so it is written without parentheses");
             return null;
         } else {
             return save(e,matchedResultSort);
@@ -777,7 +765,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ISort visit(IDecimal e) {
-        if (e.value().signum() < 0) error(e.pos(), "A decimal may not be negative: " + e.value().toPlainString());
         IFcnSort sort = symTable.lookup(0,DECIMAL_SYM);
         if (sort == null) result.add(smtConfig.responseFactory.error(e.pos(),"No sort specified for decimal literal"));
         return save(e,sort == null ? null : sort.resultSort());
@@ -1097,10 +1084,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
         namedFrames.addFirst(frame);
         try {
             resultSort = save(e,e.expr().accept(this));
-            if (e.attributes().isEmpty()) {
-                error(e.pos(), "An annotated term must have at least one attribute");
-                errors = true;
-            }
             for (IAttribute<?> a: e.attributes()) {
                 String name = a.keyword().value();
                 IResponse keyErr = keywordError(smtConfig, a.keyword());
@@ -1168,7 +1151,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(IForall e) throws IVisitor.VisitorException {
-        if (noVariables(e.parameters(), "forall", e.pos())) return null;
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
@@ -1198,7 +1180,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(IExists e) throws IVisitor.VisitorException {
-        if (noVariables(e.parameters(), "exists", e.pos())) return null;
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
@@ -1269,7 +1250,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
             error(e.pos(), "The lambda expression requires SMT-LIB " + SMTLIB.V27 + " or later");
             return null;
         }
-        if (noVariables(e.parameters(), "lambda", e.pos())) return null;
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
@@ -1306,7 +1286,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ILet e) throws IVisitor.VisitorException {
-        if (noVariables(e.bindings(), "let", e.pos())) return null;
         Map<String,Variable> newdecls = new HashMap<String,Variable>();
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
@@ -1358,11 +1337,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
         if (allCtors == null) {
             error(e.expr().pos(), "The scrutinee of a match expression must be of a datatype sort, but has sort "
                     + pr(scrutineeSort));
-            return null;
-        }
-
-        if (e.cases().isEmpty()) {
-            error(e.pos(), "A match expression must have at least one case");
             return null;
         }
 
@@ -1608,10 +1582,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
         } else if (cmd instanceof ICommand.Idefine_funs_rec) {
             requireVersion(smtConfig, SMT.Configuration.SMTLIB.V25, "define-funs-rec", errors);
             ICommand.Idefine_funs_rec c = (ICommand.Idefine_funs_rec)cmd;
-            if (c.declarations().size() != c.bodies().size())
-                errors.add(smtConfig.responseFactory.error(
-                    null, "The number of function declarations (" + c.declarations().size() +
-                    ") must equal the number of bodies (" + c.bodies().size() + ")"));
             for (IExpr.IFunctionDeclaration d : c.declarations()) {
                 if (!errors.isEmpty()) break;
                 validateUniqueDeclarations(smtConfig, d.parameters(), errors);
@@ -1632,21 +1602,12 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
         } else if (cmd instanceof ICommand.Ideclare_datatypes) {
             requireVersion(smtConfig, SMT.Configuration.SMTLIB.V26, "declare-datatypes", errors);
             ICommand.Ideclare_datatypes c = (ICommand.Ideclare_datatypes)cmd;
-            if (c.sortDeclarations().isEmpty()) {
-                errors.add(smtConfig.responseFactory.error(
-                    null, "Expected at least one sort declaration in declare-datatypes"));
-            } else if (c.sortDeclarations().size() != c.datatypes().size()) {
-                errors.add(smtConfig.responseFactory.error(
-                    null, "Number of sort declarations (" + c.sortDeclarations().size() +
-                    ") does not match number of datatype declarations (" + c.datatypes().size() + ")"));
-            } else {
-                for (IExpr.ISortDeclaration sd : c.sortDeclarations()) {
-                    validateUserId(smtConfig, sd.symbol(), errors);
-                    if (!errors.isEmpty()) break;
-                }
-                if (errors.isEmpty())
-                    validateDatatypeGroup(smtConfig, c.sortDeclarations(), c.datatypes(), errors);
+            for (IExpr.ISortDeclaration sd : c.sortDeclarations()) {
+                validateUserId(smtConfig, sd.symbol(), errors);
+                if (!errors.isEmpty()) break;
             }
+            if (errors.isEmpty())
+                validateDatatypeGroup(smtConfig, c.sortDeclarations(), c.datatypes(), errors);
         } else if (cmd instanceof ICommand.Idefine_sort) {
             ICommand.Idefine_sort c = (ICommand.Idefine_sort)cmd;
             validateUserId(smtConfig, c.sortSymbol(), errors);
@@ -1751,22 +1712,8 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
         for (IExpr.ISortDeclaration sd : sortDecls) deltaNames.add(sd.symbol().value());
 
         for (int i = 0; i < sortDecls.size(); i++) {
-            IExpr.ISortDeclaration sd = sortDecls.get(i);
             ISort.IDatatype dt = datatypes.get(i);
-            String name = sd.symbol().value();
-
-            // Arity-par consistency
-            int k = sd.arity().intValue();
             List<IExpr.ISymbol> params = dt.symbols();
-            int actualParams = (params == null) ? 0 : params.size();
-            if (k != actualParams) {
-                errors.add(smtConfig.responseFactory.error(
-                    sd.symbol().pos(),
-                    "Arity " + k + " of sort " + name +
-                    " does not match the number of sort parameters (" + actualParams + ")"));
-                return;
-            }
-
             // Distinct sort parameters in par clause
             if (params != null) {
                 Set<String> seen = new HashSet<>();
@@ -1779,14 +1726,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
                         return;
                     }
                 }
-            }
-
-            // At least one constructor
-            if (dt.constructors().isEmpty()) {
-                errors.add(smtConfig.responseFactory.error(
-                    sd.symbol().pos(),
-                    "Datatype " + name + " must have at least one constructor"));
-                return;
             }
 
             // No δi nested below top symbol in selector sorts

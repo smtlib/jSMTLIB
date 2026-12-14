@@ -51,7 +51,7 @@ public class Script extends Pos.Printable implements IScript {
     //@ requires (filename != null) != (list != null);
     public Script(/*@Nullable*/IStringLiteral filename, /*@Nullable*/List<ICommand> list) {
         this.filename = filename;
-        this.commands = list;
+        this.commands = list == null ? null : Require.elements(list, "the commands");
     }
 
     /** Adds a command to the end of the script */

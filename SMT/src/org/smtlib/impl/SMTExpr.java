@@ -21,13 +21,32 @@ public abstract class SMTExpr implements IExpr {
     /** Constructor for subclasses */
     protected SMTExpr() {}
 
+    /** The first character of s that no SMT-LIB version allows in a string literal, or if inSymbol in a
+     *  symbol (also | and \\), or -1 if there is none: a control character other than tab, line feed and
+     *  carriage return, or DEL */
+    static int illegalChar(String s, boolean inSymbol) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == 127) return c;
+            if (inSymbol && (c == '|' || c == '\\')) return c;
+        }
+        return -1;
+    }
+
+    /** Returns list, which may not be null or contain null and which the grammar requires to be
+     *  non-empty; throws IllegalArgumentException with msg if it is empty (#174) */
+    static <T> List<T> nonEmpty(List<T> list, String msg) {
+        if (Require.elements(list, "the list").isEmpty()) throw new IllegalArgumentException(msg);
+        return list;
+    }
+
     /** Abstract base class for all literal value AST nodes; holds the typed value and provides a shared implementation. */
     static abstract public class Literal<T> extends Pos.AbstractExpr {
         /** The literal's value. */
         protected T value;
 
         /** Creates a literal with the given value. */
-        public Literal(T value) { this.value = value; }
+        public Literal(T value) { this.value = Require.nonNull(value, "a literal's value"); }
 
         /** The literal's value. */
         public T value() { return value; }
@@ -40,16 +59,21 @@ public abstract class SMTExpr implements IExpr {
         /** The value, or Integer.MAX_VALUE if it is larger */
         protected int number;
 
-        /** Constructs a Numeral with the given value. */
+        /** Constructs a Numeral with the given value, which must not be negative (#174) */
         public Numeral(BigInteger i) {
-            super(i);
+            super(nonNegative(i));
             number = value.bitLength() > 31 ? Integer.MAX_VALUE : value.intValue();
         }
 
-        /** Constructs a Numeral with the given value. */
+        /** Constructs a Numeral with the given value, which must not be negative (#174) */
         public Numeral(int i) {
-            super(BigInteger.valueOf(i));
+            super(nonNegative(BigInteger.valueOf(i)));
             number = i;
+        }
+
+        private static BigInteger nonNegative(BigInteger i) {
+            if (i.signum() < 0) throw new IllegalArgumentException("A numeral may not be negative: " + i);
+            return i;
         }
 
         @Override
@@ -77,7 +101,15 @@ public abstract class SMTExpr implements IExpr {
          * construction.
          */
         public StringLiteral(SMT.Configuration smtConfig, String value, boolean quoted) {
+            this(smtConfig, value, quoted, true);
+        }
+
+        /** As above; if check, throws IllegalArgumentException for a character no SMT-LIB version allows
+         *  in a string literal (#174). The lexer, which reports such a character itself, does not check. */
+        protected StringLiteral(SMT.Configuration smtConfig, String value, boolean quoted, boolean check) {
             super(quoted ? smtConfig.utils.unescape(value) : value);
+            int c = check ? illegalChar(this.value, false) : -1;
+            if (c >= 0) throw new IllegalArgumentException("A string literal may not contain the character with code " + c);
         }
 
         @Override
@@ -91,9 +123,10 @@ public abstract class SMTExpr implements IExpr {
     /** This class represents an SMT Decimal literal expression or syntax token */
     static public class Decimal extends Literal<BigDecimal> implements IDecimal {
 
-        /** Creates a Decimal literal with the given value. */
+        /** Creates a Decimal literal with the given value, which must not be negative (#174) */
         public Decimal(BigDecimal v) {
             super(v);
+            if (v.signum() < 0) throw new IllegalArgumentException("A decimal may not be negative: " + v.toPlainString());
         }
 
         @Override
@@ -108,10 +141,29 @@ public abstract class SMTExpr implements IExpr {
         /** The keyword's text, including the leading colon. */
         protected String value;
 
-        /** Creates a Keyword from the given canonical string (including the leading colon). */
+        /** Creates a Keyword from the given canonical string (including the leading colon); throws
+         *  IllegalArgumentException if it is not a colon followed by a simple symbol's characters, not
+         *  starting with a digit (#174). Whether it is a reserved word depends on the version. */
         public Keyword(String v) {
+            this(v, true);
+        }
+
+        /** As above, checking only if check: the lexer reports an illegal keyword itself (#185) */
+        protected Keyword(String v, boolean check) {
             super();
             value = v.intern();
+            if (check && !isSimpleKeyword(v)) throw new IllegalArgumentException("Not a legal SMT-LIB keyword: \"" + v + "\"");
+        }
+
+        /** Whether v is a colon followed by letters, digits and the characters {@code ~!@$%^&*_-+=<>.?/}, the first not a digit */
+        public static boolean isSimpleKeyword(String v) {
+            if (v.length() < 2 || v.charAt(0) != ':' || Character.isDigit(v.charAt(1))) return false;
+            for (int i = 1; i < v.length(); i++) {
+                char c = v.charAt(i);
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                        || "~!@$%^&*_-+=<>.?/".indexOf(c) >= 0)) return false;
+            }
+            return true;
         }
 
         @Override
@@ -140,8 +192,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an as-identifier from the given base identifier and sort qualifier. */
         public AsIdentifier(IIdentifier symbol, ISort qualifier) {
-            this.head = symbol;
-            this.qualifier = qualifier;
+            this.head = Require.nonNull(symbol, "the identifier");
+            this.qualifier = Require.nonNull(qualifier, "the sort");
         }
 
         @Override
@@ -172,8 +224,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a parameterized identifier from the given head symbol and index list. */
         public ParameterizedIdentifier(ISymbol symbol, List<IIndex> indices) {
-            this.head = symbol;
-            this.indices = indices;
+            this.head = Require.nonNull(symbol, "the symbol");
+            this.indices = nonEmpty(indices, "An indexed identifier must have at least one index");
         }
 
         @Override
@@ -203,11 +255,21 @@ public abstract class SMTExpr implements IExpr {
         /** The text as written, with any enclosing bars. */
         protected String originalString;
 
-        /** The argument is a Symbol string, with or without enclosing bars; a lone or unmatched bar
-         *  is kept in the value (and reported by the type checker) */
+        /** The argument is a Symbol string, with or without enclosing bars; throws IllegalArgumentException
+         *  if the value contains a character no SMT-LIB version allows in a symbol: | (so also a lone or
+         *  unmatched bar), \\ or a control character (#174). Reserved words and characters beyond ASCII
+         *  depend on the version, so the type checker reports them. */
         public Symbol(String v) {
+            this(v, true);
+        }
+
+        /** As above, checking only if check: the lexer reports an illegal symbol itself */
+        protected Symbol(String v, boolean check) {
             value = isBarQuoted(v) ? v.substring(1,v.length()-1) : v;
             originalString = v;
+            int c = check ? illegalChar(value, true) : -1;
+            if (c == '|' || c == '\\') throw new IllegalArgumentException("A symbol may not contain the character " + (char)c + ": " + v);
+            if (c >= 0) throw new IllegalArgumentException("A symbol may not contain the character with code " + c);
         }
 
         /** Whether v is enclosed in a pair of bars */
@@ -255,8 +317,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a function application from the given identifier and argument list. */
         public FcnExpr(IQualifiedIdentifier id, List<IExpr> args) {
-            this.id = id;
-            this.args = args;
+            this.id = Require.nonNull(id, "the function");
+            this.args = nonEmpty(args, "A function application must have at least one argument");
         }
 
         @Override
@@ -280,6 +342,9 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a binary literal from a string of {@code 0} and {@code 1} digits (no {@code #b} prefix). */
         public BinaryLiteral(String unquotedValue) {
             super(unquotedValue);
+            if (!unquotedValue.matches("[01]+")) {
+                throw new IllegalArgumentException("Not the digits of a binary literal: " + unquotedValue);
+            }
             length = unquotedValue.length();
             intValue = new BigInteger(unquotedValue,2);
         }
@@ -307,6 +372,9 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a hex literal from a string of hex digits (no {@code #x} prefix). */
         public HexLiteral(String unquotedValue) {
             super(unquotedValue);
+            if (!unquotedValue.matches("[0-9a-fA-F]+")) {
+                throw new IllegalArgumentException("Not the digits of a hexadecimal literal: " + unquotedValue);
+            }
             length = unquotedValue.length();
             intValue = new BigInteger(unquotedValue,16);
         }
@@ -333,8 +401,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a let expression with the given bindings and body. */
         public Let(List<IBinding> bindings, IExpr expr) {
-            this.bindings = bindings;
-            this.expression = expr;
+            this.bindings = nonEmpty(bindings, "At least one variable must be bound by let");
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -357,8 +425,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an exists expression with the given bound variable declarations and body. */
         public Exists(List<IDeclaration> parameters, IExpr expr) {
-            this.parameters = parameters;
-            this.expression = expr;
+            this.parameters = nonEmpty(parameters, "At least one variable must be bound by exists");
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -381,8 +449,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a forall expression with the given bound variable declarations and body. */
         public Forall(List<IDeclaration> parameters, IExpr expr) {
-            this.parameters = parameters;
-            this.expression = expr;
+            this.parameters = nonEmpty(parameters, "At least one variable must be bound by forall");
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -405,8 +473,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a lambda expression with the given bound variable declarations and body. */
         public Lambda(List<IDeclaration> parameters, IExpr expr) {
-            this.parameters = parameters;
-            this.expression = expr;
+            this.parameters = nonEmpty(parameters, "At least one variable must be bound by lambda");
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -429,8 +497,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a sort declaration for the given sort name and arity. */
         public SortDeclaration(ISymbol symbol, INumeral arity) {
-            this.symbol = symbol;
-            this.arity = arity;
+            this.symbol = Require.nonNull(symbol, "the sort symbol");
+            this.arity = Require.nonNull(arity, "the arity");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -449,8 +517,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a selector with the given name and result sort. */
         public Selector(ISymbol symbol, ISort sort) {
-            this.symbol = symbol;
-            this.sort = sort;
+            this.symbol = Require.nonNull(symbol, "the selector");
+            this.sort = Require.nonNull(sort, "the sort");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -471,8 +539,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a constructor with the given name and list of selector declarations. */
         public Constructor(ISymbol symbol, List<ISelector> selectors) {
-            this.symbol = symbol;
-            this.selectors = selectors;
+            this.symbol = Require.nonNull(symbol, "the constructor");
+            this.selectors = Require.elements(selectors, "the selectors");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -492,8 +560,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a datatype body; {@code symbols} is non-null only for parametric (par) forms. */
         public Datatype(List<IConstructor> constructors, /*@ nullable */ List<ISymbol> symbols) {
-            this.constructors = constructors;
-            this.symbols = symbols;
+            this.constructors = nonEmpty(constructors, "A datatype must have at least one constructor");
+            this.symbols = symbols == null ? null : nonEmpty(symbols, "A par list must have at least one sort parameter");
         }
 
         @Override public List<IConstructor> constructors() { return constructors; }
@@ -513,8 +581,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a declaration binding the given symbol to the given sort. */
         public Declaration(ISymbol parameter, ISort sort) {
-            this.parameter = parameter;
-            this.sort = sort;
+            this.parameter = Require.nonNull(parameter, "the variable");
+            this.sort = Require.nonNull(sort, "the sort");
         }
 
         @Override
@@ -538,9 +606,9 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a function declaration with the given name, parameter declarations, and result sort. */
         public FunctionDeclaration(ISymbol symbol, List<IDeclaration> parameters, ISort sort) {
-            this.symbol = symbol;
-            this.parameters = parameters;
-            this.sort = sort;
+            this.symbol = Require.nonNull(symbol, "the function");
+            this.parameters = Require.elements(parameters, "the parameters");
+            this.sort = Require.nonNull(sort, "the sort");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -562,8 +630,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a binding of the given symbol to the given expression. */
         public Binding(ISymbol parameter, IExpr expr) {
-            this.parameter = parameter;
-            this.expression = expr;
+            this.parameter = Require.nonNull(parameter, "the variable");
+            this.expression = Require.nonNull(expr, "the bound term");
         }
 
         @Override
@@ -584,8 +652,8 @@ public abstract class SMTExpr implements IExpr {
         protected TT value;
 
         /** Creates an attribute from the given keyword and (possibly null) value. */
-        public Attribute(IKeyword keyword, TT value) {
-            this.keyword = keyword;
+        public Attribute(IKeyword keyword, /*@Nullable*/ TT value) {
+            this.keyword = Require.nonNull(keyword, "the keyword");
             this.value = value;
         }
 
@@ -609,7 +677,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a pattern from the given (possibly empty) list of terms. */
         public PatternTerms(List<IExpr> terms) {
-            this.terms = terms;
+            this.terms = Require.elements(terms, "the pattern terms");
         }
 
         @Override
@@ -628,8 +696,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an attributed expression from the given base expression and attribute list. */
         public AttributedExpr(IExpr expression, List<IAttribute<?>> attributes) {
-            this.expression = expression;
-            this.attributes = attributes;
+            this.expression = Require.nonNull(expression, "the annotated term");
+            this.attributes = nonEmpty(attributes, "An annotated term must have at least one attribute");
         }
 
         @Override
@@ -660,8 +728,8 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a logic */
         public Logic(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
             this.smtConfig = smtConfig;
-            this.logicName = name;
-            this.attributesList.addAll(attributes);
+            this.logicName = Require.nonNull(name, "the logic name");
+            this.attributesList.addAll(Require.elements(attributes, "the attributes"));
             for (IAttribute<?> attr: attributes) {
                 this.attributes.put(attr.keyword().value(),attr);
             }
@@ -712,8 +780,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a theory */
         public Theory(ISymbol name, Collection<IAttribute<?>> attributes) {
-            this.theoryName = name;
-            this.attributesList.addAll(attributes);
+            this.theoryName = Require.nonNull(name, "the theory name");
+            this.attributesList.addAll(Require.elements(attributes, "the attributes"));
             for (IAttribute<?> attr: attributes) {
                 this.attributes.put(attr.keyword().value(),attr);
             }
@@ -761,7 +829,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an error expression node with the given informational message. */
         public Error(String msg) {
-            message = msg;
+            message = Require.nonNull(msg, "the message");
         }
 
         /** Returns the error message */
@@ -788,8 +856,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a pattern from the given constructor symbol and variable list. */
         public Pattern(ISymbol constructor, List<ISymbol> params) {
-            this.constructor = constructor;
-            this.params = params;
+            this.constructor = Require.nonNull(constructor, "the constructor");
+            this.params = Require.elements(params, "the pattern variables");
         }
 
         /** Creates a pattern that is written in parentheses even if it has no variables, as (c) */
@@ -815,8 +883,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a match case from the given pattern and body expression. */
         public MatchCase(IExpr.IPattern pattern, IExpr body) {
-            this.pattern = pattern;
-            this.body = body;
+            this.pattern = Require.nonNull(pattern, "the pattern");
+            this.body = Require.nonNull(body, "the body");
         }
 
         @Override public IExpr.IPattern pattern() { return pattern; }
@@ -835,8 +903,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a match expression from the given scrutinee and list of cases. */
         public Match(IExpr expr, List<IExpr.IMatchCase> cases) {
-            this.expression = expr;
-            this.cases = cases;
+            this.expression = Require.nonNull(expr, "the matched term");
+            this.cases = nonEmpty(cases, "A match expression must have at least one case");
         }
 
         @Override public IExpr expr() { return expression; }

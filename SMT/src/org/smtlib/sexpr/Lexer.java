@@ -258,7 +258,7 @@ public class Lexer implements ILexer {
     // substitute a different set of Parser token classes.
 
     private static class LexSymbol extends Symbol implements ILexToken {
-        public LexSymbol(String n) { super(n); }
+        public LexSymbol(String n) { super(n, false); }
     }
 
     private static class LexNumeral extends Numeral implements ILexToken {
@@ -270,7 +270,7 @@ public class Lexer implements ILexer {
     }
 
     private static class LexStringLiteral extends StringLiteral implements ILexToken {
-        public LexStringLiteral(SMT.Configuration smtConfig, String n, boolean quoted) { super(smtConfig,n,quoted); }
+        public LexStringLiteral(SMT.Configuration smtConfig, String n, boolean quoted) { super(smtConfig,n,quoted,false); }
     }
 
     private static class LexBinaryLiteral extends BinaryLiteral implements ILexToken {
@@ -282,7 +282,7 @@ public class Lexer implements ILexer {
     }
 
     private static class LexKeyword extends Keyword implements ILexToken {
-        public LexKeyword(String n) { super(n); }
+        public LexKeyword(String n) { super(n, false); }
     }
 
     private class LexError extends org.smtlib.impl.SMTExpr.Error implements ILexToken {

@@ -143,8 +143,8 @@ public class KeepSolverRunningApiTests {
         Assert.assertEquals(0, smt.exec());
         IExpr.IFactory f = smt.smtConfig.exprFactory;
         ICommand.IFactory cf = smt.smtConfig.commandFactory;
-        Assert.assertEquals(1, smt.submit(cf.push(f.numeral(-1))));
-        Assert.assertTrue(text(buf), text(buf).contains("A numeral may not be negative: -1"));
+        Assert.assertEquals(1, smt.submit(cf.pop(f.numeral(5))));
+        Assert.assertTrue(text(buf), text(buf).contains("The argument to a pop command is too large: 5"));
         buf.reset();
         Assert.assertEquals(1, smt.submit(cf.assertCommand(f.symbol("q"))));
         Assert.assertTrue(text(buf), text(buf).contains("Unknown constant symbol q"));

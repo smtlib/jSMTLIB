@@ -407,6 +407,34 @@ public class Utils {
     static public final ISymbol TO_FP_UNSIGNED = new SMTExpr.Symbol("to_fp_unsigned".intern());
     static public final ISymbol ROUNDINGMODE_SYM = new SMTExpr.Symbol("RoundingMode".intern());
 
+    /** The standard options with boolean values, in any SMT-LIB version */
+    static final public Set<String> BOOL_OPTIONS = Set.of(PRINT_SUCCESS, EXPAND_DEFINITIONS, INTERACTIVE_MODE,
+            PRODUCE_ASSERTIONS, GLOBAL_DECLARATIONS, PRODUCE_PROOFS, PRODUCE_UNSAT_CORES, PRODUCE_UNSAT_ASSUMPTIONS,
+            PRODUCE_MODELS, PRODUCE_ASSIGNMENTS);
+    /** The standard options with numeral values */
+    static final public Set<String> NUMERIC_OPTIONS = Set.of(RANDOM_SEED, REPRODUCIBLE_RESOURCE_LIMIT, VERBOSITY);
+    /** The standard options with string values */
+    static final public Set<String> STRING_OPTIONS = Set.of(REGULAR_OUTPUT_CHANNEL, DIAGNOSTIC_OUTPUT_CHANNEL);
+
+    /** The reason value (null if there is none) is not a valid value for the option key, or null if it is
+     *  valid. A standard option's value type is checked whatever the SMT-LIB version, so also for one that
+     *  is not standard in the configured version (#174); any other option is solver-specific and takes
+     *  any value, or none. */
+    static public /*@Nullable*/ String invalidOptionValue(IKeyword key, /*@Nullable*/ IAttributeValue value) {
+        String k = key.value();
+        if (BOOL_OPTIONS.contains(k)) {
+            if (Content.is(value, TRUE) || Content.is(value, FALSE)) return null;
+            return "Expected true or false as the value of " + k;
+        } else if (STRING_OPTIONS.contains(k)) {
+            if (value instanceof IExpr.IStringLiteral) return null;
+            return "Expected a string as the value of " + k;
+        } else if (NUMERIC_OPTIONS.contains(k)) {
+            if (value instanceof IExpr.INumeral) return null;
+            return "Expected a numeral as the value of " + k;
+        }
+        return null;
+    }
+
     // The following are not static, because they depend on the version
 
     /** The set of standard options with boolean values */
@@ -426,9 +454,9 @@ public class Utils {
     static final public Set<String> infoKeywords = Set.of(NAME.value(), AUTHORS.value(), VERSION.value(),
             ERROR_BEHAVIOR.value(), REASON_UNKNOWN.value(), ALL_STATISTICS.value(), ASSERTION_STACK_LEVELS.value());
 
-    /** The reason value is not a valid value for the standard set-info attribute key,
-     *  or null if it is valid or key is not a standard set-info attribute */
-    static public /*@Nullable*/ String invalidSetInfoValue(IKeyword key, IAttributeValue value) {
+    /** The reason value (null if there is none) is not a valid value for the standard set-info
+     *  attribute key, or null if it is valid or key is not a standard set-info attribute */
+    static public /*@Nullable*/ String invalidSetInfoValue(IKeyword key, /*@Nullable*/ IAttributeValue value) {
         String k = key.value();
         boolean ok;
         String expected;
@@ -616,21 +644,9 @@ public class Utils {
         this.smtConfig = smtConfig;
         {
             // Initializing all the standard smtConfig keywords
-            boolOptions.add(PRINT_SUCCESS);
-            boolOptions.add(EXPAND_DEFINITIONS); // SMT-LIB 2.0 only (optionUntil)
-            boolOptions.add(INTERACTIVE_MODE);
-            boolOptions.add(PRODUCE_ASSERTIONS);
-            boolOptions.add(GLOBAL_DECLARATIONS);
-            boolOptions.add(PRODUCE_PROOFS);
-            boolOptions.add(PRODUCE_UNSAT_CORES);
-            boolOptions.add(PRODUCE_UNSAT_ASSUMPTIONS);
-            boolOptions.add(PRODUCE_MODELS);
-            boolOptions.add(PRODUCE_ASSIGNMENTS);
-            numericOptions.add(RANDOM_SEED);
-            numericOptions.add(REPRODUCIBLE_RESOURCE_LIMIT);
-            numericOptions.add(VERBOSITY);
-            stringOptions.add(REGULAR_OUTPUT_CHANNEL);
-            stringOptions.add(DIAGNOSTIC_OUTPUT_CHANNEL);
+            boolOptions.addAll(BOOL_OPTIONS); // :expand-definitions is SMT-LIB 2.0 only (optionUntil)
+            numericOptions.addAll(NUMERIC_OPTIONS);
+            stringOptions.addAll(STRING_OPTIONS);
             defaults.put(PRINT_SUCCESS, TRUE);
             defaults.put(EXPAND_DEFINITIONS, FALSE); 
             defaults.put(INTERACTIVE_MODE, FALSE);

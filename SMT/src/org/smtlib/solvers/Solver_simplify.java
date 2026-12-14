@@ -614,6 +614,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** See {@link Solver_test#get_value(IExpr...)}. */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         for (IExpr term: terms) {
             List<IResponse> errs = TypeChecker.checkTerm(symTable, term);
             if (!errs.isEmpty()) return errs.get(0);
@@ -840,7 +841,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a pop command is issued");
         }
-        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
+        if (number < 0) return negativeCount(number);
         if (assertionSetStack.size() <= number) {
             return smtConfig.responseFactory.error("The argument to a pop command is too large: " + number + " vs. a maximum of " + (assertionSetStack.size()-1));
         } else {
@@ -866,7 +867,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a push command is issued");
         }
-        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
+        if (number < 0) return negativeCount(number);
         int n = number;
         while (--n >= 0) {
             assertionSetStack.add(0,new LinkedList<IExpr>());
@@ -896,13 +897,9 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** See {@link Solver_test#set_option(IKeyword,IAttributeValue)}. */
     private IResponse setOptionLocal(IKeyword key, IAttributeValue value) {
         String option = key.value();
-        if (Utils.PRINT_SUCCESS.equals(option)) {
-            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
-                return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
-            } else {
-                smtConfig.nosuccess = Content.is(value, Utils.FALSE);
-            }
-        }
+        String invalid = Utils.invalidOptionValue(key, value);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
@@ -931,7 +928,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse set_info(IKeyword key, IAttributeValue value) {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
         // nothing else reads set-info values here; they are not options (#233)
         smtConfig.noteSetInfo(key, value);
         return smtConfig.responseFactory.success();

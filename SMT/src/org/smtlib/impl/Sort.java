@@ -63,9 +63,10 @@ public abstract class Sort extends Pos.Printable implements ISort {
         protected List<IExpr.IAttribute<?>> attributes;
         /** Creates a sort family with the given identifier, arity, and attributes (null or empty if none). */
         public Family(IIdentifier identifier, INumeral arity, /*@Nullable*/ List<IExpr.IAttribute<?>> attributes) {
-            this.identifier = identifier;
-            this.arity = arity;
-            this.attributes = attributes == null ? Collections.<IExpr.IAttribute<?>>emptyList() : attributes;
+            this.identifier = Require.nonNull(identifier, "the sort family");
+            this.arity = Require.nonNull(arity, "the arity");
+            this.attributes = attributes == null ? Collections.<IExpr.IAttribute<?>>emptyList()
+                    : Require.elements(attributes, "the attributes");
         }
         @Override
         public IIdentifier identifier() { return identifier; }
@@ -107,9 +108,9 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
         /** Creates a sort abbreviation with the given identifier, parameter list, and defining expression. */
         public Abbreviation(IIdentifier identifier, List<IParameter> parameters, ISort sortExpression) {
-            this.identifier = identifier;
-            this.parameters = parameters;
-            this.sortExpression = sortExpression;
+            this.identifier = Require.nonNull(identifier, "the sort name");
+            this.parameters = Require.elements(parameters, "the sort parameters");
+            this.sortExpression = Require.nonNull(sortExpression, "the defining sort");
         }
 
         @Override
@@ -166,8 +167,8 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
         /** Creates a sort application from a sort identifier and a list of sort arguments. */
         public Application(IIdentifier sortID, List<ISort> sortParameters) {
-            this.sortID = sortID;
-            this.sortParameters = sortParameters;
+            this.sortID = Require.nonNull(sortID, "the sort family");
+            this.sortParameters = Require.elements(sortParameters, "the sort arguments");
         }
 
         /** Creates a sort application that is written in parentheses even if it has no parameters, as (S) */
@@ -181,8 +182,8 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
         /** Creates a sort application from a sort identifier and a varargs array of sort arguments. */
         public Application(IIdentifier sortID, ISort... sortParameters) {
-            this.sortID = sortID;
-            this.sortParameters = Arrays.asList(sortParameters);
+            this.sortID = Require.nonNull(sortID, "the sort family");
+            this.sortParameters = Arrays.asList(Require.elements(sortParameters, "the sort arguments"));
         }
 
         @Override
@@ -322,14 +323,14 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
         /** Creates a function sort with the given argument sorts and result sort. */
         public FcnSort(ISort[] argSorts, ISort resultSort) {
-            this.argSorts = argSorts;
-            this.resultSort = resultSort;
+            this.argSorts = Require.elements(argSorts, "the argument sorts");
+            this.resultSort = Require.nonNull(resultSort, "the result sort");
         }
 
         /** Creates a zero-argument (nullary) function sort with the given result sort. */
         public FcnSort(ISort resultSort) {
             this.argSorts = noargs;
-            this.resultSort = resultSort;
+            this.resultSort = Require.nonNull(resultSort, "the result sort");
         }
 
         @Override
@@ -378,7 +379,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
         /** Creates a sort parameter for the given symbol name. */
         public Parameter(IExpr.ISymbol symbol) {
-            this.symbol = symbol;
+            this.symbol = Require.nonNull(symbol, "the parameter");
             setPos(symbol.pos());
         }
 
@@ -486,8 +487,8 @@ public abstract class Sort extends Pos.Printable implements ISort {
 
         /** Creates an error placeholder for the given identifier, source position, and error message. */
         public ErrorDefinition(IIdentifier id, IPos pos, String error) {
-            this.id = id;
-            this.error = error;
+            this.id = Require.nonNull(id, "the identifier");
+            this.error = Require.nonNull(error, "the message");
             setPos(pos);
         }
 

@@ -146,14 +146,7 @@ public class SMT {
          *  that is, letters, digits and the characters {@code ~!@$%^&*_-+=<>.?/}, not starting with a digit
          *  and not a reserved word. The standard's example :56 contradicts this (#185). */
         public boolean isOKKeyword(String value) {
-            if (value.length() < 2 || value.charAt(0) != ':') return false;
-            if (Character.isDigit(value.charAt(1)) || isReservedWord(value.substring(1))) return false;
-            for (int i = 1; i < value.length(); i++) {
-                char c = value.charAt(i);
-                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                        || "~!@$%^&*_-+=<>.?/".indexOf(c) >= 0)) return false;
-            }
-            return true;
+            return org.smtlib.impl.SMTExpr.Keyword.isSimpleKeyword(value) && !isReservedWord(value.substring(1));
         }
 
         /** True if the string, as the (unescaped) value of a string literal, is legal in the configured
@@ -878,9 +871,8 @@ public class SMT {
         /** The next command, or null after a parse error */
         /*@Nullable*/ ICommand next() throws IOException, ParserException;
         boolean atEnd() throws IOException, ParserException;
-        /** Whether the command just returned had a syntax error; whether one was an invalid character */
+        /** Whether the command just returned had a syntax error */
         boolean hasError();
-        boolean hasLexicalError();
         /** The error for a command not run */
         IResponse lastError();
         /** Skips the rest of the current input line (interactive --abort) */
@@ -923,9 +915,6 @@ public class SMT {
         @Override public boolean hasError() {
             return !comment && p.commandHasError();
         }
-        @Override public boolean hasLexicalError() {
-            return !comment && p.commandHasLexicalError();
-        }
         @Override public IResponse lastError() {
             return p.lastError();
         }
@@ -951,9 +940,6 @@ public class SMT {
             return next >= commands.length;
         }
         @Override public boolean hasError() {
-            return false;
-        }
-        @Override public boolean hasLexicalError() {
             return false;
         }
         @Override public IResponse lastError() {
@@ -1020,11 +1006,8 @@ public class SMT {
                         result = p.lastError();
                         continue;
                     }
-                    // A command with a (recovered) syntax error is not sent to a solver. The test
-                    // solver, which only type checks, still reports the type error that an empty
-                    // parenthesized form always has (so its state is unchanged); an invalid
-                    // character draws no type error, so that command is not run at all.
-                    if (p.hasError() && (p.hasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test))) {
+                    // A command with a (recovered) syntax error is not run, as in a session
+                    if (p.hasError()) {
                         retcode = 1;
                         commandFailed(command);
                         if (abortMode) {

@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -41,7 +42,7 @@ public class C_pop extends Command implements Ipop {
     /** Constructs a command instance */
     //@ requires n.value().compareTo(BigInteger.ZERO) > 0;
     public C_pop(INumeral n) {
-        numeral = n;
+        numeral = Require.nonNull(n, "the count");
         number = n.intValue(); 
     }
 

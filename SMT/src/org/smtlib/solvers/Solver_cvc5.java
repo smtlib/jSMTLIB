@@ -207,6 +207,7 @@ public class Solver_cvc5 extends AbstractSolver implements ISolver {
     /** cvc5 answers get-value in assert mode after a check */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         IResponse err = requireNoChangeSinceCheck("get-value", ANSWERED_AFTER);
         return err != null ? err : super.get_value(terms);
     }

@@ -120,6 +120,7 @@ public class Solver_smtinterpol extends AbstractSolver implements ISolver {
     /** SMTInterpol answers get-value with :produce-models off, and in assert mode after a check */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         IResponse err = inSatMode() ? requireOptionEnabled("get-value", Utils.PRODUCE_MODELS)
                 : requireNoChangeSinceCheck("get-value", ANSWERED_AFTER);
         return err != null ? err : super.get_value(terms);

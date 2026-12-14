@@ -40,14 +40,8 @@ public class Parser extends Lexer implements IParser {
     /** Whether the command being parsed (or last returned) had a recoverable syntax error */
     protected boolean commandHasError = false;
 
-    /** Whether any such error was an invalid character, which the type checker does not see */
-    protected boolean commandHasLexicalError = false;
-
     @Override
     public boolean commandHasError() { return commandHasError; }
-
-    @Override
-    public boolean commandHasLexicalError() { return commandHasLexicalError; }
 
     /** The (common) factory used to generate objects */
     final protected IExpr.IFactory factory;
@@ -157,7 +151,6 @@ public class Parser extends Lexer implements IParser {
     public Command parseCommand() throws IOException {
         boolean savedTopLevel = smtConfig.topLevel;
         commandHasError = false;
-        commandHasLexicalError = false;
         Command command = null;
         errorCommand = null;
         // Recorded across retries after an abort, so the aborted input goes into errorCommand
@@ -625,26 +618,31 @@ public class Parser extends Lexer implements IParser {
                 List<IDeclaration> decls = parseDeclarations();
                 IExpr expr = parseExpr();
                 ILexToken rp = parseRP();
+                if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by forall");
                 return setPos(smtConfig.exprFactory.forall(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.EXISTS.equals(s)) {
                 List<IDeclaration> decls = parseDeclarations();
                 IExpr expr = parseExpr();
                 ILexToken rp = parseRP();
+                if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by exists");
                 return setPos(smtConfig.exprFactory.exists(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.LAMBDA.equals(s)) {
                 List<IDeclaration> decls = parseDeclarations();
                 IExpr expr = parseExpr();
                 ILexToken rp = parseRP();
+                if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by lambda");
                 return setPos(smtConfig.exprFactory.lambda(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.LET.equals(s)) {
                 List<IBinding> decls = parseBindings();
                 IExpr expr = parseExpr();
                 ILexToken rp = parseRP();
+                if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by let");
                 return setPos(smtConfig.exprFactory.let(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.MATCH.equals(s)) {
                 IExpr scrutinee = parseExpr();
                 List<IExpr.IMatchCase> cases = parseList(this::parseMatchCase, "match case", true);
                 ILexToken rp = parseRP();
+                if (cases.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "A match expression must have at least one case");
                 return setPos(smtConfig.exprFactory.match(scrutinee, cases), pos(lp.pos(), rp.pos()));
             } else if (Utils.AS.equals(s)) {
                 return parseAsIdentifierRest(lp);
@@ -669,9 +667,13 @@ public class Parser extends Lexer implements IParser {
         }
         ILexToken rp = parseRP();
         IPos pos = pos(lp.pos(), rp.pos());
-        // (f) is not a term; reported, then kept as an application with no arguments so that
-        // type checking reports it too
-        if (list.isEmpty()) recoverableError(pos, "A function application must have at least one argument");
+        if (list.isEmpty()) {
+            // (f) is not a term and not constructible (#174): reported, and an error node takes its
+            // place, so that parsing goes on (e.g. to report an unclosed enclosing parenthesis)
+            String msg = "A function application must have at least one argument";
+            recoverableError(pos, msg);
+            return setPos(smtConfig.exprFactory.error(msg), pos);
+        }
         return setPos(smtConfig.exprFactory.fcn(head,list), pos);
     }
 
@@ -721,7 +723,8 @@ public class Parser extends Lexer implements IParser {
             typeParams = parseList(this::parseSymbol, "type parameter", false);
             ILexToken lp2 = parseLP();
             while (!isRP() && !isEOD()) constructors.add(parseConstructor());
-            parseRP();
+            ILexToken rp2 = parseRP();
+            if (constructors.isEmpty()) throw new ParserException(pos(lp2.pos(), rp2.pos()), "A datatype must have at least one constructor");
         } else {
             while (!isRP() && !isEOD()) constructors.add(parseConstructor());
         }
@@ -942,12 +945,10 @@ public class Parser extends Lexer implements IParser {
             badWhitespace = null;
             if (!smtConfig.relax) {
                 int c = p.source() == null ? 0 : p.source().charAt(p.charStart());
-                commandHasLexicalError = true;
                 recoverableError(p, "Invalid character: ASCII(decimal) = " + c + "; it is read as white space");
             }
         }
         if (token instanceof IKeyword && !smtConfig.isOKKeyword(((IKeyword)token).value())) {
-            commandHasLexicalError = true;
             recoverableError(token.pos(), "A keyword must be a colon followed by a simple symbol (not starting with a digit, not a reserved word): "
                     + ((IKeyword)token).value());
         }
