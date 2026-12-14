@@ -40,14 +40,8 @@ public class Parser extends Lexer implements IParser {
     /** Whether the command being parsed (or last returned) had a recoverable syntax error */
     protected boolean commandHasError = false;
 
-    /** Whether any such error was an invalid character, which the type checker does not see */
-    protected boolean commandHasLexicalError = false;
-
     @Override
     public boolean commandHasError() { return commandHasError; }
-
-    @Override
-    public boolean commandHasLexicalError() { return commandHasLexicalError; }
 
     /** The (common) factory used to generate objects */
     final protected IExpr.IFactory factory;
@@ -157,7 +151,6 @@ public class Parser extends Lexer implements IParser {
     public Command parseCommand() throws IOException {
         boolean savedTopLevel = smtConfig.topLevel;
         commandHasError = false;
-        commandHasLexicalError = false;
         Command command = null;
         errorCommand = null;
         // Recorded across retries after an abort, so the aborted input goes into errorCommand
@@ -877,12 +870,10 @@ public class Parser extends Lexer implements IParser {
             badWhitespace = null;
             if (!smtConfig.relax) {
                 int c = p.source() == null ? 0 : p.source().charAt(p.charStart());
-                commandHasLexicalError = true;
                 recoverableError(p, "Invalid character: ASCII(decimal) = " + c + "; it is read as white space");
             }
         }
         if (token instanceof IKeyword && !smtConfig.isOKKeyword(((IKeyword)token).value())) {
-            commandHasLexicalError = true;
             recoverableError(token.pos(), "A keyword must be a colon followed by a simple symbol (not starting with a digit, not a reserved word): "
                     + ((IKeyword)token).value());
         }
