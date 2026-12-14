@@ -9,6 +9,7 @@ import org.smtlib.SymbolTable;
 import org.smtlib.TypeChecker;
 import org.smtlib.command.C_declare_fun;
 import org.smtlib.command.C_declare_sort;
+import org.smtlib.command.C_declare_sort_parameter;
 import org.smtlib.sexpr.ErrorCommand;
 import org.smtlib.sexpr.ILexToken;
 import org.smtlib.solvers.Solver_test;
@@ -41,6 +42,8 @@ final class FailedDeclarations {
             }
         } else if (cmd instanceof ICommand.Ideclare_sort d) {
             sort(symTable, global, d.sortSymbol(), d.arity(), declared);
+        } else if (cmd instanceof ICommand.Ideclare_sort_parameter d) {
+            sortParameter(symTable, global, d.sortSymbol(), declared);
         } else if (cmd instanceof ICommand.Idefine_sort d) {
             sort(symTable, global, d.sortSymbol(), config.exprFactory.numeral(d.parameters().size()), declared);
         } else if (cmd instanceof ICommand.Ideclare_datatypes d) {
@@ -60,7 +63,7 @@ final class FailedDeclarations {
      *  declare-fun of the same name and signature (holding the command's own nodes); null if there is none */
     private static C_declare_fun header(ICommand cmd) {
         if (cmd instanceof ICommand.Ideclare_fun f) {
-            return f.parameters() == null ? new C_declare_fun(f.symbol(), f.argSorts(), f.resultSort()) : null;
+            return new C_declare_fun(f.symbol(), f.argSorts(), f.resultSort(), f.attributes(), f.parameters());
         } else if (cmd instanceof ICommand.Ideclare_const c) {
             return new C_declare_fun(c.symbol(), List.of(), c.resultSort());
         } else if (cmd instanceof ICommand.Idefine_fun f) {
@@ -78,23 +81,43 @@ final class FailedDeclarations {
     }
 
     /** Declares the header's name with its signature, if its sorts are known and the name is not already
-     *  declared */
+     *  declared; a par declaration is declared as an overload, as Solver_test declares it */
     private static void function(SymbolTable symTable, boolean global, C_declare_fun header, List<ICommand> declared) {
-        TypeChecker checker = new TypeChecker(symTable);
-        ISort[] args = new ISort[header.argSorts().size()];
-        ISort result;
+        SymbolTable.Entry entry = entry(symTable, header);
+        if (entry != null && symTable.add(entry, global, header.parameters() != null)) declared.add(header);
+    }
+
+    /** The header's symbol table entry, or null if its sorts are not all known */
+    private static SymbolTable.Entry entry(SymbolTable symTable, C_declare_fun header) {
+        List<ISort.IParameter> params = header.parameters();
+        symTable.push();
         try {
+            if (params != null) {
+                for (ISort.IParameter p : params) if (!symTable.addSortParameter(p, false)) return null;
+            }
+            TypeChecker checker = new TypeChecker(symTable);
+            ISort[] args = new ISort[header.argSorts().size()];
             for (int i = 0; i < args.length; i++) {
                 args[i] = header.argSorts().get(i).accept(checker);
-                if (args[i] == null) return;
+                if (args[i] == null) return null;
             }
-            result = header.resultSort().accept(checker);
+            ISort result = header.resultSort().accept(checker);
+            if (result == null || !checker.result.isEmpty()) return null;
+            ISort.IFcnSort sort = symTable.smtConfig.sortFactory.createFcnSort(args, result);
+            SymbolTable.Entry entry = new SymbolTable.Entry(header.symbol(), sort, header.attributes(), params);
+            return symTable.checkAttributes(entry) == null ? entry : new SymbolTable.Entry(header.symbol(), sort, null, params);
         } catch (IVisitor.VisitorException e) {
-            return;
+            return null;
+        } finally {
+            symTable.pop();
         }
-        if (result == null || !checker.result.isEmpty()) return;
-        ISort.IFcnSort sort = symTable.smtConfig.sortFactory.createFcnSort(args, result);
-        if (symTable.add(new SymbolTable.Entry(header.symbol(), sort, null, null), global, false)) declared.add(header);
+    }
+
+    /** Declares a sort parameter, if the name is not already a sort */
+    private static void sortParameter(SymbolTable symTable, boolean global, IExpr.ISymbol name, List<ICommand> declared) {
+        if (symTable.lookupSort(name) == null && symTable.addSortParameter(name, global)) {
+            declared.add(new C_declare_sort_parameter(name));
+        }
     }
 
     /** Declares an uninterpreted sort, if the name is not already a sort */
@@ -167,7 +190,7 @@ final class FailedDeclarations {
             if (!lp() || (command = symbol()) == null) return;
             switch (command.value()) {
                 case "declare-const", "define-const", "declare-fun", "define-fun", "define-fun-rec" -> {
-                    C_declare_fun header = readHeader(command.value());
+                    C_declare_fun header = readHeader(command.value(), config);
                     if (header != null) function(symTable, global, header, declared);
                 }
                 case "define-funs-rec" -> {
@@ -176,6 +199,10 @@ final class FailedDeclarations {
                         i++;
                         function(symTable, global, new C_declare_fun(d.symbol(), sorts(d.parameters()), d.sort()), declared);
                     }
+                }
+                case "declare-sort-parameter" -> {
+                    IExpr.ISymbol name = symbol();
+                    if (name != null) sortParameter(symTable, global, name, declared);
                 }
                 case "declare-sort" -> {
                     IExpr.ISymbol name = symbol();
@@ -222,9 +249,10 @@ final class FailedDeclarations {
 
         /** The header after the command name: name, then "(" sort* ")" sort for declare-fun, "(" declaration* ")"
          *  sort for define-fun and define-fun-rec, or a sort for declare-const and define-const */
-        C_declare_fun readHeader(String command) {
+        C_declare_fun readHeader(String command, SMT.Configuration config) {
             IExpr.ISymbol name = symbol();
             if (name == null) return null;
+            if (command.equals("declare-fun") && name.value().equals("par")) return readParHeader(config);
             List<ISort> args = new ArrayList<>();
             if (!command.equals("declare-const") && !command.equals("define-const")) {
                 boolean declare = command.equals("declare-fun");
@@ -238,6 +266,22 @@ final class FailedDeclarations {
                 }
             }
             return peek() instanceof ISort result ? new C_declare_fun(name, args, result) : null;
+        }
+
+        /** After "declare-fun par": "(" symbol+ ")" "(" name sort+, the last sort being the result */
+        C_declare_fun readParHeader(SMT.Configuration config) {
+            List<ISort.IParameter> params = new ArrayList<>();
+            if (!lp()) return null;
+            IExpr.ISymbol p;
+            while ((p = symbol()) != null) params.add(config.sortFactory.createSortParameter(p));
+            IExpr.ISymbol name;
+            if (params.isEmpty() || !rp() || !lp() || (name = symbol()) == null) return null;
+            List<ISort> sorts = new ArrayList<>();
+            ISort sort;
+            while ((sort = readSort(config)) != null) sorts.add(sort);
+            if (sorts.isEmpty()) return null;
+            ISort result = sorts.remove(sorts.size() - 1);
+            return new C_declare_fun(name, sorts, result, null, params);
         }
 
         /** A constructor: a node, or (after the point of a parse error) the tokens "(" symbol ("(" symbol

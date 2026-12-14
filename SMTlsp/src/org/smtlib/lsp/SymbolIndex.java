@@ -88,6 +88,8 @@ public final class SymbolIndex {
             sort(c.resultSort());
         } else if (cmd instanceof ICommand.Ideclare_sort d) {
             site(d.sortSymbol(), Kind.TYPE);
+        } else if (cmd instanceof ICommand.Ideclare_sort_parameter d) {
+            site(d.sortSymbol(), Kind.TYPE);
         } else if (cmd instanceof ICommand.Idefine_sort d) {
             site(d.sortSymbol(), Kind.TYPE);
             for (org.smtlib.ISort.IParameter p : d.parameters()) site(p.symbol(), Kind.TYPE);
