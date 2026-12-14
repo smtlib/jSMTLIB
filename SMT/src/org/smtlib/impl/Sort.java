@@ -333,7 +333,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
         }
 
         @Override
-        public ISort expand() { return this; } // TODO: Fix this?
+        public ISort expand() { return this; } // not an abbreviation; sameSort expands the argument and result sorts
 
         @Override
         public ISort resultSort() { return resultSort; }
@@ -392,7 +392,7 @@ public abstract class Sort extends Pos.Printable implements ISort {
         }
 
         @Override
-        public ISort expand() { return this; } // TODO: Fix this?
+        public ISort expand() { return this; } // a parameter has no definition; see substitute
 
         @Override
         public Parameter declared() { return this; }
