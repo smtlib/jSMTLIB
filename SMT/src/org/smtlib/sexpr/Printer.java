@@ -204,10 +204,8 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /*@Nullable*/
     @Override
     public Void visit(org.smtlib.IExpr.IError e) throws IVisitor.VisitorException {
-        append("(error ");
-        append(smtConfig.utils.quote(e.value()));
-        append(")");
-        return null;
+        // no SMT-LIB text: printing one would send it to a solver (#116)
+        throw new VisitorException(e.pos(), "An error node has no SMT-LIB text: " + e.value());
     }
 
     @Override
