@@ -120,6 +120,19 @@ public final class SymbolIndex {
             signature(f.symbol(), args, f.resultSort());
             sort(f.resultSort());
             walk(f.expression());
+        } else if (cmd instanceof ICommand.Idefine_funs_rec f) {
+            for (IExpr.IFunctionDeclaration d : f.declarations()) {
+                site(d.symbol(), d.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, d.sort());
+                List<org.smtlib.ISort> args = new ArrayList<>();
+                for (IExpr.IDeclaration p : d.parameters()) {
+                    site(p.parameter(), Kind.VARIABLE, p.sort());
+                    args.add(p.sort());
+                    sort(p.sort());
+                }
+                signature(d.symbol(), args, d.sort());
+                sort(d.sort());
+            }
+            for (IExpr body : f.bodies()) walk(body);
         } else if (cmd instanceof ICommand.Iassert a) {
             walk(a.expr());
         } else if (cmd instanceof ICommand.Icheck_sat_assuming c) {

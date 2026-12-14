@@ -115,13 +115,13 @@ public final class Checker {
             }
         }
 
-        /** A failed declaration whose header is understood declares its name (#262) */
+        /** A failed declaration declares as much of it as is understood (#262) */
         void declareHeader(ICommand failed) {
-            org.smtlib.command.C_declare_fun header = FailedDeclarations.header(failed);
-            if (header == null || !FailedDeclarations.declare(symTable, header)) return;
-            if (failed.pos() != null) {
-                if (index == null) index = new SymbolIndex(failed.pos().source());
-                index.add(header);
+            for (ICommand declared : FailedDeclarations.declare(this, isGlobal(), failed)) {
+                if (failed.pos() != null) {
+                    if (index == null) index = new SymbolIndex(failed.pos().source());
+                    index.add(declared);
+                }
             }
         }
 
