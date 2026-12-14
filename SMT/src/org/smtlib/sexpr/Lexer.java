@@ -551,12 +551,52 @@ public class Lexer implements ILexer {
 
     /** Scans the next token, without consuming it */
     private ILexToken scanToken() throws ParserException, IOException {
+        if (commandBoundary != null) return commandBoundary;
         try {
             scanStart = matcher.regionStart();
-            return getNextToken();
+            ILexToken t = getNextToken();
+            if (t.isLP() && startsCommand(t)) {
+                commandBoundary = new CommandBoundary(t.pos().charStart(), scanStart);
+                return commandBoundary;
+            }
+            return t;
         } catch (RuntimeException e) {
             throw readFailure(e);
         }
+    }
+
+    /** Whether the given left parenthesis, inside a command, starts another one, so that it ends the input
+     *  of the command being parsed (#263); never, here */
+    protected boolean startsCommand(ILexToken lp) throws ParserException, IOException {
+        return false;
+    }
+
+    /** The end of the input of the command being parsed, at a left parenthesis that starts another
+     *  command (#263): an end of input, until endAtCommandBoundary() */
+    private class CommandBoundary extends EOD {
+        /** Where the left parenthesis's leading white space and comments begin */
+        final int rescanFrom;
+
+        CommandBoundary(int cpos, int rescanFrom) {
+            super(cpos);
+            this.rescanFrom = rescanFrom;
+        }
+    }
+
+    /** The end of the input of the command being parsed, if a command boundary ended it; else null */
+    private /*@Nullable*/ CommandBoundary commandBoundary;
+
+    /** Whether a command boundary ended the input of the command being parsed (#263) */
+    protected boolean atCommandBoundary() {
+        return commandBoundary != null;
+    }
+
+    /** Resumes scanning at the left parenthesis of the command boundary, with its leading trivia */
+    protected void endAtCommandBoundary() {
+        if (commandBoundary == null) return;
+        matcher.region(commandBoundary.rescanFrom, csr.length());
+        commandBoundary = null;
+        nextToken = null;
     }
 
     /** The number of left parentheses consumed less the number of right parentheses */

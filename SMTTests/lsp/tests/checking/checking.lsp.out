@@ -12,5 +12,4 @@
 > open warnings.smt2
   1:28-1:31 warning smtlib: SMT-LIB version 9.9 is not one jSMTLIB knows; using V2.7
 > open unclosed.smt2
-  4:1-4:12 error smtlib: A function application must have at least one argument
-  3:9-5:2 error smtlib: Unexpected end of data while parsing a sequence of expressions
+  3:1-3:2 error smtlib: This command is not closed before the next command begins

@@ -447,6 +447,11 @@ public class SMT {
          *  (sexpr.SourcePrinter, #92); each token's leading white space and comments are kept either way */
         public boolean sourceTokens = true;
 
+        /** If true (the LSP sets it), a line inside a command that begins with '(' and a command name
+         *  starts a new command, and the unfinished command is reported as not closed (#263). Not
+         *  SMT-LIB's reading, in which (check-sat) is also a term, so off by default. */
+        public boolean recoverAtCommandStart = false;
+
         /** Reports a properties file that exists but could not be read; reading goes on without it */
         private void reportPropertiesError(String path, Exception e) {
             String reason = String.valueOf(e.getMessage());

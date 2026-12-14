@@ -164,9 +164,8 @@ public class Parser extends Lexer implements IParser {
         sourceEntries = smtConfig.sourceTokens ? new java.util.ArrayList<>() : null;
         try {
             while (true) { // The while loop is just so that AbortInputException can cause a retry
-                // After an error, the rest of the command is skipped, back to this depth: through the
-                // command's closing parenthesis, however deeply nested the error is (#238)
-                int commandDepth = depth;
+                commandStartDepth = depth;
+                inCommand = true;
                 try {
                     ILexToken rp = null;
                     if (isEOD()) return null;
@@ -199,7 +198,7 @@ public class Parser extends Lexer implements IParser {
                     smtConfig.topLevel = false;
                     Symbol sym = parseSymbolOrReservedWord("Expected a symbol here, not a #");
                     if (sym == null) {
-                        if (!recoverByLine()) skipToDepth(commandDepth);
+                        if (!recoverByLine()) skipToDepth(commandStartDepth);
                         return null;
                     }
                     commandName = sym;
@@ -230,8 +229,9 @@ public class Parser extends Lexer implements IParser {
                             rp = null;
                             if (command != null) {
                                 if (!isRP()) {
-                                    lastError = smtConfig.log.logError(smtConfig.responseFactory.error(
-                                            peekToken().pos(),
+                                    lastError = smtConfig.log.logError(atCommandBoundary()
+                                            ? smtConfig.responseFactory.error(savedlp.pos(), NOT_CLOSED)
+                                            : smtConfig.responseFactory.error(peekToken().pos(),
                                             "Too many arguments or extraneous material after the command or missing right parenthesis"));
                                 } else {
                                     rp = parseRP();
@@ -264,7 +264,7 @@ public class Parser extends Lexer implements IParser {
                     }
                     if (command == null || rp == null) {
                         command = null;
-                        if (!recoverByLine()) skipToDepth(commandDepth);
+                        if (!recoverByLine()) skipToDepth(commandStartDepth);
                     }
                     if (command != null) {
                         setPos(command,pos(savedlp.pos(),rp.pos()));
@@ -274,9 +274,13 @@ public class Parser extends Lexer implements IParser {
                     smtConfig.topLevel = true;
                     continue;
                 } catch (ParserException e) {
-                    if (e.getMessage() != null) lastError = smtConfig.log.logError(smtConfig.responseFactory.error(e.pos(),e.getMessage()));
+                    if (atCommandBoundary()) {
+                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(savedlp.pos(), NOT_CLOSED));
+                    } else if (e.getMessage() != null) {
+                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(e.pos(),e.getMessage()));
+                    }
                     if (!recoverByLine()) {
-                        try { skipToDepth(commandDepth); } catch (ParserException ex) { /* already recovering */ }
+                        try { skipToDepth(commandStartDepth); } catch (ParserException ex) { /* already recovering */ }
                     }
                 }
                 break;
@@ -289,6 +293,7 @@ public class Parser extends Lexer implements IParser {
             e.printStackTrace(smtConfig.log.getDiag());
             smtConfig.log.logError(lastError);
         } finally {
+            inCommand = false;
             smtConfig.topLevel = savedTopLevel;
             if (sourceEntries != null) errorCommand = errorCommand(sourceEntries);
             // The rest of the line is the trailing trivia of the last thing parsed (#92)
@@ -301,8 +306,42 @@ public class Parser extends Lexer implements IParser {
                 }
             }
             sourceEntries = null;
+            if (atCommandBoundary()) {
+                endAtCommandBoundary();
+                depth = commandStartDepth;
+            }
         }
         return command;
+    }
+
+    /** The error for a command that a command boundary ended (#263) */
+    static final String NOT_CLOSED = "This command is not closed before the next command begins";
+
+    /** The depth at which the command being parsed began; after an error, the rest of the command is
+     *  skipped back to it, through the command's closing parenthesis (#238) */
+    private int commandStartDepth = 0;
+
+    /** Whether parseCommand is parsing a command (not, e.g., a solver's response) */
+    private boolean inCommand = false;
+
+    /** With SMT.Configuration.recoverAtCommandStart, inside a command, a left parenthesis that begins a
+     *  line (after spaces or tabs) and is followed by a command name starts another command (#263) */
+    @Override
+    protected boolean startsCommand(ILexToken lp) {
+        if (!smtConfig.recoverAtCommandStart || !inCommand || depth <= commandStartDepth) return false;
+        try {
+            int start = lp.pos().charStart();
+            int i = start - 1;
+            while (i >= 0 && (csr.charAt(i) == ' ' || csr.charAt(i) == '\t')) i--;
+            if (i >= 0 && csr.charAt(i) != '\n' && csr.charAt(i) != '\r') return false;
+            int j = start + 1;
+            while (j < csr.length() && (csr.charAt(j) == ' ' || csr.charAt(j) == '\t')) j++;
+            int k = j;
+            while (k < csr.length() && (Character.isLetterOrDigit(csr.charAt(k)) || "~!@$%^&*_-+=<>.?/".indexOf(csr.charAt(k)) >= 0)) k++;
+            return k > j && smtConfig.commandFinder.findCommand(csr.subSequence(j, k).toString()) != null;
+        } catch (CharSequenceInfinite.EndOfInputException e) {
+            return false;
+        }
     }
 
     /** The input the last call of parseCommand consumed that is not in the command it returned,
