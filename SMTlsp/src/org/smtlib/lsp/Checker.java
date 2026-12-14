@@ -61,7 +61,7 @@ public final class Checker {
             collector.add("jSMTLIB internal error while checking: " + e, DiagnosticSeverity.Error, null);
         }
         SymbolIndex index = smt.checker == null || smt.checker.index == null ? SymbolIndex.empty() : smt.checker.index;
-        if (smt.checker != null) index.addTheorySymbols(smt.checker.symTable);
+        if (smt.checker != null) index.addTheorySymbols(smt.checker.symbolTable());
         return new Checked(collector.diagnostics, index);
     }
 

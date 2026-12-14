@@ -28,7 +28,11 @@ public class Solver_test implements ISolver {
     public SMT.Configuration smt() { return smtConfig; }
 
     /** The symbol table used by this solver */
-    public SymbolTable symTable; // TODO - public for the sake of C_what - change to protected
+    protected SymbolTable symTable;
+
+    /** The symbol table used by this solver: what it has declared and defined, for tools that
+     *  inspect it (the what command, the LSP server) */
+    public SymbolTable symbolTable() { return symTable; }
 
     /** The solver's assertion set stack, one frame per push level, top first. Once the logic
      *  is set it always has at least one frame: start() and reset() add the base frame and

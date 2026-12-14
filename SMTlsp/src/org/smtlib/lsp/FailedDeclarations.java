@@ -34,7 +34,7 @@ final class FailedDeclarations {
      *  symbol index */
     static List<ICommand> declare(Solver_test solver, boolean global, ICommand cmd) {
         List<ICommand> declared = new ArrayList<>();
-        SymbolTable symTable = solver.symTable;
+        SymbolTable symTable = solver.symbolTable();
         SMT.Configuration config = symTable.smtConfig;
         if (cmd instanceof ICommand.Idefine_funs_rec f) {
             for (IExpr.IFunctionDeclaration d : f.declarations()) {
@@ -184,7 +184,7 @@ final class FailedDeclarations {
 
         /** Declares what the elements give: "(" command-name, then the command's arguments */
         void declare(Solver_test solver, boolean global, List<ICommand> declared) {
-            SymbolTable symTable = solver.symTable;
+            SymbolTable symTable = solver.symbolTable();
             SMT.Configuration config = symTable.smtConfig;
             IExpr.ISymbol command;
             if (!lp() || (command = symbol()) == null) return;
