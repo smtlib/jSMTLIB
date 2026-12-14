@@ -310,6 +310,12 @@ public class PrinterCoverageTest {
         Assert.assertEquals("hello", token.toString());
     }
 
+    /** A bare token containing a bar would start a quoted symbol when re-read, so it is printed quoted */
+    @Test
+    public void sexprTokenWithBar() throws Exception {
+        Assert.assertEquals("\"a|b\"", new Sexpr.Token<>("a|b").toString());
+    }
+
     /** {@link Printer.WithLines} has no callers anywhere in the codebase; this confirms it
      * still works - printing a script the same way the base {@link Printer} does, except
      * with each top-level command prefixed by its 1-based position. Exercises the
