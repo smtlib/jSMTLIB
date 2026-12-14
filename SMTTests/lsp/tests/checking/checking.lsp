@@ -15,3 +15,8 @@ open unclosed.smt2
 # signature (the (f true)), not reported as unknown; a header with an unknown sort declares nothing (#262)
 open failedDeclarations.smt2
 hover failedDeclarations.smt2 8 13
+# likewise for a failed sort, datatype or define-funs-rec: as much as is understood is declared; a constructor
+# with an unknown selector sort (mk) is not, nor is a datatype whose sort is already declared (S) (#262)
+open failedSorts.smt2
+hover failedSorts.smt2 13 17
+hover failedSorts.smt2 18 14

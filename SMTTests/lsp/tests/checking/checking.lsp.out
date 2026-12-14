@@ -27,3 +27,27 @@
   | ```smt2
   | (assert (= (k 1 false) 2))
   | ```
+> open failedSorts.smt2
+  2:17-2:18 error smtlib: Expected a numeral here, instead of a symbol
+  4:29-4:33 error smtlib: No such sort symbol declared: Intt
+  6:22-6:23 error smtlib: Expected a symbol here, not a numeral
+  8:74-8:78 error smtlib: No such sort symbol declared: Intt
+  11:12-11:18 error smtlib: Unknown predicate symbol mk with argument types Int
+  12:37-12:38 error smtlib: Expected a symbol here, not a numeral
+  15:19-15:20 error smtlib: The sort is already declared: S
+  16:12-16:14 error smtlib: Unknown constant symbol s0
+  17:60-17:70 error smtlib: No matching declaration for function symbol +. Available signatures: (+ Int Int) -> Int :left-assoc; (+ Real Real) -> Real :left-assoc
+  19:43-19:44 error smtlib: Expected a symbol here, not a numeral
+  22:70-22:71 error smtlib: Expected a symbol here, not a numeral
+> hover failedSorts.smt2 13 17
+  | `c`, declared on line 12
+  | 
+  | ```smt2
+  | (assert (= (cs (c 1)) 1))
+  | ```
+> hover failedSorts.smt2 18 14
+  | `f1`, declared on line 17
+  | 
+  | ```smt2
+  | (assert (g1 (f1 1)))
+  | ```

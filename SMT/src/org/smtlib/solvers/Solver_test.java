@@ -92,7 +92,7 @@ public class Solver_test implements ISolver {
         this.symTable = new SymbolTable(smtConfig);
     }
 
-    private boolean isGlobal() {
+    protected boolean isGlobal() {
         return smtConfig.utils.isOption(Utils.GLOBAL_DECLARATIONS) && Content.is(options.get(Utils.GLOBAL_DECLARATIONS), Utils.TRUE);
     }
 
@@ -749,15 +749,42 @@ public class Solver_test implements ISolver {
             }
         }
         for (int i = 0; i < sortDecls.size(); i++) {
-            IResponse err = addDatatypeConstructors(sortDecls.get(i).symbol(), datatypes.get(i), global);
+            IResponse err = addDatatypeConstructors(sortDecls.get(i).symbol(), datatypes.get(i), global, null);
             if (err != null) return err;
         }
         return null;
     }
 
-    /** Adds the constructors, selectors and testers of one datatype to the given frame; those
-     *  of a parametric datatype are par-polymorphic over its sort parameters. */
-    private /*@Nullable*/ IResponse addDatatypeConstructors(ISymbol sortName, ISort.IDatatype dt, boolean global) {
+    /** Declares as much of a datatype group as is understood, for a tool that goes on checking after the
+     *  group's command failed (the LSP, #262): each sort not already declared, with those of its constructors
+     *  whose sorts resolve. A sort without a datatype gets no constructors. Returns what was declared, or null
+     *  if nothing was. */
+    public /*@Nullable*/ Ideclare_datatypes declareDatatypesBestEffort(List<ISortDeclaration> sortDecls, List<ISort.IDatatype> datatypes) {
+        boolean global = isGlobal();
+        List<ISortDeclaration> declaredSorts = new ArrayList<>();
+        List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < sortDecls.size(); i++) {
+            if (symTable.addSortDefinition(sortDecls.get(i).symbol(), sortDecls.get(i).arity(), null, global)) {
+                declaredSorts.add(sortDecls.get(i));
+                indices.add(i);
+            }
+        }
+        if (declaredSorts.isEmpty()) return null;
+        List<ISort.IDatatype> declared = new ArrayList<>();
+        for (int i : indices) {
+            ISort.IDatatype dt = i < datatypes.size() ? datatypes.get(i) : smtConfig.exprFactory.datatype(List.of(), null);
+            List<IConstructor> kept = new ArrayList<>();
+            addDatatypeConstructors(sortDecls.get(i).symbol(), dt, global, kept);
+            declared.add(smtConfig.exprFactory.datatype(kept, dt.symbols()));
+        }
+        return new org.smtlib.command.C_declare_datatypes(declaredSorts, declared);
+    }
+
+    /** Adds the constructors, selectors and testers of one datatype to the given frame; those of a
+     *  parametric datatype are par-polymorphic over its sort parameters. Returns the first error, if any;
+     *  but if kept is not null, a constructor in error is skipped and kept receives those added. */
+    private /*@Nullable*/ IResponse addDatatypeConstructors(ISymbol sortName, ISort.IDatatype dt, boolean global,
+            /*@Nullable*/ List<IConstructor> kept) {
         List<SymbolTable.Entry> entries = new java.util.ArrayList<>();
         List<ISymbol> ctorList = new java.util.ArrayList<>();
         // A scope for the sort parameters; the entries are added after it is popped
@@ -773,39 +800,54 @@ public class Solver_test implements ISolver {
             }
             ISort declaredSort = smtConfig.sortFactory.createSortExpression(sortName,
                     params == null ? new ISort[0] : params.toArray(new ISort[0]));
-            List<IResponse> errs = new java.util.LinkedList<>();
             for (IConstructor ctor : dt.constructors()) {
-                List<ISort> argSorts = new java.util.LinkedList<>();
-                for (ISelector sel : ctor.selectors()) argSorts.add(sel.sort());
-                ISort.IFcnSort ctorSort = TypeChecker.resolveFcnSort(symTable, ctor.symbol(), argSorts, declaredSort, ctor.symbol().pos(), errs);
-                if (ctorSort == null) return errs.get(0);
-                // Selector sorts may contain only the datatype's own sort parameters (SMT-LIB 2.7, 4.2.3)
-                for (int k = 0; k < ctorSort.argSorts().length; k++) {
-                    for (ISort.IParameter p : SymbolTable.parametersIn(ctorSort.argSorts()[k], new java.util.LinkedList<ISort.IParameter>())) {
-                        if (params == null || !params.contains(p)) {
-                            return smtConfig.responseFactory.error(ctor.selectors().get(k).sort().pos(),
-                                    "A datatype's selector sort may not contain the sort parameter "
-                                    + smtConfig.defaultPrinter.toString(p.symbol()) + ", which is not one of the datatype's own");
-                        }
-                    }
+                List<SymbolTable.Entry> ctorEntries = new java.util.ArrayList<>();
+                IResponse err = constructorEntries(ctor, declaredSort, params, ctorEntries);
+                if (err != null) {
+                    if (kept == null) return err;
+                    continue;
                 }
-                entries.add(new SymbolTable.Entry(ctor.symbol(), ctorSort, null, params));
+                entries.addAll(ctorEntries);
                 ctorList.add(ctor.symbol());
-                IExpr.IIdentifier tester = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.IS),
-                        Collections.<IExpr.IIndex>singletonList(ctor.symbol()));
-                ISort.IFcnSort testerSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, smtConfig.sortFactory.Bool());
-                entries.add(new SymbolTable.Entry(tester, testerSort, null, params));
-                for (ISelector sel : ctor.selectors()) {
-                    ISort.IFcnSort selSort = TypeChecker.resolveFcnSort(symTable, sel.symbol(), Arrays.asList(declaredSort), sel.sort(), sel.symbol().pos(), errs);
-                    if (selSort == null) return errs.get(0);
-                    entries.add(new SymbolTable.Entry(sel.symbol(), selSort, null, params));
-                }
+                if (kept != null) kept.add(ctor);
             }
         } finally {
             symTable.pop();
         }
         for (SymbolTable.Entry entry : entries) symTable.add(entry, global, false);
         symTable.addDatatypeConstructors(sortName, ctorList, global);
+        return null;
+    }
+
+    /** Puts in entries the constructor, tester and selectors of one constructor of a datatype; returns the
+     *  first error, if any */
+    private /*@Nullable*/ IResponse constructorEntries(IConstructor ctor, ISort declaredSort,
+            /*@Nullable*/ List<ISort.IParameter> params, List<SymbolTable.Entry> entries) {
+        List<IResponse> errs = new java.util.LinkedList<>();
+        List<ISort> argSorts = new java.util.LinkedList<>();
+        for (ISelector sel : ctor.selectors()) argSorts.add(sel.sort());
+        ISort.IFcnSort ctorSort = TypeChecker.resolveFcnSort(symTable, ctor.symbol(), argSorts, declaredSort, ctor.symbol().pos(), errs);
+        if (ctorSort == null) return errs.get(0);
+        // Selector sorts may contain only the datatype's own sort parameters (SMT-LIB 2.7, 4.2.3)
+        for (int k = 0; k < ctorSort.argSorts().length; k++) {
+            for (ISort.IParameter p : SymbolTable.parametersIn(ctorSort.argSorts()[k], new java.util.LinkedList<ISort.IParameter>())) {
+                if (params == null || !params.contains(p)) {
+                    return smtConfig.responseFactory.error(ctor.selectors().get(k).sort().pos(),
+                            "A datatype's selector sort may not contain the sort parameter "
+                            + smtConfig.defaultPrinter.toString(p.symbol()) + ", which is not one of the datatype's own");
+                }
+            }
+        }
+        entries.add(new SymbolTable.Entry(ctor.symbol(), ctorSort, null, params));
+        IExpr.IIdentifier tester = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.IS),
+                Collections.<IExpr.IIndex>singletonList(ctor.symbol()));
+        ISort.IFcnSort testerSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, smtConfig.sortFactory.Bool());
+        entries.add(new SymbolTable.Entry(tester, testerSort, null, params));
+        for (ISelector sel : ctor.selectors()) {
+            ISort.IFcnSort selSort = TypeChecker.resolveFcnSort(symTable, sel.symbol(), Arrays.asList(declaredSort), sel.sort(), sel.symbol().pos(), errs);
+            if (selSort == null) return errs.get(0);
+            entries.add(new SymbolTable.Entry(sel.symbol(), selSort, null, params));
+        }
         return null;
     }
 
