@@ -453,7 +453,7 @@ public class Parser extends Lexer implements IParser {
      * @return a list of every top-level s-expression; empty if there is none
      * @throws SexprListException at the first lexical error or unbalanced parenthesis; reading stops there
      */
-    // FIXME - recover and continue after an error (#172)
+    // FIXME - recover and continue after an error (#265)
     public ISexpr.ISeq parseSexprList() throws IOException, SexprListException {
         Sexpr.Seq seq = new Sexpr.Seq(new java.util.ArrayList<>());
         try {
