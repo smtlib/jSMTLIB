@@ -315,7 +315,7 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public IForall forall(List<IDeclaration> params, IExpr e, List<IExpr> patterns) {
-        if (patterns != null) {
+        if (patterns != null && !patterns.isEmpty()) {
             List<IAttribute<?>> attributes = new LinkedList<>();
             for (IExpr p: patterns) {
                 // A :pattern value is a list of terms, so a single-term pattern is written (p)
@@ -333,7 +333,7 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public IExists exists(List<IDeclaration> params, IExpr e, List<IExpr> patterns) {
-        if (patterns != null) {
+        if (patterns != null && !patterns.isEmpty()) {
             List<IAttribute<?>> attributes = new LinkedList<>();
             for (IExpr p: patterns) {
                 // A :pattern value is a list of terms, so a single-term pattern is written (p)

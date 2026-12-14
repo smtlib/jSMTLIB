@@ -36,14 +36,29 @@ public class C_define_funs_rec extends Command implements Idefine_funs_rec {
 
     /** Constructs a command instance */
     public C_define_funs_rec(List<IFunctionDeclaration> declarations, List<IExpr> bodies) {
+        String msg = countError(declarations.size(), bodies.size());
+        if (msg != null) throw new IllegalArgumentException(msg);
         this.declarations = declarations;
         this.bodies = bodies;
+    }
+
+    /** The error for nd declarations and nb bodies, or null if they are legal (#174) */
+    public static /*@Nullable*/ String countError(int nd, int nb) {
+        if (nd == 0) return "define-funs-rec must have at least one function declaration";
+        if (nd != nb) return "The number of function declarations (" + nd + ") must equal the number of bodies (" + nb + ")";
+        return null;
     }
 
     /** Parses the command arguments and creates a command instance */
     static public C_define_funs_rec parse(Parser p) throws IOException, ParserException {
         List<IFunctionDeclaration> decls = p.parseList(p::parseFunctionDeclaration, "function declaration", false);
         List<IExpr> bodies = p.parseList(p::parseExpr, "term", false);
+        String msg = countError(decls.size(), bodies.size());
+        if (msg != null) {
+            // at the first declaration without a body, or the first body without a declaration
+            IPos pos = decls.size() > bodies.size() ? decls.get(bodies.size()).pos() : bodies.get(decls.size()).pos();
+            throw new ParserException(pos, msg);
+        }
         return new C_define_funs_rec(decls, bodies);
     }
 

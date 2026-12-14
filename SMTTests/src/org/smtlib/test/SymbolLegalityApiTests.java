@@ -21,7 +21,7 @@ import org.smtlib.impl.Sort;
 
 /** Legality checks that only API-built nodes can reach: text is rejected by the parser first.
  *  Covers SMT.Configuration.isReservedWord/isOKSymbol, the type checker's reports of illegal
- *  symbols and empty binder lists, and printing of the parenthesized forms the parser keeps. */
+ *  symbols, and printing of the parenthesized forms the parser keeps. */
 public class SymbolLegalityApiTests {
 
     SMT.Configuration config;
@@ -91,15 +91,6 @@ public class SymbolLegalityApiTests {
     }
 
     @Test
-    public void emptyBinders() throws Exception {
-        List<IDeclaration> none = new LinkedList<>();
-        Assert.assertEquals("At least one variable must be bound by forall", soleError(check(f.forall(none, f.symbol("true")))));
-        Assert.assertEquals("At least one variable must be bound by exists", soleError(check(f.exists(none, f.symbol("true")))));
-        Assert.assertEquals("At least one variable must be bound by let",
-                soleError(check(f.let(new LinkedList<IExpr.IBinding>(), f.symbol("true")))));
-    }
-
-    @Test
     public void reservedBoundVariable() throws Exception {
         List<IDeclaration> decls = Collections.singletonList(f.declaration(f.symbol("match"), config.sortFactory.Bool()));
         // The first error; with no logic loaded, Bool is reported as undeclared too
@@ -133,15 +124,6 @@ public class SymbolLegalityApiTests {
     public void illegalStringLiteral() throws Exception {
         Assert.assertEquals("A string literal may not contain the character with code 7",
                 firstError(check(f.unquotedString("a\u0007b"))));
-    }
-
-    @Test
-    public void emptyAnnotation() throws Exception {
-        // p is undeclared (no logic), which is reported first
-        IExpr e = f.attributedExpr(f.symbol("p"), new LinkedList<IExpr.IAttribute<?>>());
-        List<IResponse> result = check(e);
-        Assert.assertEquals(2, result.size());
-        Assert.assertEquals("An annotated term must have at least one attribute", ((IResponse.IError) result.get(1)).errorMsg());
     }
 
     @Test

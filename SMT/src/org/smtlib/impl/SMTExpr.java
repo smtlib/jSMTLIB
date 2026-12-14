@@ -21,6 +21,13 @@ public abstract class SMTExpr implements IExpr {
     /** Constructor for subclasses */
     protected SMTExpr() {}
 
+    /** Returns list, which the grammar requires to be non-empty; throws IllegalArgumentException
+     *  with msg if it is empty (#174) */
+    static <T> List<T> nonEmpty(List<T> list, String msg) {
+        if (list.isEmpty()) throw new IllegalArgumentException(msg);
+        return list;
+    }
+
     /** Abstract base class for all literal value AST nodes; holds the typed value and provides a shared implementation. */
     static abstract public class Literal<T> extends Pos.AbstractExpr {
         /** The literal's value. */
@@ -164,7 +171,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a parameterized identifier from the given head symbol and index list. */
         public ParameterizedIdentifier(ISymbol symbol, List<IIndex> indices) {
             this.head = symbol;
-            this.indices = indices;
+            this.indices = nonEmpty(indices, "An indexed identifier must have at least one index");
         }
 
         @Override
@@ -244,7 +251,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a function application from the given identifier and argument list. */
         public FcnExpr(IQualifiedIdentifier id, List<IExpr> args) {
             this.id = id;
-            this.args = args;
+            this.args = nonEmpty(args, "A function application must have at least one argument");
         }
 
         @Override
@@ -321,7 +328,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a let expression with the given bindings and body. */
         public Let(List<IBinding> bindings, IExpr expr) {
-            this.bindings = bindings;
+            this.bindings = nonEmpty(bindings, "At least one variable must be bound by let");
             this.expression = expr;
         }
 
@@ -345,7 +352,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an exists expression with the given bound variable declarations and body. */
         public Exists(List<IDeclaration> parameters, IExpr expr) {
-            this.parameters = parameters;
+            this.parameters = nonEmpty(parameters, "At least one variable must be bound by exists");
             this.expression = expr;
         }
 
@@ -369,7 +376,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a forall expression with the given bound variable declarations and body. */
         public Forall(List<IDeclaration> parameters, IExpr expr) {
-            this.parameters = parameters;
+            this.parameters = nonEmpty(parameters, "At least one variable must be bound by forall");
             this.expression = expr;
         }
 
@@ -393,7 +400,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a lambda expression with the given bound variable declarations and body. */
         public Lambda(List<IDeclaration> parameters, IExpr expr) {
-            this.parameters = parameters;
+            this.parameters = nonEmpty(parameters, "At least one variable must be bound by lambda");
             this.expression = expr;
         }
 
@@ -480,8 +487,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a datatype body; {@code symbols} is non-null only for parametric (par) forms. */
         public Datatype(List<IConstructor> constructors, /*@ nullable */ List<ISymbol> symbols) {
-            this.constructors = constructors;
-            this.symbols = symbols;
+            this.constructors = nonEmpty(constructors, "A datatype must have at least one constructor");
+            this.symbols = symbols == null ? null : nonEmpty(symbols, "A par list must have at least one sort parameter");
         }
 
         @Override public List<IConstructor> constructors() { return constructors; }
@@ -617,7 +624,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates an attributed expression from the given base expression and attribute list. */
         public AttributedExpr(IExpr expression, List<IAttribute<?>> attributes) {
             this.expression = expression;
-            this.attributes = attributes;
+            this.attributes = nonEmpty(attributes, "An annotated term must have at least one attribute");
         }
 
         @Override
@@ -821,7 +828,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a match expression from the given scrutinee and list of cases. */
         public Match(IExpr expr, List<IExpr.IMatchCase> cases) {
             this.expression = expr;
-            this.cases = cases;
+            this.cases = nonEmpty(cases, "A match expression must have at least one case");
         }
 
         @Override public IExpr expr() { return expression; }

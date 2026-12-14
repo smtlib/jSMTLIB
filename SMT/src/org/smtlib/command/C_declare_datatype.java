@@ -38,6 +38,8 @@ public class C_declare_datatype extends Command implements Ideclare_datatype {
 
     /** Constructs a new command object */
     public C_declare_datatype(ISortDeclaration sortDeclaration, ISort.IDatatype d) {
+        String msg = C_declare_datatypes.arityError(sortDeclaration, d);
+        if (msg != null) throw new IllegalArgumentException(msg);
         this.sortDeclaration = sortDeclaration;
         this.datatype = d;
     }
