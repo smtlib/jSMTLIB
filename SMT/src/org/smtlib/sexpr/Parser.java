@@ -432,7 +432,7 @@ public class Parser extends Lexer implements IParser {
     }
 
     /** Thrown by {@link #parseSexprList()}: the error, plus the list of s-expressions completed before it */
-    public static class SexprListException extends ParserException {
+    public static final class SexprListException extends ParserException {
         private static final long serialVersionUID = 1L;
 
         @SuppressWarnings("serial")
