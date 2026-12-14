@@ -71,6 +71,21 @@ public class SourcePrinterFallbackTests {
         check(r);
     }
 
+    /** A command with no specific visit method that does not extend Command has no printed
+     *  form; Printer's fallback reports it (#79) */
+    @Test
+    public void commandNotExtendingCommandIsReportedByBoth() {
+        ICommand c = new ICommand() {
+            @Override public String commandName() { return "foreign"; }
+            @Override public org.smtlib.IPos pos() { return null; }
+            @Override public void setPos(org.smtlib.IPos p) {}
+            @Override public IResponse execute(org.smtlib.ISolver solver) { return rf.success(); }
+            @Override public <T> T accept(IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
+        };
+        Assert.assertTrue(Printer.write(config, c), Printer.write(config, c).startsWith("(:error \"No printed form for "));
+        check(c);
+    }
+
     /** A parsed leaf whose position is gone, or has no source, prints as Printer prints it */
     @Test
     public void leafWithoutSourcePrintsAsPrinterPrintsIt() throws Exception {
