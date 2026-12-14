@@ -164,7 +164,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (endedByTimeLimit) return smtConfig.responseFactory.timeout();
         String translatedCmd = null;
         try {
-            translatedCmd = translate(cmd);
+            translatedCmd = textToSend(cmd);
             String response = sendScriptText(true, translatedCmd, "\n");
             IResponse timedOut = timeLimitResponse(response);
             return timedOut != null ? timedOut : parse(shapeOf(cmd), translatedCmd, response);

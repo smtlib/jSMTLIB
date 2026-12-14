@@ -154,6 +154,12 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         return arg;
     }
 
+    /** Simplify does not read SMT-LIB text */
+    @Override
+    public IResponse raw(org.smtlib.ext.Iraw cmd) {
+        return smtConfig.responseFactory.unsupported();
+    }
+
     /** Never pipelined: commands are executed here, not sent to a process */
     @Override
     public boolean pipelines(ICommand cmd) {
