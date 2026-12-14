@@ -11,18 +11,8 @@ import java.util.*;
 
 import org.smtlib.ICommand.*;
 import org.smtlib.*;
-import org.smtlib.IResponse.IAssertionsResponse;
-import org.smtlib.IResponse.IAssignmentResponse;
-import org.smtlib.IResponse.IAttributeList;
-import org.smtlib.IResponse.IProofResponse;
-import org.smtlib.IResponse.IUnsatCoreResponse;
-import org.smtlib.IResponse.IValueResponse;
-import org.smtlib.ISort.IAbbreviation;
 import org.smtlib.ISort.IApplication;
-import org.smtlib.sexpr.ISexpr;
-import org.smtlib.ISort.IFamily;
 import org.smtlib.ISort.IFcnSort;
-import org.smtlib.ISort.IParameter;
 import org.smtlib.IExpr.*;
 import org.smtlib.IVisitor.VisitorException;
 
@@ -1064,7 +1054,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     static final Set<String> unsupportedIntOps = new HashSet<String>(Arrays.asList("div","mod","abs","**"));
 
     /** Translates SMT-LIB expressions into Simplify's syntax. */
-    static public class Translator implements IVisitor<String> {
+    static public class Translator implements IVisitor.IExprVisitor<String> {
         boolean isFormula = true;
         final private SMT.Configuration smtConfig;
         /** Under ALL, rejects what Simplify cannot decide (other logics already exclude it) */
@@ -1624,12 +1614,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
 
         @Override
-        public String visit(IAttribute<?> e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
         public String visit(IAttributedExpr e) throws VisitorException {
             // A :named term defines its name, which later commands may use: the term translates
             // as the name, defined in definitions. Other attributes (e.g. :pattern) are dropped.
@@ -1651,13 +1635,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
 
         @Override
-        public String visit(org.smtlib.IResponse.IError e)
-                throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
         public String visit(IAsIdentifier e) throws VisitorException {
             // Simplify is unsorted, so (as c S) is just c; S says whether c is Bool
             if (!(e.head() instanceof ISymbol)) {
@@ -1665,120 +1642,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             }
             checkSort(e.qualifier(), e.pos());
             return constant(e.headSymbol(), e.qualifier());
-        }
-
-        @Override
-        public String visit(IScript e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ICommand e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IFamily s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAbbreviation s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IApplication s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IFcnSort s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IParameter s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ILogic s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ITheory s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAssertionsResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAssignmentResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IProofResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IValueResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IUnsatCoreResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAttributeList e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ISexpr.ISeq e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ISexpr.IToken<?> e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
         }
 
         @Override
