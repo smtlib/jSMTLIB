@@ -258,7 +258,7 @@ public class Lexer implements ILexer {
     // substitute a different set of Parser token classes.
 
     private static class LexSymbol extends Symbol implements ILexToken, ISexpr.IToken<String> {
-        public LexSymbol(String n) { super(n); }
+        public LexSymbol(String n) { super(n, false); }
         @Override public String kind() { return "symbol"; }
     }
 
@@ -273,7 +273,7 @@ public class Lexer implements ILexer {
     }
 
     private static class LexStringLiteral extends StringLiteral implements ILexToken, ISexpr.IToken<String> {
-        public LexStringLiteral(SMT.Configuration smtConfig, String n, boolean quoted) { super(smtConfig,n,quoted); }
+        public LexStringLiteral(SMT.Configuration smtConfig, String n, boolean quoted) { super(smtConfig,n,quoted,false); }
         @Override public String kind() { return "string-literal"; }
     }
 
@@ -288,7 +288,7 @@ public class Lexer implements ILexer {
     }
 
     private static class LexKeyword extends Keyword implements ILexToken, ISexpr.IToken<String> {
-        public LexKeyword(String n) { super(n); }
+        public LexKeyword(String n) { super(n, false); }
 
         @Override
         public boolean isOK() { return false; }

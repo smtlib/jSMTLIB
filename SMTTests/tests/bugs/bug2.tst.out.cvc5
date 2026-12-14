@@ -1,6 +1,6 @@
 success
 success
-success
+(error "The value of :category must be \"crafted\", \"random\" or \"industrial\"")
 success
 (error "Parse Error: <shell>:8.2: Free sort symbols not allowed in QF_LIA")
 (error "The solver process has exited")

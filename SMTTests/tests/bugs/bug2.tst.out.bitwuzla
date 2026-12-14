@@ -1,7 +1,7 @@
 success
 (error "Unexpected (non-SMT-LIB) response from bitwuzla: [error] <stdin>:5:12: unsupported logic 'QF_LIA'
 ")
-(error "The solver process has exited")
+(error "The value of :category must be \"crafted\", \"random\" or \"industrial\"")
 (error "The solver process has exited")
 (error "The solver process has exited")
 (error "The solver process has exited")

@@ -239,6 +239,7 @@ public abstract class Response {
         /** Creates a response holding the given (term, value) pairs. */
         public ValueResponse(List<IPair<IExpr,IExpr>> values) {
             this.values = Require.elements(values, "the values");
+            if (values.isEmpty()) throw new IllegalArgumentException("A get-value response must have at least one value");
         }
 
         @Override
@@ -343,6 +344,7 @@ public abstract class Response {
         /** Creates a list holding the given attributes. */
         public AttributeList(List<IAttribute<? extends IAttributeValue>> list) {
             this.list = Require.elements(list, "the attributes");
+            if (list.isEmpty()) throw new IllegalArgumentException("A get-info response must have at least one attribute");
         }
 
         @Override

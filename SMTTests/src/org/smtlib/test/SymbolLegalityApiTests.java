@@ -78,10 +78,13 @@ public class SymbolLegalityApiTests {
         Assert.assertFalse(config.isOKSymbol("é"));
     }
 
+    /** Reserved words and characters beyond ASCII depend on the version, so the type checker reports
+     *  them; characters no version allows are rejected by the constructor (ValueLegalityApiTests) */
     @Test
     public void illegalSymbolTerm() throws Exception {
-        Assert.assertEquals("Not a legal SMT-LIB symbol: \"a|b\"", soleError(check(f.symbol("a|b"))));
         Assert.assertEquals("A reserved word may not be used as a symbol here: let", soleError(check(f.symbol("let"))));
+        config.smtlib = SMTLIB.V20;
+        Assert.assertEquals("Not a legal SMT-LIB symbol: \"é\"", soleError(check(f.symbol("é"))));
     }
 
     @Test
@@ -122,17 +125,18 @@ public class SymbolLegalityApiTests {
 
     @Test
     public void illegalStringLiteral() throws Exception {
-        Assert.assertEquals("A string literal may not contain the character with code 7",
-                firstError(check(f.unquotedString("a\u0007b"))));
+        config.smtlib = SMTLIB.V20;
+        Assert.assertEquals("A string literal may not contain the character with code 233",
+                firstError(check(f.unquotedString("aéb"))));
     }
 
     @Test
     public void barsStrippedOnlyInPairs() throws Exception {
         Assert.assertEquals("ab", f.symbol("|ab|").value());
         Assert.assertEquals("", f.symbol("||").value());
-        Assert.assertEquals("|", f.symbol("|").value());
-        Assert.assertEquals("|ab", f.symbol("|ab").value());
-        Assert.assertEquals("Not a legal SMT-LIB symbol: \"|ab\"", soleError(check(f.symbol("|ab"))));
+        // an unmatched bar stays in the value, which no symbol may contain
+        Assert.assertThrows(IllegalArgumentException.class, () -> f.symbol("|"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> f.symbol("|ab"));
     }
 
     @Test
@@ -156,16 +160,16 @@ public class SymbolLegalityApiTests {
 
     @Test
     public void illegalKeywordInAnnotation() throws Exception {
-        IExpr e = f.attributedExpr(f.symbol("true"), f.keyword(":a b"), null);
-        Assert.assertEquals("Not a legal SMT-LIB keyword: \":a b\"", soleError(check(e)));
+        IExpr e = f.attributedExpr(f.symbol("true"), f.keyword(":assert"), null);
+        Assert.assertEquals("Not a legal SMT-LIB keyword: \":assert\"", soleError(check(e)));
     }
 
     @Test
     public void illegalKeywordInCommand() {
-        Assert.assertEquals("Not a legal SMT-LIB keyword: \"x\"", soleError(TypeChecker.validate(config,
-                new org.smtlib.command.C_set_option(f.keyword("x"), f.symbol("true")))));
-        Assert.assertEquals("Not a legal SMT-LIB keyword: \":\"", soleError(TypeChecker.validate(config,
-                new org.smtlib.command.C_get_info(f.keyword(":")))));
+        Assert.assertEquals("Not a legal SMT-LIB keyword: \":assert\"", soleError(TypeChecker.validate(config,
+                new org.smtlib.command.C_set_option(f.keyword(":assert"), f.symbol("true")))));
+        Assert.assertEquals("Not a legal SMT-LIB keyword: \":push\"", soleError(TypeChecker.validate(config,
+                new org.smtlib.command.C_get_info(f.keyword(":push")))));
     }
 
     /** Applications of the same family with different numbers of arguments are not the same sort (e.g.

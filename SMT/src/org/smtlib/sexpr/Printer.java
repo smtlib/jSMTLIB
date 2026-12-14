@@ -902,9 +902,16 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             ex);
     }
 
-    /** Utility function to print error messages in this printer's format */
+    /** Utility function to print error messages in this printer's format; a character no string literal
+     *  may hold (a control character other than tab, line feed and carriage return, or DEL) is written
+     *  as the text \\u{hex}, as the strings theory writes it, so that the response is legal (#174) */
     public String error(String message) {
-        return "(error " + smtConfig.utils.quote(message) + ")";
+        StringBuilder sb = new StringBuilder(message.length());
+        for (char c : message.toCharArray()) {
+            if ((c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == 127) sb.append("\\u{").append(Integer.toHexString(c)).append('}');
+            else sb.append(c);
+        }
+        return "(error " + smtConfig.utils.quote(sb.toString()) + ")";
     }
 
     @Override

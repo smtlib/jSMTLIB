@@ -891,13 +891,9 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** See {@link Solver_test#set_option(IKeyword,IAttributeValue)}. */
     private IResponse setOptionLocal(IKeyword key, IAttributeValue value) {
         String option = key.value();
-        if (Utils.PRINT_SUCCESS.equals(option)) {
-            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
-                return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
-            } else {
-                smtConfig.nosuccess = Content.is(value, Utils.FALSE);
-            }
-        }
+        String invalid = Utils.invalidOptionValue(key, value);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
@@ -926,7 +922,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse set_info(IKeyword key, IAttributeValue value) {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
         // nothing else reads set-info values here; they are not options (#233)
         smtConfig.noteSetInfo(key, value);
         return smtConfig.responseFactory.success();

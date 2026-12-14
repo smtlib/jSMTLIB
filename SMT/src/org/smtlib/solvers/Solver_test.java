@@ -422,18 +422,10 @@ public class Solver_test implements ISolver {
         if (!smtConfig.utils.defaults.containsKey(option) || !smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.unsupported();
         }
-        if (Utils.PRINT_SUCCESS.equals(option)) {
-            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
-                // C_set_option.parse() already rejects this eagerly for any text-driven
-                // script (see its checkOptionType()) -- but this method is also reachable
-                // directly via smtConfig.commandFactory.set_option(key,value), which
-                // bypasses that parse-time check entirely, so this can't just assume the
-                // value was already validated (see issue #41).
-                return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
-            } else {
-                smtConfig.nosuccess = Content.is(value, Utils.FALSE);
-            }
-        }
+        // a C_set_option can't hold a wrongly typed value, but ISolver.set_option can be given one (#41, #174)
+        String invalid = Utils.invalidOptionValue(key, value);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         // --relax allows a start-mode-only option to be set after set-logic
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
@@ -475,7 +467,7 @@ public class Solver_test implements ISolver {
     public IResponse set_info(IKeyword key, IAttributeValue value) {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
         infos.put(key.value(),value);
         smtConfig.noteSetInfo(key, value);
         return smtConfig.responseFactory.success();

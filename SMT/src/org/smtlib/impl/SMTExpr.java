@@ -21,6 +21,18 @@ public abstract class SMTExpr implements IExpr {
     /** Constructor for subclasses */
     protected SMTExpr() {}
 
+    /** The first character of s that no SMT-LIB version allows in a string literal, or if inSymbol in a
+     *  symbol (also | and \\), or -1 if there is none: a control character other than tab, line feed and
+     *  carriage return, or DEL */
+    static int illegalChar(String s, boolean inSymbol) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == 127) return c;
+            if (inSymbol && (c == '|' || c == '\\')) return c;
+        }
+        return -1;
+    }
+
     /** Returns list, which may not be null or contain null and which the grammar requires to be
      *  non-empty; throws IllegalArgumentException with msg if it is empty (#174) */
     static <T> List<T> nonEmpty(List<T> list, String msg) {
@@ -86,7 +98,15 @@ public abstract class SMTExpr implements IExpr {
          * construction.
          */
         public StringLiteral(SMT.Configuration smtConfig, String value, boolean quoted) {
+            this(smtConfig, value, quoted, true);
+        }
+
+        /** As above; if check, throws IllegalArgumentException for a character no SMT-LIB version allows
+         *  in a string literal (#174). The lexer, which reports such a character itself, does not check. */
+        protected StringLiteral(SMT.Configuration smtConfig, String value, boolean quoted, boolean check) {
             super(quoted ? smtConfig.utils.unescape(value) : value);
+            int c = check ? illegalChar(this.value, false) : -1;
+            if (c >= 0) throw new IllegalArgumentException("A string literal may not contain the character with code " + c);
         }
 
         @Override
@@ -112,10 +132,29 @@ public abstract class SMTExpr implements IExpr {
         /** The keyword's text, including the leading colon. */
         protected String value;
 
-        /** Creates a Keyword from the given canonical string (including the leading colon). */
+        /** Creates a Keyword from the given canonical string (including the leading colon); throws
+         *  IllegalArgumentException if it is not a colon followed by a simple symbol's characters, not
+         *  starting with a digit (#174). Whether it is a reserved word depends on the version. */
         public Keyword(String v) {
+            this(v, true);
+        }
+
+        /** As above, checking only if check: the lexer reports an illegal keyword itself (#185) */
+        protected Keyword(String v, boolean check) {
             super();
             value = v.intern();
+            if (check && !isSimpleKeyword(v)) throw new IllegalArgumentException("Not a legal SMT-LIB keyword: \"" + v + "\"");
+        }
+
+        /** Whether v is a colon followed by letters, digits and the characters {@code ~!@$%^&*_-+=<>.?/}, the first not a digit */
+        public static boolean isSimpleKeyword(String v) {
+            if (v.length() < 2 || v.charAt(0) != ':' || Character.isDigit(v.charAt(1))) return false;
+            for (int i = 1; i < v.length(); i++) {
+                char c = v.charAt(i);
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                        || "~!@$%^&*_-+=<>.?/".indexOf(c) >= 0)) return false;
+            }
+            return true;
         }
 
         @Override
@@ -201,11 +240,21 @@ public abstract class SMTExpr implements IExpr {
         /** The text as written, with any enclosing bars. */
         protected String originalString;
 
-        /** The argument is a Symbol string, with or without enclosing bars; a lone or unmatched bar
-         *  is kept in the value (and reported by the type checker) */
+        /** The argument is a Symbol string, with or without enclosing bars; throws IllegalArgumentException
+         *  if the value contains a character no SMT-LIB version allows in a symbol: | (so also a lone or
+         *  unmatched bar), \\ or a control character (#174). Reserved words and characters beyond ASCII
+         *  depend on the version, so the type checker reports them. */
         public Symbol(String v) {
+            this(v, true);
+        }
+
+        /** As above, checking only if check: the lexer reports an illegal symbol itself */
+        protected Symbol(String v, boolean check) {
             value = isBarQuoted(v) ? v.substring(1,v.length()-1) : v;
             originalString = v;
+            int c = check ? illegalChar(value, true) : -1;
+            if (c == '|' || c == '\\') throw new IllegalArgumentException("A symbol may not contain the character " + (char)c + ": " + v);
+            if (c >= 0) throw new IllegalArgumentException("A symbol may not contain the character with code " + c);
         }
 
         /** Whether v is enclosed in a pair of bars */

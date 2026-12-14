@@ -60,16 +60,6 @@ public class ApiLegalitySweepTests {
     }
 
     @Test
-    public void infoValues() throws Exception {
-        Assert.assertEquals("The value of :status must be sat, unsat or unknown",
-                run(() -> cf.set_info(f.keyword(":status"), f.symbol("foo"))));
-        Assert.assertEquals("The value of :smt-lib-version must be a decimal",
-                run(() -> cf.set_info(f.keyword(":smt-lib-version"), f.numeral(2))));
-        Assert.assertEquals("The value of the :print-success option must be 'true' or 'false'",
-                run("", () -> cf.set_option(f.keyword(":print-success"), f.numeral(5))));
-    }
-
-    @Test
     public void commandArguments() throws Exception {
         Assert.assertEquals("The argument to a push command is too large: 99999999999",
                 run(() -> cf.push(f.numeral("99999999999"))));

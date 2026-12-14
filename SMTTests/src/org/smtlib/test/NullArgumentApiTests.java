@@ -43,7 +43,7 @@ public class NullArgumentApiTests {
             "createErrorDefinition/3/1");
 
     /** Valid text for the literal factories that take a String */
-    static final java.util.Map<String, String> DIGITS = java.util.Map.of("binary", "01", "hex", "0f", "decimal", "1.5", "numeral", "1");
+    static final java.util.Map<String, String> DIGITS = java.util.Map.of("binary", "01", "hex", "0f", "decimal", "1.5", "numeral", "1", "keyword", ":k");
 
     /** A valid argument of the given type */
     private Object valid(Type t) {
