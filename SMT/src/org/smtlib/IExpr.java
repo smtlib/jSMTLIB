@@ -12,6 +12,7 @@ import java.util.List;
 import org.smtlib.IExpr.IDeclaration;
 import org.smtlib.IExpr.ISymbol;
 import org.smtlib.IPos.IPosable;
+import org.smtlib.sexpr.ISexpr;
 
 /** This interface represents the functionality for any class implementing an SMT-LIB term or formula.
  *  <p>
@@ -135,7 +136,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents non-negative integers of arbitrary size. */
-    static public interface INumeral extends ILiteral, IIndex {
+    static public interface INumeral extends ILiteral, IIndex, ISexpr.IToken<BigInteger> {
         //@ ensures compareTo(BigInteger.ZERO) >= 0;
         /*@ pure */
         /** The numeral's value. */
@@ -153,7 +154,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     /** This interface represents non-negative decimal numbers of arbitrary size
      * (i.e. an arbitrary non-negative integer divided by an arbitrary non-negative power of ten).
      */
-    static public interface IDecimal extends ILiteral {
+    static public interface IDecimal extends ILiteral, ISexpr.IToken<BigDecimal> {
         //@ pure
         /** The decimal's value. */
         BigDecimal value();
@@ -162,7 +163,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     /** This interface represents SMT-LIB symbols; symbols that are the same name (e.g. {@code |a|} and
      *  {@code a}) have equal value() (see {@link Content#same(ISymbol, ISymbol)}).
      */
-    static public interface ISymbol extends IAttributeValue, IIdentifier, IIndex {
+    static public interface ISymbol extends IAttributeValue, IIdentifier, IIndex, ISexpr.IToken<String> {
         /** A String giving the canonical value of symbol. */
         //@ pure
         String value();
@@ -204,7 +205,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB attribute and infoflag names. */
-    static public interface IKeyword extends INode, IPosable {
+    static public interface IKeyword extends ISexpr.IToken<String> {
         /** A canonical representation of keyword key */
         //@ pure
         String value();
@@ -220,7 +221,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB binary literals */
-    static public interface IBinaryLiteral extends ILiteral, IIndex {
+    static public interface IBinaryLiteral extends ILiteral, IIndex, ISexpr.IToken<String> {
         /** Returns a canonical value of the binary literal: 0 and 1 digits from MSB to LSB */
         String value();
 
@@ -232,7 +233,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB hex literals */
-    static public interface IHexLiteral extends ILiteral, IIndex {
+    static public interface IHexLiteral extends ILiteral, IIndex, ISexpr.IToken<String> {
         /** Returns the hex digits as written, from most-significant to least-significant */
         String value(); 
 
@@ -244,7 +245,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB string literals */
-    static public interface IStringLiteral extends ILiteral {
+    static public interface IStringLiteral extends ILiteral, ISexpr.IToken<String> {
         /** Returns the value without enclosing quotes and without any escape sequences; there may be explicit new line (and other white space characters) */
         //@ pure
         String value();

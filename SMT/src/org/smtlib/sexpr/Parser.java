@@ -1000,8 +1000,7 @@ public class Parser extends Lexer implements IParser {
                 throw new ParserException(t.pos(), "Expected an attribute value here, instead of a " + t.kind());
             }
         } else {
-            ISexpr value = parseSexpr();
-            return value;
+            return (ISexpr.ISeq)parseSexpr();
         }
     }
 
@@ -1041,7 +1040,7 @@ public class Parser extends Lexer implements IParser {
                             smtConfig.defaultPrinter.toString(keyword) + " is not a legal attribute value");
                 }
             } else {
-                ISexpr value = parseSexpr();
+                ISexpr.ISeq value = (ISexpr.ISeq)parseSexpr();
                 return setPos(smtConfig.exprFactory.attribute(keyword,value),pos(keyword.pos(),value.pos()));
             }
         }
@@ -1266,7 +1265,8 @@ public class Parser extends Lexer implements IParser {
             if (!(list.get(i) instanceof IKeyword)) return null;
             IKeyword key = (IKeyword)list.get(i);
             if (i + 1 < list.size() && !(list.get(i + 1) instanceof IKeyword)) {
-                attributes.add(smtConfig.exprFactory.attribute(key, list.get(++i)));
+                // Not a keyword, so a list, symbol or literal: an attribute value
+                attributes.add(smtConfig.exprFactory.attribute(key, (IAttributeValue)list.get(++i)));
             } else {
                 attributes.add(smtConfig.exprFactory.attribute(key));
             }

@@ -894,8 +894,8 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(IResponse e) throws IVisitor.VisitorException {
-        // ISexpr.ISeq/IToken now dispatch directly to their own visit() overloads below;
-        // anything reaching here is a genuinely unexpected kind of IResponse.
+        // An s-expression list or token dispatches to its own visit(); anything reaching here is
+        // an unexpected kind of IResponse.
         throw new VisitorException(null,"Undelegated IResponse in Printer for " + e.getClass());
     }
 
@@ -1022,32 +1022,6 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(IAttributeList e) throws IVisitor.VisitorException {
         list(e.attributes(), n -> n.accept(this));
         return null;
-    }
-
-    @Override
-    public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
-        Object v = e.value();
-        // A generic token's raw value is meant to be printed as-is when that's already
-        // safe (e.g. "hello" -- PrinterCoverageTest.sexprToken() depends on this staying
-        // bare, unlike visit(IStringLiteral), which always quotes since a string literal
-        // is never valid unquoted). Only a String value containing a character that would
-        // break tokenization if left bare (whitespace, a parenthesis, an embedded double
-        // quote, a comment-starting ';', or a quoted-symbol '|') needs the same quoting visit(IStringLiteral)
-        // uses, to remain valid, re-parseable SMT-LIB syntax.
-        if (v instanceof String && needsStringQuoting((String) v)) {
-            append(smtConfig.utils.quote((String) v));
-        } else {
-            append(String.valueOf(v));
-        }
-        return null;
-    }
-
-    private static boolean needsStringQuoting(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (Character.isWhitespace(c) || c == '(' || c == ')' || c == '"' || c == ';' || c == '|') return true;
-        }
-        return false;
     }
 
     /** Prints one element of a list */
