@@ -880,6 +880,8 @@ public class SMT {
         IResponse lastError();
         /** Skips the rest of the current input line (interactive --abort) */
         void abortLine() throws IOException;
+        /** After next() returned null, the input read for it (see Parser.errorCommand()), or null */
+        default /*@Nullable*/ ICommand errorCommand() { return null; }
     }
 
     /** The commands a parser reads; a command with comments before it is preceded by a C_comment
@@ -925,6 +927,9 @@ public class SMT {
         @Override public void abortLine() throws IOException {
             p.abortLine();
         }
+        @Override public /*@Nullable*/ ICommand errorCommand() {
+            return p instanceof org.smtlib.sexpr.Parser sp ? sp.errorCommand() : null;
+        }
     }
 
     /** Commands already built, none null: none has a syntax error */
@@ -951,6 +956,12 @@ public class SMT {
         }
         @Override public void abortLine() {
         }
+    }
+
+    /** Called for a command that is not executed: one that did not parse (as the ErrorCommand holding
+     *  the input read for it), had a syntax error, or failed validation. Does nothing here; the language
+     *  server declares the name of a failed declaration from it (#262). */
+    protected void commandFailed(ICommand failed) {
     }
 
     /** Executes the parser's commands with a newly started solver, which is ended before returning
@@ -992,6 +1003,8 @@ public class SMT {
                     command = p.next();
                     if (command == null) {
                         retcode = 1;
+                        ICommand failed = p.errorCommand();
+                        if (failed != null) commandFailed(failed);
                         if (abortMode) {
                             if (!smtConfig.interactive) {
                                 if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
@@ -1008,6 +1021,7 @@ public class SMT {
                     // character draws no type error, so that command is not run at all.
                     if (p.hasError() && (p.hasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test))) {
                         retcode = 1;
+                        commandFailed(command);
                         if (abortMode) {
                             if (!smtConfig.interactive) {
                                 if (!haltOnError) smtConfig.log.logDiag("Aborting because of a parsing error");
@@ -1025,6 +1039,7 @@ public class SMT {
                             retcode = 1;
                             IResponse.IError eresult = (IResponse.IError)validationErrors.get(0);
                             smtConfig.log.logError(eresult);
+                            commandFailed(command);
                             command = null;
                             if (abortMode) {
                                 if (!smtConfig.interactive) {

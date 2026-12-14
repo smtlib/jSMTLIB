@@ -14,3 +14,17 @@
 > open unclosed.smt2
   4:1-4:12 error smtlib: A function application must have at least one argument
   3:9-5:2 error smtlib: Unexpected end of data while parsing a sequence of expressions
+> open failedDeclarations.smt2
+  2:29-2:39 error smtlib: Argument 2 of + has sort Bool, expected Int
+  4:12-4:20 error smtlib: Argument 1 of f has sort Bool, expected Int
+  5:29-5:39 error smtlib: At least one variable must be bound by let
+  7:41-7:42 error smtlib: Expected a symbol here, not a numeral
+  9:14-9:15 error smtlib: Declarations of uninterpreted functions are not allowed in this logic
+  11:18-11:22 error smtlib: No such sort symbol declared: Intt
+  12:12-12:13 error smtlib: Unknown constant symbol z
+> hover failedDeclarations.smt2 8 13
+  | `k`, declared on line 7
+  | 
+  | ```smt2
+  | (assert (= (k 1 false) 2))
+  | ```

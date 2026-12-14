@@ -10,3 +10,7 @@ open rdl.smt2
 # warnings are placed on the text they concern: the version value, the attribute keyword
 open warnings.smt2
 open unclosed.smt2
+# a failed declaration whose header is understood declares its name: later uses are checked against its
+# signature (the (f true)), not reported as unknown; a header with an unknown sort declares nothing (#262)
+open failedDeclarations.smt2
+hover failedDeclarations.smt2 8 13
