@@ -608,6 +608,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** See {@link Solver_test#get_value(IExpr...)}. */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         for (IExpr term: terms) {
             List<IResponse> errs = TypeChecker.checkTerm(symTable, term);
             if (!errs.isEmpty()) return errs.get(0);

@@ -725,6 +725,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** See get_model: z3 4.3 defaults :produce-models to true */
     @Override 
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         if (!Content.is(optionValue(Utils.PRODUCE_MODELS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-value command is only valid if :produce-models has been enabled");
         }

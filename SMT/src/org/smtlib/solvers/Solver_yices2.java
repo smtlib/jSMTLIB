@@ -146,6 +146,7 @@ public class Solver_yices2 extends Solver_smt implements ISolver {
     /** yices2 answers get-value with :produce-models off, and in assert mode after a check */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         IResponse err = inSatMode() ? requireOptionEnabled("get-value", Utils.PRODUCE_MODELS)
                 : requireNoChangeSinceCheck("get-value", ANSWERED_AFTER);
         return err != null ? err : super.get_value(terms);

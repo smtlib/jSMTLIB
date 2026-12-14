@@ -1368,6 +1368,11 @@ public class AbstractSolver implements ISolver {
         return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
     }
 
+    /** The error for get_value() with no terms, which only the API can give (#174) */
+    protected IResponse noTerms() {
+        return smtConfig.responseFactory.error(org.smtlib.command.C_get_value.NO_TERMS);
+    }
+
     /** @see org.smtlib.ISolver#assertExpr(IExpr) */
     @Override
     public IResponse assertExpr(IExpr sexpr) {
@@ -1802,6 +1807,7 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#get_value(IExpr... )*/
     @Override
     public IResponse get_value(IExpr... terms){
+        if (terms.length == 0) return noTerms();
         if (endedByTimeLimit) return smtConfig.responseFactory.timeout();
         String response = null;
         try {

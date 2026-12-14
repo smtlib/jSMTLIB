@@ -288,6 +288,7 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return smtConfig.responseFactory.error(org.smtlib.command.C_get_value.NO_TERMS);
         for (IExpr term: terms) {
             List<IResponse> errs = TypeChecker.checkTerm(symTable, term);
             if (!errs.isEmpty()) return errs.get(0);
