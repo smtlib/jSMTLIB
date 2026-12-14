@@ -29,14 +29,16 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
 
 
     /** The interface defining the factory type for producing objects of various subtypes of IExpr;
-     * the IPos argument is an optional argument giving information about the textual position of an expression. */
+     * the IPos argument is an optional argument giving information about the textual position of an expression.
+     *  A value that no SMT-LIB literal can denote is not constructible: the literal methods throw
+     *  IllegalArgumentException for it (#174). */
     static public interface IFactory {
         /** Creates an INumeral object; the argument must be a string of digits. */
         INumeral numeral(String v);
         /** Creates an INumeral object; the argument must be non-negative. */
         //@ requires v >= 0;
         INumeral numeral(long v);
-        /** Creates an IDecimal object; the argument must be a string of digits with just one decimal point. */
+        /** Creates an IDecimal object from a non-negative java.math.BigDecimal string (e.g. 1.5, 5, 5E3); it prints with a decimal point. */
         IDecimal decimal(String v);
         /** Creates an IStringLiteral from a pure character string with no SMT-LIB escapes or enclosing quotes. */
         IStringLiteral unquotedString(String v);

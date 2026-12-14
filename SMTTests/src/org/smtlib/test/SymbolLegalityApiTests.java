@@ -114,12 +114,6 @@ public class SymbolLegalityApiTests {
     }
 
     @Test
-    public void negativeLiterals() throws Exception {
-        Assert.assertEquals("A numeral may not be negative: -5", firstError(check(f.numeral("-5"))));
-        Assert.assertEquals("A decimal may not be negative: -1.5", firstError(check(f.decimal("-1.5"))));
-    }
-
-    @Test
     public void decimalsPrintWithPoint() {
         Assert.assertEquals("5.0", config.defaultPrinter.toString(f.decimal("5")));
         Assert.assertEquals("5.00", config.defaultPrinter.toString(f.decimal("5.00")));

@@ -40,16 +40,21 @@ public abstract class SMTExpr implements IExpr {
         /** The value, or Integer.MAX_VALUE if it is larger */
         protected int number;
 
-        /** Constructs a Numeral with the given value. */
+        /** Constructs a Numeral with the given value, which must not be negative (#174) */
         public Numeral(BigInteger i) {
-            super(i);
+            super(nonNegative(i));
             number = value.bitLength() > 31 ? Integer.MAX_VALUE : value.intValue();
         }
 
-        /** Constructs a Numeral with the given value. */
+        /** Constructs a Numeral with the given value, which must not be negative (#174) */
         public Numeral(int i) {
-            super(BigInteger.valueOf(i));
+            super(nonNegative(BigInteger.valueOf(i)));
             number = i;
+        }
+
+        private static BigInteger nonNegative(BigInteger i) {
+            if (i.signum() < 0) throw new IllegalArgumentException("A numeral may not be negative: " + i);
+            return i;
         }
 
         @Override
@@ -85,9 +90,10 @@ public abstract class SMTExpr implements IExpr {
     /** This class represents an SMT Decimal literal expression or syntax token */
     static public class Decimal extends Literal<BigDecimal> implements IDecimal {
 
-        /** Creates a Decimal literal with the given value. */
+        /** Creates a Decimal literal with the given value, which must not be negative (#174) */
         public Decimal(BigDecimal v) {
             super(v);
+            if (v.signum() < 0) throw new IllegalArgumentException("A decimal may not be negative: " + v.toPlainString());
         }
 
         @Override
@@ -262,6 +268,9 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a binary literal from a string of {@code 0} and {@code 1} digits (no {@code #b} prefix). */
         public BinaryLiteral(String unquotedValue) {
             super(unquotedValue);
+            if (!unquotedValue.matches("[01]+")) {
+                throw new IllegalArgumentException("Not the digits of a binary literal: " + unquotedValue);
+            }
             length = unquotedValue.length();
             intValue = new BigInteger(unquotedValue,2);
         }
@@ -286,6 +295,9 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a hex literal from a string of hex digits (no {@code #x} prefix). */
         public HexLiteral(String unquotedValue) {
             super(unquotedValue);
+            if (!unquotedValue.matches("[0-9a-fA-F]+")) {
+                throw new IllegalArgumentException("Not the digits of a hexadecimal literal: " + unquotedValue);
+            }
             length = unquotedValue.length();
             intValue = new BigInteger(unquotedValue,16);
         }

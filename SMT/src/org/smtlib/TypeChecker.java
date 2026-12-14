@@ -447,7 +447,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(INumeral e) {
-        if (e.value().signum() < 0) error(e.pos(), "A numeral may not be negative: " + e.value());
         IFcnSort sort = symTable.lookup(0,NUMERAL_SYM);
         if (sort == null) error(e.pos(),"No sort specified for numeral");
         return save(e,sort == null ? null : sort.resultSort());
@@ -777,7 +776,6 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ISort visit(IDecimal e) {
-        if (e.value().signum() < 0) error(e.pos(), "A decimal may not be negative: " + e.value().toPlainString());
         IFcnSort sort = symTable.lookup(0,DECIMAL_SYM);
         if (sort == null) result.add(smtConfig.responseFactory.error(e.pos(),"No sort specified for decimal literal"));
         return save(e,sort == null ? null : sort.resultSort());

@@ -1352,13 +1352,20 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#push(int) */
     @Override
     public IResponse push(int number) {
+        if (number < 0) return negativeCount(number);
         return sendChange(StackChange.PUSH, smtConfig.commandFactory.push(smtConfig.exprFactory.numeral(number)));
     }
 
     /** @see org.smtlib.ISolver#pop(int) */
     @Override
     public IResponse pop(int number) {
+        if (number < 0) return negativeCount(number);
         return sendChange(StackChange.POP, smtConfig.commandFactory.pop(smtConfig.exprFactory.numeral(number)));
+    }
+
+    /** The error for a negative push or pop count, which only the API can give (#174) */
+    protected IResponse negativeCount(int number) {
+        return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
     }
 
     /** @see org.smtlib.ISolver#assertExpr(IExpr) */

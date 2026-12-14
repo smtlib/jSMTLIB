@@ -155,7 +155,13 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public INumeral numeral(String v) {
-        return new Numeral(new BigInteger(v));
+        BigInteger i;
+        try {
+            i = new BigInteger(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Not a numeral: " + v);
+        }
+        return new Numeral(i);
     }
 
     @Override
@@ -165,7 +171,13 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public IDecimal decimal(String v) {
-        return new Decimal(new BigDecimal(v));
+        BigDecimal d;
+        try {
+            d = new BigDecimal(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Not a decimal: " + v);
+        }
+        return new Decimal(d);
     }
 
     @Override
