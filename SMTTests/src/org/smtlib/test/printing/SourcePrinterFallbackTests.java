@@ -67,7 +67,7 @@ public class SourcePrinterFallbackTests {
             @Override public boolean isError() { return false; }
             @Override public <T> T accept(IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
         };
-        Assert.assertTrue(SourcePrinter.write(config, r).startsWith("<<ERROR: Undelegated IResponse"));
+        Assert.assertTrue(SourcePrinter.write(config, r).startsWith("(:error \"Undelegated IResponse"));
         check(r);
     }
 

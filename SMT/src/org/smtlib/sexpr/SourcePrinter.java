@@ -119,7 +119,7 @@ public class SourcePrinter extends Printer {
             e.accept(new SourcePrinter(smtConfig, w, false, trivia));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return Printer.errorText(smtConfig, ex);
         }
     }
 

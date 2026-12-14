@@ -73,6 +73,10 @@ public class TypeCheckerCoverageTest {
         } catch (org.smtlib.IVisitor.VisitorException e) {
             Assert.assertEquals("An error node has no SMT-LIB text: bad", e.getMessage());
         }
+        // As a String, the failure is still an S-expression
+        Assert.assertEquals("(:error \"An error node has no SMT-LIB text: bad\")", config.defaultPrinter.toString(eq));
+        Assert.assertEquals("(:error \"An error node has no SMT-LIB text: bad\")",
+                org.smtlib.solvers.Printer.write(config, eq));
     }
 
     @Test
