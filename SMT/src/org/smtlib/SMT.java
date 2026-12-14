@@ -380,16 +380,18 @@ public class SMT {
         /** Initial capacity in characters for the input reader's internal buffer. */
         public int initialInputBufferSize = 1000000;
 
-        /** Holds a mapping from command name to the class implementing the command */
+        /** Maps a command name to the class implementing the command: the commands a user of the
+         *  library registers (see the User Guide on adding a command), and those the default
+         *  commandFinder has already found. The default commandFinder consults it first, with or
+         *  without --relax. */
         public Map<String,Class<? extends ICommand>> commands = new HashMap<String,Class<? extends ICommand>>();
-        /** A class that implements ICommandFinder, whose one method returns the class 
-         * object of the class that implements a command with a given name; the algorithm to
-         * identify the command class first looks for an entry in the command map above and
-         * otherwise uses this default: replace each - in the command name by _, and append 
-         * the resulting string to the elements of 'commandExtensionPrefixes', looking for
-         * the first such class that exists;  if relax is false (strict SMT-LIB) then
-         * the commands map and all but the initial entry of commandExtensionPrefixes are 
-         * ignored. 
+        /** Returns the class implementing the command of a given name, or null if there is none.
+         * The default looks first in the commands map above; otherwise it replaces each - in the
+         * name by _ and appends the result to each element of commandExtensionPrefixes (with
+         * --relax) or of strictCommandExtensionPrefixes (without), using the first such class that
+         * exists, which it adds to the commands map. Because that map is kept, a command found
+         * with --relax is found later without it: a command meant only for --relax checks relax
+         * in its own parse method, as those of org.smtlib.ext do.
          */
         public /*@Nullable*/ ICommand.IFinder commandFinder = new ICommand.IFinder() {
             @Override
