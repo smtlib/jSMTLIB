@@ -39,6 +39,10 @@
   17:60-17:70 error smtlib: No matching declaration for function symbol +. Available signatures: (+ Int Int) -> Int :left-assoc; (+ Real Real) -> Real :left-assoc
   19:43-19:44 error smtlib: Expected a symbol here, not a numeral
   22:70-22:71 error smtlib: Expected a symbol here, not a numeral
+  25:23-25:25 error smtlib: A par-polymorphic function declaration requires --relax
+  27:9-27:24 error smtlib: Argument 2 of = has sort Int, expected Bool (to match an earlier argument)
+  28:35-28:38 error smtlib: Invalid token: #b2
+  30:27-30:28 error smtlib: Too many arguments or extraneous material after the command or missing right parenthesis
 > hover failedSorts.smt2 13 17
   | `c`, declared on line 12
   | 
