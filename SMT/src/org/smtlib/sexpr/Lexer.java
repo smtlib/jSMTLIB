@@ -257,47 +257,35 @@ public class Lexer implements ILexer {
     // of these tokens (as well as the punctuation tokens), rather than using a factory; we cannot readily
     // substitute a different set of Parser token classes.
 
-    private static class LexSymbol extends Symbol implements ILexToken, ISexpr.IToken<String> {
+    private static class LexSymbol extends Symbol implements ILexToken {
         public LexSymbol(String n) { super(n); }
-        @Override public String kind() { return "symbol"; }
     }
 
-    private static class LexNumeral extends Numeral implements ILexToken, ISexpr.IToken<BigInteger> {
+    private static class LexNumeral extends Numeral implements ILexToken {
         public LexNumeral(BigInteger n) { super(n); }
-        @Override public String kind() { return "numeral"; }
     }
 
-    private static class LexDecimal extends Decimal implements ILexToken, ISexpr.IToken<BigDecimal> {
+    private static class LexDecimal extends Decimal implements ILexToken {
         public LexDecimal(BigDecimal n) { super(n); }
-        @Override public String kind() { return "decimal"; }
     }
 
-    private static class LexStringLiteral extends StringLiteral implements ILexToken, ISexpr.IToken<String> {
+    private static class LexStringLiteral extends StringLiteral implements ILexToken {
         public LexStringLiteral(SMT.Configuration smtConfig, String n, boolean quoted) { super(smtConfig,n,quoted); }
-        @Override public String kind() { return "string-literal"; }
     }
 
-    private static class LexBinaryLiteral extends BinaryLiteral implements ILexToken, ISexpr.IToken<String> {
+    private static class LexBinaryLiteral extends BinaryLiteral implements ILexToken {
         public LexBinaryLiteral(String n) { super(n); }
-        @Override public String kind() { return "binary"; }
     }
 
-    private static class LexHexLiteral extends HexLiteral implements ILexToken, ISexpr.IToken<String> {
+    private static class LexHexLiteral extends HexLiteral implements ILexToken {
         public LexHexLiteral(String n) { super(n); }
-        @Override public String kind() { return "hex-literal"; }
     }
 
-    private static class LexKeyword extends Keyword implements ILexToken, ISexpr.IToken<String> {
+    private static class LexKeyword extends Keyword implements ILexToken {
         public LexKeyword(String n) { super(n); }
-
-        @Override
-        public boolean isOK() { return false; }
-
-        @Override
-        public boolean isError() { return false; }
     }
 
-    private class LexError extends org.smtlib.impl.SMTExpr.Error implements ILexToken, ISexpr.IToken<String> {
+    private class LexError extends org.smtlib.impl.SMTExpr.Error implements ILexToken {
         /** Where the error is, if a character within the token; else null */
         private final /*@Nullable*/ IPos errorPos;
 

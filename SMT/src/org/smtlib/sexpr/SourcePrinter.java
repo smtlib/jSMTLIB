@@ -596,9 +596,4 @@ public class SourcePrinter extends Printer {
     public Void visit(ISexpr.ISeq e) throws IVisitor.VisitorException {
         return printSource(e) ? null : super.visit(e);
     }
-
-    @Override
-    public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
-    }
 }

@@ -186,10 +186,8 @@ public interface IVisitor</*@Nullable*/T extends /*@Nullable*/ Object> {
     /** Visits a get-info response. */
     public /*@Nullable*/T visit(IResponse.IAttributeList e) throws VisitorException;
 
-    /** Visits a sequence s-expression. */
+    /** Visits a sequence s-expression; its tokens are visited as the typed nodes they are. */
     public /*@Nullable*/T visit(ISexpr.ISeq e) throws VisitorException;
-    /** Visits a token s-expression. */
-    public /*@Nullable*/T visit(ISexpr.IToken<?> e) throws VisitorException;
 
     /** The exception for a visitor reaching node where it should not: an internal error, at node's position */
     public static VisitorException internalError(Object node, String what) {
@@ -223,7 +221,6 @@ public interface IVisitor</*@Nullable*/T extends /*@Nullable*/ Object> {
         @Override default public /*@Nullable*/T visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
         @Override default public /*@Nullable*/T visit(IResponse.IAttributeList e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
         @Override default public /*@Nullable*/T visit(ISexpr.ISeq e) throws VisitorException { throw internalError(e, "an s-expression is not an expression"); }
-        @Override default public /*@Nullable*/T visit(ISexpr.IToken<?> e) throws VisitorException { throw internalError(e, "an s-expression is not an expression"); }
     }
 
     /** This class is an implementation of IVisitor meant for further derivation:
@@ -662,11 +659,6 @@ public interface IVisitor</*@Nullable*/T extends /*@Nullable*/ Object> {
                 if (x instanceof ISexpr.ISeq) open.push(((ISexpr.ISeq)x).sexprs().iterator());
                 else x.accept(this);
             }
-            return null;
-        }
-
-        @Override
-        public T visit(ISexpr.IToken<?> e) throws VisitorException {
             return null;
         }
 
