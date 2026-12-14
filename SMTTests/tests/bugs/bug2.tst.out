@@ -1,6 +1,5 @@
 success
 success
-(error "The value of :category must be \"crafted\", \"random\" or \"industrial\"")
 success
 (error "New sorts are not allowed in this logic")
 (error "No such sort symbol declared: S1")

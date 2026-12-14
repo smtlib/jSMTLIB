@@ -1,2 +1,0 @@
-(set-info :category "unknown")
-                    ^^^^^^^^^
