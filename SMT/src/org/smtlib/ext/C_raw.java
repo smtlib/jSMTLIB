@@ -19,7 +19,7 @@ import org.smtlib.sexpr.Printer;
 
 /** The raw command, {@code (raw "text")}: sends the text to the solver unchanged and returns the solver's
  *  reply, for solver commands jSMTLIB does not model (#173). The text is not checked: it must be exactly
- *  one complete command, or the solver's replies get out of step. jSMTLIB does not see what the command
+ *  one complete command, or the solver's replies get out of step (requiring that is #267). jSMTLIB does not see what the command
  *  does, so a declaration, push or pop sent this way is not reflected in its own state. A solver that does
  *  not read SMT-LIB text answers unsupported. Under --relax only, as an extension. */
 public class C_raw extends Command implements Iraw {
