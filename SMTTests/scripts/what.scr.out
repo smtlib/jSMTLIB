@@ -2,10 +2,9 @@ success
 success
 success
 success
-U : U
+"U : U
 f : (-> U U)
 c : U
-g : -no entry- 
-success
+g : -no entry-"
 success
 (error "Unexpected end of data while parsing a what command")

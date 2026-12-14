@@ -70,7 +70,10 @@ public class Utils {
         notCmds.add(STRING);
         reservedWordsNotCommands = Collections.unmodifiableSet(notCmds);
 
-        // When adding a new C_*.java command class, add its commandName here.
+        // When adding a standard command class (org.smtlib.command.C_*), add its commandName here.
+        // Extension commands (org.smtlib.ext) are deliberately not reserved words (#80): without
+        // --relax they do not exist, so SMT-LIB makes their names ordinary symbols, and with
+        // --relax no command name is reserved (see SMT.Configuration.isReservedWord).
         Set<String> all = new HashSet<>(notCmds);
         all.add(C_assert.commandName);
         all.add(C_check_sat.commandName);

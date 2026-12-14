@@ -624,7 +624,13 @@ less verbose and also makes the output strictly conform to the SMT-LIB standard,
 
 \paragraph{--relax} This option relaxes strict conformity to the SMT-LIB standard and enables some extensions. The extensions enabled currently are these:
 \begin{itemize}\nospace
-\item Allowing some additional commands: {\tt what}, {\tt exec} %% TBD - more detail needed
+\item The command {\tt (exec ({\it command} ...))} executes the commands in turn, as if they appeared in place of
+the {\tt exec} command; {\tt (exec "{\it file}")} does so for the commands of the given file.
+\item The command {\tt (what {\it identifier} ...)} reports, as one string literal holding one line for each
+entry, {\tt {\it name} : {\it sort}}: for each identifier, the definition of the sort of that name, else the sort of
+each declaration of that name, else {\tt -no entry-}; with no arguments, every function in the symbol table. It is
+a debugging aid for jSMTLIB's own symbol table, which only the test solver ({\tt --solver test}) has; any other
+solver answers with an error.
 \item The command {\tt (raw "{\it text}")}, which sends the text to the solver unchanged and returns the solver's reply,
 for solver commands jSMTLIB does not model. The text is not checked: it must be exactly one complete command.
 jSMTLIB does not see what the command does, so a declaration, {\tt push} or {\tt pop} sent this way is not reflected
@@ -632,6 +638,8 @@ in jSMTLIB's own checking. A solver that does not read SMT-LIB text (the test so
 \item Allowing SMT-LIB command names as symbols (rather than as reserved words)
 
 \end{itemize}
+The {\tt exec} and {\tt what} commands are implemented as a user of the library would add a command of its own;
+section~\ref{AddingCommand} describes how.
 
 \subsection{Properties file}
 \label{Properties}
@@ -1010,7 +1018,69 @@ TBD - sources of input, interface, textual locations, uses a factory to produce 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \chapter{Programmatically extending the application or the API}
 
-{\it Information will be provided in a future edition.} %% TBD
+\section{Adding a command}
+\label{AddingCommand}
+
+A program that uses jSMTLIB can add commands of its own to the SMT-LIB language that jSMTLIB reads. The
+non-standard commands {\tt exec} and {\tt what} (section~\ref{Extensions}) are built this way.
+
+A command is a class that extends {\tt org.smtlib.impl.Command}. It has
+{\sloppy
+\begin{itemize}\nospace
+\item a method {\tt commandName()}, returning the name of the command as it is written in a script;
+\item a public static method {\tt parse(org.smtlib.sexpr.Parser)}, which the parser calls, by reflection, once it
+has read the opening parenthesis and the command name. It parses the arguments, using the parser's methods
+({\tt parseExpr}, {\tt parseSort}, {\tt parseIdentifier}, {\tt parseSymbol}, {\tt parseStringLiteral},
+{\tt isRP}, and the like), and returns a new instance of the command. It does not read the closing
+parenthesis: the parser does that, and reports any extra material before it. If an argument does not parse,
+the parser's own method has already reported the error, and {\tt parse} returns {\tt null};
+\item a method {\tt execute(ISolver)}, which carries out the command, usually through the solver's methods, and
+returns the response to be printed;
+\item a method {\tt writeArgs(Printer)}, which prints the arguments; {\tt Command.write} adds the command name and
+the parentheses. The printer and the other visitors of jSMTLIB do not know the new command, so it reaches them as
+a plain {\tt ICommand}, and the printer prints it through {\tt write};
+\item a method {\tt accept(IVisitor)}, which is {\tt return v.visit(this);}.
+\end{itemize}
+}
+The example below is a command {\tt (assert-all {\it expr} ...)} that asserts each expression in turn and stops
+at the first that the solver does not accept:
+\begin{footnotesize}
+\verbatiminput{../../../SMTTests/src/org/smtlib/test/example/C_assert_all.java}
+\end{footnotesize}
+
+A command is made known in one of two ways.
+\begin{itemize}\nospace
+\item It is registered by name in the configuration's {\tt commands} map, before the input is read. A command
+registered this way is available with or without {\tt --relax}.
+\item Its package prefix is added to the configuration's {\tt commandExtensionPrefixes}, which the default
+command finder uses only with {\tt --relax}: the command {\tt assert-all} is then sought as the class
+{\it prefix}{\tt assert\_all} ({\tt -} replaced by {\tt \_}). This is how {\tt exec} and {\tt what}, in the
+package {\tt org.smtlib.ext} with prefix {\tt org.smtlib.ext.C\_}, are found. Since the finder remembers each
+class it has found, a command meant only for {\tt --relax} also checks {\tt p.smt().relax} in its {\tt parse}
+method, as those commands do.
+\end{itemize}
+A program can also replace the configuration's {\tt commandFinder} altogether.
+
+This program is the command-line tool, with {\tt assert-all} registered:
+\begin{footnotesize}
+\verbatiminput{../../../SMTTests/src/org/smtlib/test/example/SMTWithAssertAll.java}
+\end{footnotesize}
+Run with the jSMTLIB jar and the two classes on the classpath, as in
+\begin{footnotesize}
+\begin{verbatim}
+java -cp jSMTLIB.jar:classes org.smtlib.test.example.SMTWithAssertAll --solver z3 \
+  --text "(set-logic QF_LIA)(declare-const x Int)
+          (assert-all (> x 0) (< x 3))(check-sat)"
+\end{verbatim}
+\end{footnotesize}
+it prints
+\begin{verbatim}
+success
+success
+success
+sat
+\end{verbatim}
+Both classes are part of jSMTLIB's test suite, which checks that they work as described here.
 
 
 %% extending with new solver adapters, new parsers, new printers, new commands, new abstract expressions, new abstract sorts,
@@ -1155,7 +1225,7 @@ General settings page:
 \item {\tt print success?} -- if enabled, the {\tt success} is printed as appropriate as the tool executes each step of a command-script. This corresponds to enabling or disabling the standard SMTLIBv2 {\tt :print-success} option
 \item {\tt abort on error?} -- (TODO - to be implemented)
 \item {\tt echo batch commands?} -- if enabled, then the GUI echos each script command to the console as it is processed and executed
-\item {\tt relax conformity?} -- if enabled, the tool allows some extensions to the standard SMTLIBv2, as described in TODO. If disabled, strict SMTLIBv2 conformance is required.
+\item {\tt relax conformity?} -- if enabled, the tool allows some extensions to the standard SMTLIBv2, as described in section~\ref{Extensions}. If disabled, strict SMTLIBv2 conformance is required.
 \item {\tt Default solver to use} -- Sets which solver is used by the toolbar button and the ``Run default solver'' menu item.
 \item {\tt implicit logic} -- TODO - to be implemented
 \item {\tt Directory containing logic files} -- SMTLIBv2 uses a set of logic and theory definition files to determine which logics are allowed and their definitions.

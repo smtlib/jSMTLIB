@@ -13,7 +13,9 @@ import org.smtlib.impl.Command;
 import org.smtlib.sexpr.Parser;
 import org.smtlib.sexpr.Printer;
 
-/** Implements the non-standard exec command */
+/** Implements the non-standard exec command, an example of a command supplied by a user of the
+ *  library (see the package documentation): (exec (command ...)) executes the commands in turn,
+ *  and (exec "file") the commands of the file. */
 public class C_exec extends Command implements Iexec {
     /** The command name */
     public static final String commandName = "exec";

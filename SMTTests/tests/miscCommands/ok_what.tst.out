@@ -1,0 +1,20 @@
+success
+success
+success
+success
+"f : (-> S Bool)
+S : S
+|a""b| : S
+nosuch : -no entry-"
+"|a""b| : S
+f : (-> S Bool)
+=> : (-> Bool Bool Bool)
+not : (-> Bool Bool)
+or : (-> Bool Bool Bool)
+and : (-> Bool Bool Bool)
+true : Bool
+false : Bool
+distinct : (-> A A Bool)
+xor : (-> Bool Bool Bool)
+ite : (-> Bool A A A)
+= : (-> A A Bool)"

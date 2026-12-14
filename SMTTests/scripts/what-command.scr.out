@@ -5,6 +5,5 @@ success
  [exit 1]
 (set-logic QF_UF)
 (declare-fun x () Bool)
-x : Bool
 (what x)
  [exit 0]

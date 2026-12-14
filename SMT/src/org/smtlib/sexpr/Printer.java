@@ -6,11 +6,10 @@
 package org.smtlib.sexpr;
 
 import java.io.*;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.List;
 
 import org.smtlib.*;
+import org.smtlib.impl.Command;
 import org.smtlib.ICommand.IScript;
 import org.smtlib.IExpr.*;
 import org.smtlib.IResponse.IAssertionsResponse;
@@ -519,24 +518,21 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         return null;
     }
 
-    /** Fallback for extension command types not covered by a specific visit method;
-     *  uses reflection to invoke {@code write(Printer)} on the command object. */
+    /** Fallback for command types not covered by a specific visit method: extension commands
+     *  (those of {@code org.smtlib.ext} and any registered in {@code SMT.Configuration.commands}),
+     *  which {@link IVisitor} cannot know, and {@link ErrorCommand}. Such a command prints itself
+     *  through {@link Command#write(Printer)}. */
     @Override
     public Void visit(ICommand e) throws IVisitor.VisitorException {
-        Class<?> clazz = e.getClass();
+        IPos pos = e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null;
+        if (!(e instanceof Command c)) {
+            throw new IVisitor.VisitorException(pos, "No printed form for " + e.getClass()
+                    + ": a command without a specific visit method must extend " + Command.class.getName());
+        }
         try {
-            Method m = clazz.getMethod("write", Printer.class);
-            m.invoke(e, this);
-        } catch (IllegalAccessException ex) {
-            throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
-                    ex);
-        } catch (InvocationTargetException ex) {
-            if (ex.getTargetException() instanceof IVisitor.VisitorException ve) throw ve;
-            throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
-                    ex.getTargetException());
-        } catch (NoSuchMethodException ex) {
-            throw new IVisitor.VisitorException(
-                    null, "No write method for " + clazz + " and " + this.getClass());
+            c.write(this);
+        } catch (IOException ex) {
+            throw new IVisitor.VisitorException(pos, ex);
         }
         return null;
     }
@@ -675,9 +671,9 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** A comment is never "(commandName args)" S-expression syntax to begin with, so this
      *  doesn't go through {@code printCommand()} like every other command here -- instead
      *  it's printed directly, now that Comment is a real, typed command rather than going
-     *  through the generic {@code visit(ICommand)} fallback's reflection-based {@code
-     *  write()} lookup (see issue #115; this logic used to live in a {@code write()}
-     *  override on {@code C_comment} itself, invoked only via that reflection call --
+     *  through the generic {@code visit(ICommand)} fallback's call of {@code write()}
+     *  (see issue #115; this logic used to live in a {@code write()}
+     *  override on {@code C_comment} itself, invoked only via that fallback --
      *  moved here instead, so printing for every command, including this one, lives in
      *  exactly one place: Printer's own typed {@code visit()} methods).
      *  <p>

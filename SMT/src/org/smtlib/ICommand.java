@@ -311,8 +311,8 @@ public interface ICommand extends INode, IPos.IPosable {
      *  itself, but modeled as a real, typed {@link ICommand} (see issue #115) so that
      *  every dispatch path -- execution, typed-visitor traversal, and printing -- treats
      *  it uniformly with every other command, rather than falling back on {@code
-     *  IVisitor}'s generic {@code visit(ICommand)} handling (a reflection-based lookup in
-     *  {@link org.smtlib.sexpr.Printer}'s case). See {@link org.smtlib.command.C_comment}. */
+     *  IVisitor}'s generic {@code visit(ICommand)} handling (in
+     *  {@link org.smtlib.sexpr.Printer}'s case, the command's own {@code write} method). See {@link org.smtlib.command.C_comment}. */
     static public interface Icomment extends ICommand {
         /** Returns the raw comment text (as captured from source, or as supplied directly
          *  via the public API), not yet split into per-line {@code ;}-prefixed form -- see
