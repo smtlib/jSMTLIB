@@ -107,7 +107,7 @@ public class PositionedWarningsTests {
                 pw.println("(theory T :smt-lib-version 2.7 :sorts ((P 2 :left-assoc)) :definition \"test\")");
             }
             try (PrintWriter pw = new PrintWriter(logic)) {
-                pw.println("(logic L :smt-lib-version 2.7 :theories (Core T) :language \"test\")");
+                pw.println("(logic L :smt-lib-version 2.7 :theories (Core T))");
             }
             Recorder r = run("-L", dir.getAbsolutePath(), "--text", "(set-logic L)");
             Assert.assertEquals(List.of("The :left-assoc attribute has no meaning on a sort declaration and is ignored"

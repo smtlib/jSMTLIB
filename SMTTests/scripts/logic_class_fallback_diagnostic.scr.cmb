@@ -1,4 +1,5 @@
-PASS: the class-less fallback is logged as a diagnostic
-PASS: the fallback to an unrestricted logic still succeeds
+PASS: a user logic with restrictions but no class is used, with a warning
+PASS: a user logic of signatures alone needs no class
+PASS: a supplied logic with restrictions but no class is an error
 
-All 2 logic-class-fallback tests PASSED
+All 3 logic-class tests PASSED
