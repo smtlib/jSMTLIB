@@ -431,6 +431,42 @@ public class Parser extends Lexer implements IParser {
         return (ISexpr)t;
     }
 
+    /** Thrown by {@link #parseSexprList()}: the error, plus the list of s-expressions completed before it */
+    public static class SexprListException extends ParserException {
+        private static final long serialVersionUID = 1L;
+
+        @SuppressWarnings("serial")
+        private final ISexpr.ISeq partial;
+
+        /** Creates the exception from the error and the list read so far */
+        public SexprListException(ParserException cause, ISexpr.ISeq partial) {
+            super(cause.pos(), cause.getMessage());
+            initCause(cause);
+            this.partial = partial;
+        }
+
+        /** The top-level s-expressions completed before the error */
+        public ISexpr.ISeq partial() { return partial; }
+    }
+
+    /** Reads the rest of the input as s-expressions, without interpreting them (e.g. as commands).
+     * @return a list of every top-level s-expression; empty if there is none
+     * @throws SexprListException at the first lexical error or unbalanced parenthesis; reading stops there
+     */
+    // FIXME - recover and continue after an error (#172)
+    public ISexpr.ISeq parseSexprList() throws IOException, SexprListException {
+        Sexpr.Seq seq = new Sexpr.Seq(new java.util.ArrayList<>());
+        try {
+            ISexpr e;
+            while ((e = parseSexpr()) != null) seq.sexprs().add(e);
+        } catch (ParserException e) {
+            throw new SexprListException(e, seq);
+        }
+        List<ISexpr> list = seq.sexprs();
+        if (!list.isEmpty()) setPos(seq, pos(list.get(0).pos(), list.get(list.size() - 1).pos()));
+        return seq;
+    }
+
     /** Parses and adds Sexpr to a list until parseSexpr returns null (indicating
      * a RightParen has been seen or end of input or an error)
      * @return a SExpr.Seq containing the sequence of SExpr seen
