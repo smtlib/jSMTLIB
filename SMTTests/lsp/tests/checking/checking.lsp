@@ -11,3 +11,7 @@ open rdl.smt2
 open warnings.smt2
 # a command left unclosed ends where a line begins a command: one error, and the check-sat is checked (#263)
 open unclosed.smt2
+# a failed declaration whose header is understood declares its name: later uses are checked against its
+# signature (the (f true)), not reported as unknown; a header with an unknown sort declares nothing (#262)
+open failedDeclarations.smt2
+hover failedDeclarations.smt2 8 13
