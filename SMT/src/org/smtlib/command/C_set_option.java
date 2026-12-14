@@ -13,7 +13,6 @@ import org.smtlib.*;
 import org.smtlib.IExpr.IKeyword;
 import org.smtlib.IParser.ParserException;
 import org.smtlib.SMT.Configuration;
-import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.impl.Command;
 import org.smtlib.sexpr.Parser;
 
@@ -95,11 +94,8 @@ public class C_set_option extends Command implements Iset_option {
         } else if (smtConfig.utils.numericOptions.contains(key)) {
             if (t instanceof IExpr.INumeral) return null;
             return smtConfig.responseFactory.error(t.pos(),"Expected a numeral as the value of " + keyword);
-//        } else if (SMT.Configuration.atLeastVersion(SMTLIB.V25)) {
-//            return smtConfig.responseFactory.error("Keyword not supported in V2.5 and higher: " + keyword,t.pos());
-        } else {
-            // Unspecified option - what kinds of values may it have? TODO
         }
+        // Any other option is solver-specific: any value is allowed, and the solver decides
         return null;
     }
 
