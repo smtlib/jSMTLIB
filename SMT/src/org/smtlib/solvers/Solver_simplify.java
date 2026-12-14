@@ -149,7 +149,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse exit() {
         solverProcess.exit();
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Ended simplify ");
-        //process = null;
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#exit " + solverName());
         // Later commands answer that the process has exited (AbstractSolver.execute)
         return smtConfig.responseFactory.success();
@@ -198,8 +197,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 if (isGlobal()) globalAxioms = globalAxioms + " \n" + d;
                 else conjunction = conjunction + " \n" + d;
             }
-            //String s = solverProcess.sendAndListen("(BG_PUSH ",translatedSexpr," )\r\n");
-            //System.out.println("HEARD: " + s);
         } catch (VisitorException e) {
             return smtConfig.responseFactory.error(e.pos,e.getMessage());
         }
@@ -373,12 +370,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
         IResponse res;
         try {
-//            String s = solverProcess.sendAndListen("(BG_PUSH (EQ 0 0))\r\n");
-//            s = solverProcess.sendAndListen("(EQ 0 1)\r\n");
-//            if (s.contains("Valid.")) res = smtConfig.responseFactory.unsat();
-//            else if (s.contains("Invalid.")) res = smtConfig.responseFactory.sat();
-//            else res = smtConfig.responseFactory.unknown();
-
             String msg = "(NOT (AND TRUE " + globalAxioms + conjunction + "\n))\n";
             String s = solverProcess.sendAndListen(msg);
             // Simplify's two real error shapes, confirmed empirically against a live
@@ -408,8 +399,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             }
             else res = smtConfig.responseFactory.unknown();
             checkSatStatus = res;
-//            s = solverProcess.sendAndListen("(BG_POP)\r\n");
-
         } catch (IOException e) {
             res = sendFailure(e, smtConfig.responseFactory.error("Failed to check-sat"));
         }
@@ -1630,9 +1619,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override 
         public String visit(IBinding e) throws IVisitor.VisitorException {
-//            StringBuilder sb = new StringBuilder();
-//            sb.append(e.parameter().accept(this));
-//            return sb.toString();
             // Unreached: visit(ILet) translates its bindings' values itself
             throw new VisitorException(e.pos(),"INTERNAL ERROR: a let binding translated outside its let");
         }
@@ -1814,18 +1800,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         public String visit(IExpr.IPattern e) throws VisitorException {
             throw unsupported(e.pos(), "datatypes");
         }
-
-
-//        @Override
-//        public String visit(IScript e) throws IVisitor.VisitorException {
-//            throw new VisitorException(e,"Did not expect a Script in an expression to be translated");
-//        }
-
-//        @Override
-//        public String visit(IResponse e) throws IVisitor.VisitorException {
-//            throw new VisitorException(e,"Did not expect a IResponse in an expression to be translated");
-//        }
-//        
     }
 
 

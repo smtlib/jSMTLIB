@@ -504,9 +504,6 @@ public class Solver_test implements ISolver {
             // assertionSetStack always has one base frame (added by start()/reset()), plus
             // one additional frame per unmatched push -- so size-1 is the push depth.
             lit = smtConfig.exprFactory.numeral(assertionSetStack.size() - 1);
-
-//        } else if ((value = Utils.stringInfo.get(option)) != null) {
-//            lit = smtConfig.exprFactory.unquotedString(value);
         } else {
             return smtConfig.responseFactory.unsupported();
         }
@@ -606,7 +603,6 @@ public class Solver_test implements ISolver {
             int i = 0;
             for (IExpr.IDeclaration d: cmd.parameters()) {
                 args[i++] = d.sort();
-                //newp.add(smtConfig.exprFactory.declaration(d.parameter(),d.sort(),d.pos()));
             }
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
