@@ -750,7 +750,7 @@ public class Utils {
             return new FoundLogic(logic, file.userSupplied());
         } catch (IParser.ParserException e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
-                    e.pos(), "Failed to parse the logic file for " + name + ": " + e));
+                    e.pos(), "Failed to parse the logic file for " + name + ": " + e.getMessage()));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {

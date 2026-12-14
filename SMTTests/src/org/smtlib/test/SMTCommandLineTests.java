@@ -188,7 +188,9 @@ public class SMTCommandLineTests {
             }
             assertError(run("-L", tmpDir.getAbsolutePath(),
                             "--solver", "test", "--text", "(set-logic BADPARSE)"),
-                "Failed to");
+                "Failed to parse the logic file for BADPARSE: ");
+            // the message, without the Java exception class
+            Assert.assertFalse(output(), output().contains("ParserException"));
         } finally { cleanTmpDir(tmpDir); }
     }
 
