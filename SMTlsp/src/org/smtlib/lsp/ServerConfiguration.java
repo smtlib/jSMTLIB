@@ -147,6 +147,8 @@ public final class ServerConfiguration {
             throw new ConfigurationException("File arguments cannot be used in the language server"
                     + " (the document being edited is the input): " + String.join(" ", c.files));
         }
+        // a line that begins a command ends a command left unclosed while typing (#263)
+        c.recoverAtCommandStart = true;
         if (listener != null) c.log.addListener(listener);
     }
 

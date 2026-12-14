@@ -9,4 +9,5 @@ open laterCommands.smt2
 open rdl.smt2
 # warnings are placed on the text they concern: the version value, the attribute keyword
 open warnings.smt2
+# a command left unclosed ends where a line begins a command: one error, and the check-sat is checked (#263)
 open unclosed.smt2
