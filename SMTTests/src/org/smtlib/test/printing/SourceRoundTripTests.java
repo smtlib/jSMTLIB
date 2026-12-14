@@ -48,10 +48,7 @@ public class SourceRoundTripTests {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
         SourceTokens.Parsed parsed = SourceTokens.parse(config, text);
-        // Input ends at an end-of-input character (control-D), if any
-        IPos end = parsed.parser().peekToken().pos();
-        String input = text.substring(0, Math.min(text.length(), end.charStart() + parsed.parser().peekToken().sourceText().length()));
-        Assert.assertEquals(input, SourceTokens.reprint(config, parsed));
+        Assert.assertEquals(text, SourceTokens.reprint(config, parsed));
         for (ICommand c : parsed.commands()) checkNodes(config, text, c);
     }
 

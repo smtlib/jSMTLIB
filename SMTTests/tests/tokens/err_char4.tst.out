@@ -1,0 +1,4 @@
+(error "Invalid character: ASCII(decimal) = 4")
+"x"
+(error "Invalid token: (ASCII char 4 (decimal))")
+"y"

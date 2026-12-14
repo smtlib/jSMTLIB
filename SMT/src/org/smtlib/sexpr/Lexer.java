@@ -127,11 +127,9 @@ public class Lexer implements ILexer {
         public String kind() {
             return EOD_KIND;
         }
-        /** The end-of-input character (control-D) if the input has one here, else empty */
         @Override
         public String sourceText() {
-            if (pos().source() == null) return null;
-            return charIs(pos().charStart(), '\004') ? "\004" : EMPTY;
+            return pos().source() == null ? null : EMPTY;
         }
     }
 
@@ -204,7 +202,7 @@ public class Lexer implements ILexer {
     /** Pattern regular expression for SMT-LIB sequence of non-white space */
     private final static String rgxAnyNonWS = "[\\S&&[^;\\(\\)]][\\S&&[^;\\(\\)]]*"; // Any sequence of non-whitespace, not beginning with ( ) ;
     /** Pattern regular expression for detecting the end of input */
-    private final static String rgxEndOfInput = "\\z|\\004";
+    private final static String rgxEndOfInput = "\\z";
     /** Pattern regular expression for checking that a sequence of digits is not followed by other non-white space, non-comment, non-parenthesis characters */
     private final static String trailer = "(?:[\\s\\(\\);]|$)";
 
