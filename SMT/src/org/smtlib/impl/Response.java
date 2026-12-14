@@ -48,7 +48,7 @@ public abstract class Response {
     /** The {@code timeout} response; see {@link IResponse.IFactory#timeout()}. */
     final static public SMTExpr.Symbol TIMEOUT = new SMTExpr.Symbol("timeout"); // not standard SMT-LIB: see IResponse.IFactory#timeout
     /** The {@code incomplete} value of {@code :reason-unknown}. */
-    final static public SMTExpr.Symbol INCOMPLETE = new SMTExpr.Symbol(Utils.INCOMPLETE); // TODO - incomplete is not standard SMTLIB
+    final static public SMTExpr.Symbol INCOMPLETE = new SMTExpr.Symbol(Utils.INCOMPLETE);
 
     /** Implements the IResponse.IPair interface */
     static public class Pair<T1,T2> implements IResponse.IPair<T1,T2>{

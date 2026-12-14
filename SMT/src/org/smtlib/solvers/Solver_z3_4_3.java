@@ -32,7 +32,6 @@ import org.smtlib.IExpr.IKeyword;
 import org.smtlib.IExpr.IQualifiedIdentifier;
 import org.smtlib.IExpr.IStringLiteral;
 import org.smtlib.IParser.ParserException;
-import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.impl.Pos;
 import org.smtlib.sexpr.Printer;
 import org.smtlib.Utils;
@@ -137,15 +136,15 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** Appends z3-4.3's own timeout flags for smtConfig's two jSMTLIB-level, seconds-based
      *  timeout values, if set: {@code -t:N} (or {@code /t:N} on Windows) for the per-query
      *  soft timeout ({@code smtConfig.timeout}), {@code -T:N}/{@code /T:N} for the whole-run
-     *  timeout ({@code smtConfig.timeoutTotal}). z3-4.3 uses seconds for both, so no unit
-     *  conversion is needed here (unlike most other adapters). */
+     *  timeout ({@code smtConfig.timeoutTotal}). z3-4.3 uses whole seconds for both, so a fractional
+     *  value rounds up (truncating could give 0, which means no limit). */
     private static String[] withTimeoutArgs(String[] cmds, SMT.Configuration smtConfig, boolean isWindows) {
         double timeout = smtConfig.timeout;
         double timeoutTotal = smtConfig.timeoutTotal;
         if (timeout <= 0 && timeoutTotal <= 0) return cmds;
         List<String> args = new java.util.ArrayList<String>(Arrays.asList(cmds));
-        if (timeout > 0) args.add(isWindows ? "/t:" + (int)timeout : "-t:" + (int)timeout);
-        if (timeoutTotal > 0) args.add(isWindows ? "/T:" + (int)timeoutTotal : "-T:" + (int)timeoutTotal);
+        if (timeout > 0) args.add((isWindows ? "/t:" : "-t:") + (int)Math.ceil(timeout));
+        if (timeoutTotal > 0) args.add((isWindows ? "/T:" : "-T:") + (int)Math.ceil(timeoutTotal));
         return args.toArray(new String[args.size()]);
     }
 
@@ -499,7 +498,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
         // Save the options on our side as well
-        options.put(Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20) ? Utils.PRODUCE_ASSERTIONS : option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         IResponse r = checkPrintSuccess(smtConfig,key,value);
         if (r != null) return r;
 
@@ -533,7 +532,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
 
     /** The value of the option as set here, else unsupported */
     private IResponse optionValue(String option) {
-        IAttributeValue value = options.get(Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)? Utils.PRODUCE_ASSERTIONS : option);
+        IAttributeValue value = options.get(Utils.currentOptionName(smtConfig, option));
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }

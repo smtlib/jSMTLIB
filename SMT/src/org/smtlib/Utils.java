@@ -92,6 +92,11 @@ public class Utils {
         return smtConfig.atLeastVersion(SMTLIB.V25) ? PRODUCE_ASSERTIONS : INTERACTIVE_MODE;
     }
 
+    /** The option's current name: after SMT-LIB 2.0, :interactive-mode is the old name of :produce-assertions */
+    public static String currentOptionName(SMT.Configuration smtConfig, String option) {
+        return INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20) ? PRODUCE_ASSERTIONS : option;
+    }
+
     /** The string designating an option item */
     public static final String GLOBAL_DECLARATIONS = ":global-declarations";
 
@@ -190,6 +195,10 @@ public class Utils {
 
     /** The string designating the smtlib attribute within a logic or theory */
     public static final IKeyword SMTLIB_VERSION = new org.smtlib.impl.SMTExpr.Keyword(":smt-lib-version");
+    /** The logic attributes that state, informally, the logic's restrictions */
+    public static final IKeyword LANGUAGE = new org.smtlib.impl.SMTExpr.Keyword(":language");
+    /** See LANGUAGE */
+    public static final IKeyword EXTENSIONS = new org.smtlib.impl.SMTExpr.Keyword(":extensions");
 
     /** The attribute tag for defining sorts in a theory */
     public static final IKeyword SORTS = new org.smtlib.impl.SMTExpr.Keyword(":sorts");
@@ -642,8 +651,14 @@ public class Utils {
         }
     }
 
+    /** An open logic or theory file, and whether it came from the logic path (supplied by the user)
+     *  rather than from jSMTLIB's own definitions on the classpath */
+    private record LogicFile(InputStream input, boolean userSupplied) implements AutoCloseable {
+        @Override public void close() throws IOException { input.close(); }
+    }
+
     /**
-     * Opens an InputStream for a named logic or theory file.
+     * Opens a named logic or theory file.
      * Searches the configured logicPath directories first, then falls back to the
      * system classpath -- trying a versioned subfolder first whenever the configured
      * SMT-LIB version is older than the latest, whether or not logicPath is set.
@@ -652,7 +667,7 @@ public class Utils {
      * @param pos  source position for error messages, or null
      * @throws SMTLIBException if the file cannot be found or opened
      */
-    private InputStream openLogicStream(String name, IPos pos) throws SMTLIBException {
+    private LogicFile openLogicStream(String name, IPos pos) throws SMTLIBException {
         String filename = name + SUFFIX;
         String path = smtConfig.logicPath;
         try {
@@ -669,7 +684,7 @@ public class Utils {
                 }
                 for (String d : path.split(File.pathSeparator)) {
                     File f = new File(d + File.separator + filename);
-                    if (f.exists()) return new FileInputStream(f);
+                    if (f.exists()) return new LogicFile(new FileInputStream(f), true);
                 }
                 // Not overridden on this (valid) path: an explicit logic path may deliberately
                 // supply only some logics/theories and rely on the built-in definitions for
@@ -687,7 +702,7 @@ public class Utils {
             candidates.add(filename);
             for (String candidate : candidates) {
                 URL url = ClassLoader.getSystemResource(candidate);
-                if (url != null) return url.openStream();
+                if (url != null) return new LogicFile(url.openStream(), false);
             }
             throw new SMTLIBException(smtConfig.responseFactory.error(pos,
                     path == null ? "No logic file found for " + name
@@ -707,7 +722,16 @@ public class Utils {
      * @throws SMTLIBException if the file cannot be found, parsed, or validated
      */
     public ILogic findLogic(String name, IPos pos) throws SMTLIBException {
-        try (InputStream input = openLogicStream(name, pos)){
+        return findLogicFile(name, pos).logic();
+    }
+
+    /** A logic, and whether its file came from the logic path (supplied by the user) */
+    private record FoundLogic(ILogic logic, boolean userSupplied) {}
+
+    /** findLogic, also saying where the logic's file came from */
+    private FoundLogic findLogicFile(String name, IPos pos) throws SMTLIBException {
+        try (LogicFile file = openLogicStream(name, pos)){
+            InputStream input = file.input();
             SMT.Configuration config = smtConfig.clone();
             config.interactive = false;
             // The file's text (e.g. non-ASCII names in descriptions) follows the current standard,
@@ -723,16 +747,15 @@ public class Utils {
             }
             IResponse.IError verErr = checkVersion("Logic", name, logic.value(SMTLIB_VERSION));
             if (verErr != null) throw new SMTLIBException(verErr);
-            return logic;
+            return new FoundLogic(logic, file.userSupplied());
         } catch (IParser.ParserException e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
-                    e.pos(), "Failed to parse the logic file for " + name + ": " + e));
+                    e.pos(), "Failed to parse the logic file for " + name + ": " + e.getMessage()));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
                     null, "Failed to read the logic file for " + name + ": " + e));
-        } finally {
         }
     }
 
@@ -775,7 +798,8 @@ public class Utils {
      */
     public ITheory findTheory(String name) throws SMTLIBException {
         ISource source;
-        try (var input = openLogicStream(name, null)) {
+        try (LogicFile file = openLogicStream(name, null)) {
+            InputStream input = file.input();
             SMT.Configuration config = smtConfig.clone();
             config.interactive = false;
             // The file's text (e.g. non-ASCII names in descriptions) follows the current standard,
@@ -816,7 +840,16 @@ public class Utils {
             SymbolTable symTable, /* @Nullable */IPos pos) {
         ILogic sx;
         try {
-            sx = findLogic(logicName, pos);
+            FoundLogic found = findLogicFile(logicName, pos);
+            sx = found.logic();
+            if (!(sx instanceof org.smtlib.logic.Logic) && (sx.value(LANGUAGE) != null || sx.value(EXTENSIONS) != null)) {
+                // Informal restrictions (:language, :extensions) are checked only by a class
+                // org.smtlib.logic.<name>; without one: an error for a logic jSMTLIB supplies, a
+                // warning for one from the logic path. A logic of signatures alone needs no class.
+                String msg = "The logic " + logicName + " cannot be checked: there is no implementation class org.smtlib.logic." + logicName;
+                if (!found.userSupplied()) return smtConfig.responseFactory.error(pos, msg);
+                smtConfig.log.logWarning(pos, msg + "; its restrictions are not checked");
+            }
         } catch (SMTLIBException e) {
             return e.errorResponse;
         }

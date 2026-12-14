@@ -1,0 +1,5 @@
+success
+success
+success
+(error "Parse Error: <shell>:7.24: Due to strict parsing, we require the arguments of DIVISION to have type Real")
+(error "The solver process has exited")

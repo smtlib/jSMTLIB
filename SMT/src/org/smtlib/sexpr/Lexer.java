@@ -256,7 +256,6 @@ public class Lexer implements ILexer {
     // It works fine with one drawback: within the lexer we are directly allocating (with 'new') instances
     // of these tokens (as well as the punctuation tokens), rather than using a factory; we cannot readily
     // substitute a different set of Parser token classes.
-    // TODO: Devise a new lexer factory for this purpose.
 
     private static class LexSymbol extends Symbol implements ILexToken, ISexpr.IToken<String> {
         public LexSymbol(String n) { super(n); }

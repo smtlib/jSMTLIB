@@ -1027,7 +1027,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         // bare, unlike visit(IStringLiteral), which always quotes since a string literal
         // is never valid unquoted). Only a String value containing a character that would
         // break tokenization if left bare (whitespace, a parenthesis, an embedded double
-        // quote, or a comment-starting ';') needs the same quoting visit(IStringLiteral)
+        // quote, a comment-starting ';', or a quoted-symbol '|') needs the same quoting visit(IStringLiteral)
         // uses, to remain valid, re-parseable SMT-LIB syntax.
         if (v instanceof String && needsStringQuoting((String) v)) {
             append(smtConfig.utils.quote((String) v));
@@ -1040,7 +1040,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     private static boolean needsStringQuoting(String s) {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (Character.isWhitespace(c) || c == '(' || c == ')' || c == '"' || c == ';') return true;
+            if (Character.isWhitespace(c) || c == '(' || c == ')' || c == '"' || c == ';' || c == '|') return true;
         }
         return false;
     }

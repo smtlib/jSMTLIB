@@ -11,21 +11,10 @@ import java.util.*;
 
 import org.smtlib.ICommand.*;
 import org.smtlib.*;
-import org.smtlib.IResponse.IAssertionsResponse;
-import org.smtlib.IResponse.IAssignmentResponse;
-import org.smtlib.IResponse.IAttributeList;
-import org.smtlib.IResponse.IProofResponse;
-import org.smtlib.IResponse.IUnsatCoreResponse;
-import org.smtlib.IResponse.IValueResponse;
-import org.smtlib.ISort.IAbbreviation;
 import org.smtlib.ISort.IApplication;
-import org.smtlib.sexpr.ISexpr;
-import org.smtlib.ISort.IFamily;
 import org.smtlib.ISort.IFcnSort;
-import org.smtlib.ISort.IParameter;
 import org.smtlib.IExpr.*;
 import org.smtlib.IVisitor.VisitorException;
-import org.smtlib.SMT.Configuration.SMTLIB;
 
 // Note - simplify appears to have problems if the set of assertions pushed
 // via BG_PUSH are not consistent.  At least, it does not produce counterexample
@@ -150,7 +139,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse exit() {
         solverProcess.exit();
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Ended simplify ");
-        //process = null;
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#exit " + solverName());
         // Later commands answer that the process has exited (AbstractSolver.execute)
         return smtConfig.responseFactory.success();
@@ -199,8 +187,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 if (isGlobal()) globalAxioms = globalAxioms + " \n" + d;
                 else conjunction = conjunction + " \n" + d;
             }
-            //String s = solverProcess.sendAndListen("(BG_PUSH ",translatedSexpr," )\r\n");
-            //System.out.println("HEARD: " + s);
         } catch (VisitorException e) {
             return smtConfig.responseFactory.error(e.pos,e.getMessage());
         }
@@ -374,12 +360,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
         IResponse res;
         try {
-//            String s = solverProcess.sendAndListen("(BG_PUSH (EQ 0 0))\r\n");
-//            s = solverProcess.sendAndListen("(EQ 0 1)\r\n");
-//            if (s.contains("Valid.")) res = smtConfig.responseFactory.unsat();
-//            else if (s.contains("Invalid.")) res = smtConfig.responseFactory.sat();
-//            else res = smtConfig.responseFactory.unknown();
-
             String msg = "(NOT (AND TRUE " + globalAxioms + conjunction + "\n))\n";
             String s = solverProcess.sendAndListen(msg);
             // Simplify's two real error shapes, confirmed empirically against a live
@@ -409,8 +389,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             }
             else res = smtConfig.responseFactory.unknown();
             checkSatStatus = res;
-//            s = solverProcess.sendAndListen("(BG_POP)\r\n");
-
         } catch (IOException e) {
             res = sendFailure(e, smtConfig.responseFactory.error("Failed to check-sat"));
         }
@@ -560,8 +538,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** Simplify has no get-option; answered from the values kept by set_option */
     @Override
     public IResponse get_option(IKeyword key) {
-        String option = key.value();
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
+        String option = Utils.currentOptionName(smtConfig, key.value());
         if (Utils.PRINT_SUCCESS.equals(option)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         IAttributeValue value = Solver_test.optionValue(options, smtConfig.utils, option);
         if (value == null) return smtConfig.responseFactory.unsupported();
@@ -939,8 +916,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the regular output " + e.getMessage());
             }
         }
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
-        options.put(option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         return smtConfig.responseFactory.success();
     }
 
@@ -1078,7 +1054,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     static final Set<String> unsupportedIntOps = new HashSet<String>(Arrays.asList("div","mod","abs","**"));
 
     /** Translates SMT-LIB expressions into Simplify's syntax. */
-    static public class Translator implements IVisitor<String> {
+    static public class Translator implements IVisitor.IExprVisitor<String> {
         boolean isFormula = true;
         final private SMT.Configuration smtConfig;
         /** Under ALL, rejects what Simplify cannot decide (other logics already exclude it) */
@@ -1633,17 +1609,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override 
         public String visit(IBinding e) throws IVisitor.VisitorException {
-//            StringBuilder sb = new StringBuilder();
-//            sb.append(e.parameter().accept(this));
-//            return sb.toString();
             // Unreached: visit(ILet) translates its bindings' values itself
-            throw new VisitorException(e.pos(),"INTERNAL ERROR: a let binding translated outside its let");
-        }
-
-        @Override
-        public String visit(IAttribute<?> e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
+            throw IVisitor.internalError(e, "a let binding is translated only within its let");
         }
 
         @Override
@@ -1668,13 +1635,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
 
         @Override
-        public String visit(org.smtlib.IResponse.IError e)
-                throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
         public String visit(IAsIdentifier e) throws VisitorException {
             // Simplify is unsorted, so (as c S) is just c; S says whether c is Bool
             if (!(e.head() instanceof ISymbol)) {
@@ -1682,120 +1642,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             }
             checkSort(e.qualifier(), e.pos());
             return constant(e.headSymbol(), e.qualifier());
-        }
-
-        @Override
-        public String visit(IScript e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ICommand e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IFamily s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAbbreviation s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IApplication s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IFcnSort s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IParameter s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ILogic s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ITheory s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAssertionsResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAssignmentResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IProofResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IValueResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IUnsatCoreResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAttributeList e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ISexpr.ISeq e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ISexpr.IToken<?> e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
         }
 
         @Override
@@ -1817,18 +1663,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         public String visit(IExpr.IPattern e) throws VisitorException {
             throw unsupported(e.pos(), "datatypes");
         }
-
-
-//        @Override
-//        public String visit(IScript e) throws IVisitor.VisitorException {
-//            throw new VisitorException(e,"Did not expect a Script in an expression to be translated");
-//        }
-
-//        @Override
-//        public String visit(IResponse e) throws IVisitor.VisitorException {
-//            throw new VisitorException(e,"Did not expect a IResponse in an expression to be translated");
-//        }
-//        
     }
 
 

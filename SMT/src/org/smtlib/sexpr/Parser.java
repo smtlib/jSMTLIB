@@ -1053,13 +1053,7 @@ public class Parser extends Lexer implements IParser {
             Constructor<? extends ILogic> con = clazz.getConstructor(SMT.Configuration.class,ISymbol.class,Collection.class);
             return con.newInstance(smtConfig,name,attributes);
         } catch (ClassNotFoundException e) {
-            // No dedicated restriction class for this logic name - falls back to an
-            // unrestricted logic (no noQuantifiers/sort/function-declaration checks).
-            // Legitimate for logics that genuinely have no extra restriction class yet,
-            // but also what a missing or mistyped class name (e.g. QF_UFNIA) silently
-            // produces, so make the fallback visible rather than silent.
-            if (smtConfig.verbose != 0) smtConfig.log.logDiag("#No restriction class " + clazzName
-                    + " found for logic " + name + " - using an unrestricted logic");
+            // No class: an unrestricted logic. Whether that may be used is Utils.findLogic's decision.
         } catch (NoSuchMethodException e) {
             // error - the class must have the right constructor
             throw error(pos(lp.pos().charStart(),currentPos()),
