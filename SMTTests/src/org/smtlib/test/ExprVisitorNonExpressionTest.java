@@ -37,4 +37,13 @@ public class ExprVisitorNonExpressionTest {
         IExpr.IAttribute<?> attr = config.exprFactory.attribute(config.exprFactory.keyword(":k"), config.exprFactory.numeral(1));
         assertInternalError(attr, new TypeChecker(new SymbolTable(config)));
     }
+
+    /** A part of an expression (here a sorted-variable declaration) visited on its own is an internal error too */
+    @Test
+    public void typeCheckerRejectsADeclarationOnItsOwn() {
+        SMT.Configuration config = new SMT.Configuration();
+        ISort bool = config.sortFactory.createSortExpression(config.exprFactory.symbol("Bool"));
+        IExpr.IDeclaration decl = config.exprFactory.declaration(config.exprFactory.symbol("x"), bool);
+        assertInternalError(decl, new TypeChecker(new SymbolTable(config)));
+    }
 }

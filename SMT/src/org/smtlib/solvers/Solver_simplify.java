@@ -1610,7 +1610,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         @Override 
         public String visit(IBinding e) throws IVisitor.VisitorException {
             // Unreached: visit(ILet) translates its bindings' values itself
-            throw new VisitorException(e.pos(),"INTERNAL ERROR: a let binding translated outside its let");
+            throw IVisitor.internalError(e, "a let binding is translated only within its let");
         }
 
         @Override

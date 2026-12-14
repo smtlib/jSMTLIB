@@ -191,39 +191,39 @@ public interface IVisitor</*@Nullable*/T extends /*@Nullable*/ Object> {
     /** Visits a token s-expression. */
     public /*@Nullable*/T visit(ISexpr.IToken<?> e) throws VisitorException;
 
+    /** The exception for a visitor reaching node where it should not: an internal error, at node's position */
+    public static VisitorException internalError(Object node, String what) {
+        IPos pos = node instanceof IPos.IPosable p ? p.pos() : null;
+        return new VisitorException(pos, "INTERNAL ERROR: " + what);
+    }
+
     /** A visitor of expressions only: visiting anything that is not part of an expression (a command, sort,
      *  response, ...) is an internal error, reported as a VisitorException. A visitor that visits sorts
      *  overrides those methods.
      * @param <T> the type of the return value
      */
     public interface IExprVisitor</*@Nullable*/T extends /*@Nullable*/ Object> extends IVisitor<T> {
-        /** The error for visiting node, described as what, which is not an expression */
-        private static VisitorException notAnExpression(Object node, String what) {
-            IPos pos = node instanceof IPos.IPosable p ? p.pos() : null;
-            return new VisitorException(pos, "INTERNAL ERROR: " + what + " is not an expression");
-        }
-
-        @Override default public /*@Nullable*/T visit(IAttribute<?> e) throws VisitorException { throw notAnExpression(e, "an attribute"); }
-        @Override default public /*@Nullable*/T visit(IScript e) throws VisitorException { throw notAnExpression(e, "a script"); }
-        @Override default public /*@Nullable*/T visit(ICommand e) throws VisitorException { throw notAnExpression(e, "a command"); }
-        @Override default public /*@Nullable*/T visit(ISort.IFamily e) throws VisitorException { throw notAnExpression(e, "a sort"); }
-        @Override default public /*@Nullable*/T visit(ISort.IAbbreviation e) throws VisitorException { throw notAnExpression(e, "a sort"); }
-        @Override default public /*@Nullable*/T visit(ISort.IApplication e) throws VisitorException { throw notAnExpression(e, "a sort"); }
-        @Override default public /*@Nullable*/T visit(ISort.IFcnSort e) throws VisitorException { throw notAnExpression(e, "a sort"); }
-        @Override default public /*@Nullable*/T visit(ISort.IParameter e) throws VisitorException { throw notAnExpression(e, "a sort"); }
-        @Override default public /*@Nullable*/T visit(ILogic e) throws VisitorException { throw notAnExpression(e, "a logic"); }
-        @Override default public /*@Nullable*/T visit(ITheory e) throws VisitorException { throw notAnExpression(e, "a theory"); }
-        @Override default public /*@Nullable*/T visit(IResponse e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IError e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IAssertionsResponse e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IAssignmentResponse e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IProofResponse e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IValueResponse e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IUnsatCoreResponse e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(IResponse.IAttributeList e) throws VisitorException { throw notAnExpression(e, "a response"); }
-        @Override default public /*@Nullable*/T visit(ISexpr.ISeq e) throws VisitorException { throw notAnExpression(e, "an s-expression"); }
-        @Override default public /*@Nullable*/T visit(ISexpr.IToken<?> e) throws VisitorException { throw notAnExpression(e, "an s-expression"); }
+        @Override default public /*@Nullable*/T visit(IAttribute<?> e) throws VisitorException { throw internalError(e, "an attribute is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IScript e) throws VisitorException { throw internalError(e, "a script is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ICommand e) throws VisitorException { throw internalError(e, "a command is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ISort.IFamily e) throws VisitorException { throw internalError(e, "a sort is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ISort.IAbbreviation e) throws VisitorException { throw internalError(e, "a sort is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ISort.IApplication e) throws VisitorException { throw internalError(e, "a sort is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ISort.IFcnSort e) throws VisitorException { throw internalError(e, "a sort is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ISort.IParameter e) throws VisitorException { throw internalError(e, "a sort is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ILogic e) throws VisitorException { throw internalError(e, "a logic is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ITheory e) throws VisitorException { throw internalError(e, "a theory is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IError e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IAssertionsResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IAssignmentResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IProofResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IValueResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IUnsatCoreResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(IResponse.IAttributeList e) throws VisitorException { throw internalError(e, "a response is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ISexpr.ISeq e) throws VisitorException { throw internalError(e, "an s-expression is not an expression"); }
+        @Override default public /*@Nullable*/T visit(ISexpr.IToken<?> e) throws VisitorException { throw internalError(e, "an s-expression is not an expression"); }
     }
 
     /** This class is an implementation of IVisitor meant for further derivation:
