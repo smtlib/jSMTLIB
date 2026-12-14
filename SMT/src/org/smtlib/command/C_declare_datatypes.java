@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.LinkedList;
@@ -40,7 +41,8 @@ public class C_declare_datatypes extends Command implements Ideclare_datatypes {
 
     /** Constructs a new command object */
     public C_declare_datatypes(List<ISortDeclaration> sortDeclarations, List<ISort.IDatatype> datatypes) {
-        String msg = countError(sortDeclarations.size(), datatypes.size());
+        String msg = countError(Require.elements(sortDeclarations, "the sort declarations").size(),
+                Require.elements(datatypes, "the datatypes").size());
         for (int i = 0; msg == null && i < sortDeclarations.size(); i++) msg = arityError(sortDeclarations.get(i), datatypes.get(i));
         if (msg != null) throw new IllegalArgumentException(msg);
         this.sortDeclarations = sortDeclarations;

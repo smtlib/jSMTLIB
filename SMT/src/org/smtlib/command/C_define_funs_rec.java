@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.List;
@@ -36,7 +37,8 @@ public class C_define_funs_rec extends Command implements Idefine_funs_rec {
 
     /** Constructs a command instance */
     public C_define_funs_rec(List<IFunctionDeclaration> declarations, List<IExpr> bodies) {
-        String msg = countError(declarations.size(), bodies.size());
+        String msg = countError(Require.elements(declarations, "the declarations").size(),
+                Require.elements(bodies, "the bodies").size());
         if (msg != null) throw new IllegalArgumentException(msg);
         this.declarations = declarations;
         this.bodies = bodies;

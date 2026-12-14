@@ -53,7 +53,7 @@ public abstract class Response {
     /** Implements the IResponse.IPair interface */
     static public class Pair<T1,T2> implements IResponse.IPair<T1,T2>{
         /** Creates a pair of the given objects. */
-        public Pair(T1 first, T2 second) { this.first = first; this.second = second; }
+        public Pair(T1 first, T2 second) { this.first = Require.nonNull(first, "the first element"); this.second = Require.nonNull(second, "the second element"); }
         /** The first element. */
         protected T1 first;
         /** The second element. */
@@ -136,7 +136,7 @@ public abstract class Response {
         // The response to get-option is a literal or symbol or s-expression 
         @Override
         public IResponse get_option_response(IAttributeValue v) {
-            return v;
+            return Require.nonNull(v, "the value");
         }
 
         @Override
@@ -182,7 +182,7 @@ public abstract class Response {
         /** Creates an error response with the given position (may be null). */
         public Error(/*@Nullable*//*@ReadOnly*/ IPos pos, String errorMsg) {
             setPos(pos);
-            this.msg = errorMsg;
+            this.msg = Require.nonNull(errorMsg, "the message");
         }
 
         @Override
@@ -216,7 +216,7 @@ public abstract class Response {
         public List<IPair<IExpr.ISymbol,Boolean>> assignments() { return assignments; }
         /** Creates a response holding the given assignments. */
         public AssignmentResponse(List<IPair<IExpr.ISymbol,Boolean>> assignments) {
-            this.assignments = assignments;
+            this.assignments = Require.elements(assignments, "the assignments");
         }
 
         @Override public boolean isOK() { return false; }
@@ -238,7 +238,7 @@ public abstract class Response {
         @Override public List<IPair<IExpr,IExpr>> values() { return values; }
         /** Creates a response holding the given (term, value) pairs. */
         public ValueResponse(List<IPair<IExpr,IExpr>> values) {
-            this.values = values;
+            this.values = Require.elements(values, "the values");
         }
 
         @Override
@@ -258,7 +258,7 @@ public abstract class Response {
         @Override public List<IExpr> assertions() { return assertions; }
         /** Creates a response holding the given assertions. */
         public AssertionsResponse(List<IExpr> assertions) {
-            this.assertions = assertions;
+            this.assertions = Require.elements(assertions, "the assertions");
         }
 
         @Override
@@ -280,7 +280,7 @@ public abstract class Response {
 
         /** Creates a response holding the given assumptions. */
         public UnsatAssumptionsResponse(List<IExpr> assumptions) {
-            this.assumptions = assumptions;
+            this.assumptions = Require.elements(assumptions, "the assumptions");
         }
 
         @Override
@@ -302,7 +302,7 @@ public abstract class Response {
 
         /** Creates a response holding the given unsat-core names. */
         public UnsatCoreResponse(List<ISymbol> names) {
-            this.names = names;
+            this.names = Require.elements(names, "the names");
         }
 
         @Override
@@ -320,7 +320,7 @@ public abstract class Response {
     static public class ProofResponse extends Pos.Printable implements IResponse.IProofResponse {
         private final ISexpr proof;
         /** Creates a response holding the given proof. */
-        public ProofResponse(ISexpr proof) { this.proof = proof; }
+        public ProofResponse(ISexpr proof) { this.proof = Require.nonNull(proof, "the proof"); }
         @Override public ISexpr proof() { return proof; }
         @Override public boolean isOK() { return false; }
         @Override public boolean isError() { return false; }
@@ -337,12 +337,12 @@ public abstract class Response {
 
         /** Creates a list holding a single attribute. */
         public <T extends IAttributeValue> AttributeList(IAttribute<T> attr) {
-            list.add(attr);
+            list.add(Require.nonNull(attr, "the attribute"));
         }
 
         /** Creates a list holding the given attributes. */
         public AttributeList(List<IAttribute<? extends IAttributeValue>> list) {
-            this.list = list;
+            this.list = Require.elements(list, "the attributes");
         }
 
         @Override

@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -38,7 +39,7 @@ public class C_set_info extends Command implements Iset_info {
     /** Construct an instance of the command */
     public C_set_info(IKeyword keyword, IAttributeValue value) {
         super();
-        this.infoflag = keyword;
+        this.infoflag = Require.nonNull(keyword, "the keyword");
         this.value = value;
     }
 

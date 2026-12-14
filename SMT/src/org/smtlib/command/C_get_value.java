@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.List;
@@ -39,7 +40,7 @@ public class C_get_value extends Command implements Iget_value {
 
     /** Constructs a command instance; throws IllegalArgumentException if terms is empty */
     public C_get_value(List<IExpr> terms) {
-        if (terms.isEmpty()) throw new IllegalArgumentException(NO_TERMS);
+        if (Require.elements(terms, "the terms").isEmpty()) throw new IllegalArgumentException(NO_TERMS);
         this.terms = terms;
     }
 

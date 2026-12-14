@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.List;
@@ -57,10 +58,10 @@ public class C_define_fun extends Command implements Idefine_fun {
 
     /** Constructs a command instance */
     public C_define_fun(ISymbol id, List<IDeclaration> declarations, ISort resultSort, IExpr expr) {
-        this.fcnName = id;
-        this.args = declarations;
-        this.resultSort = resultSort;
-        this.expression = expr;
+        this.fcnName = Require.nonNull(id, "the function");
+        this.args = Require.elements(declarations, "the parameters");
+        this.resultSort = Require.nonNull(resultSort, "the result sort");
+        this.expression = Require.nonNull(expr, "the body");
     }
 
     /** Parses the command arguments and creates a command instance */

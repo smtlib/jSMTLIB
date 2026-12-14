@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.Collections;
@@ -96,11 +97,11 @@ public class C_declare_fun extends Command implements Ideclare_fun {
     /** Constructs a command instance from all of its components, including the
      * par-polymorphic parameters (see parameters()) for the "(declare-fun par ...)" form. */
     public C_declare_fun(ISymbol symbol, List<ISort> argSorts, ISort resultSort, List<IAttribute<?>> attributes, List<IParameter> parameters) {
-        this.fcnName = symbol;
-        this.argSorts = argSorts;
-        this.resultSort = resultSort;
-        this.attributes = attributes == null ? Collections.emptyList() : attributes;
-        this.parameters = parameters;
+        this.fcnName = Require.nonNull(symbol, "the function");
+        this.argSorts = Require.elements(argSorts, "the argument sorts");
+        this.resultSort = Require.nonNull(resultSort, "the result sort");
+        this.attributes = attributes == null ? Collections.emptyList() : Require.elements(attributes, "the attributes");
+        this.parameters = parameters == null ? null : Require.elements(parameters, "the sort parameters");
     }
 
     /** Parses the arguments of the command, producing a new command instance.

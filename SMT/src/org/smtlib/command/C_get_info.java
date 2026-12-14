@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -34,7 +35,7 @@ public class C_get_info extends Command implements Iget_info {
 
     /** Constructs a command instance given the keyword */
     public C_get_info(IKeyword infoflag) { 
-        this.infoflag = infoflag;
+        this.infoflag = Require.nonNull(infoflag, "the keyword");
     }
 
     /** Creates a command instance by parsing the concrete S-expression syntax */

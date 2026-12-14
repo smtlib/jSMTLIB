@@ -21,10 +21,10 @@ public abstract class SMTExpr implements IExpr {
     /** Constructor for subclasses */
     protected SMTExpr() {}
 
-    /** Returns list, which the grammar requires to be non-empty; throws IllegalArgumentException
-     *  with msg if it is empty (#174) */
+    /** Returns list, which may not be null or contain null and which the grammar requires to be
+     *  non-empty; throws IllegalArgumentException with msg if it is empty (#174) */
     static <T> List<T> nonEmpty(List<T> list, String msg) {
-        if (list.isEmpty()) throw new IllegalArgumentException(msg);
+        if (Require.elements(list, "the list").isEmpty()) throw new IllegalArgumentException(msg);
         return list;
     }
 
@@ -34,7 +34,7 @@ public abstract class SMTExpr implements IExpr {
         protected T value;
 
         /** Creates a literal with the given value. */
-        public Literal(T value) { this.value = value; }
+        public Literal(T value) { this.value = Require.nonNull(value, "a literal's value"); }
 
         /** The literal's value. */
         public T value() { return value; }
@@ -138,8 +138,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an as-identifier from the given base identifier and sort qualifier. */
         public AsIdentifier(IIdentifier symbol, ISort qualifier) {
-            this.head = symbol;
-            this.qualifier = qualifier;
+            this.head = Require.nonNull(symbol, "the identifier");
+            this.qualifier = Require.nonNull(qualifier, "the sort");
         }
 
         @Override
@@ -170,7 +170,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a parameterized identifier from the given head symbol and index list. */
         public ParameterizedIdentifier(ISymbol symbol, List<IIndex> indices) {
-            this.head = symbol;
+            this.head = Require.nonNull(symbol, "the symbol");
             this.indices = nonEmpty(indices, "An indexed identifier must have at least one index");
         }
 
@@ -250,7 +250,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a function application from the given identifier and argument list. */
         public FcnExpr(IQualifiedIdentifier id, List<IExpr> args) {
-            this.id = id;
+            this.id = Require.nonNull(id, "the function");
             this.args = nonEmpty(args, "A function application must have at least one argument");
         }
 
@@ -329,7 +329,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a let expression with the given bindings and body. */
         public Let(List<IBinding> bindings, IExpr expr) {
             this.bindings = nonEmpty(bindings, "At least one variable must be bound by let");
-            this.expression = expr;
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -353,7 +353,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates an exists expression with the given bound variable declarations and body. */
         public Exists(List<IDeclaration> parameters, IExpr expr) {
             this.parameters = nonEmpty(parameters, "At least one variable must be bound by exists");
-            this.expression = expr;
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -377,7 +377,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a forall expression with the given bound variable declarations and body. */
         public Forall(List<IDeclaration> parameters, IExpr expr) {
             this.parameters = nonEmpty(parameters, "At least one variable must be bound by forall");
-            this.expression = expr;
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -401,7 +401,7 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a lambda expression with the given bound variable declarations and body. */
         public Lambda(List<IDeclaration> parameters, IExpr expr) {
             this.parameters = nonEmpty(parameters, "At least one variable must be bound by lambda");
-            this.expression = expr;
+            this.expression = Require.nonNull(expr, "the body");
         }
 
         @Override
@@ -424,8 +424,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a sort declaration for the given sort name and arity. */
         public SortDeclaration(ISymbol symbol, INumeral arity) {
-            this.symbol = symbol;
-            this.arity = arity;
+            this.symbol = Require.nonNull(symbol, "the sort symbol");
+            this.arity = Require.nonNull(arity, "the arity");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -444,8 +444,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a selector with the given name and result sort. */
         public Selector(ISymbol symbol, ISort sort) {
-            this.symbol = symbol;
-            this.sort = sort;
+            this.symbol = Require.nonNull(symbol, "the selector");
+            this.sort = Require.nonNull(sort, "the sort");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -466,8 +466,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a constructor with the given name and list of selector declarations. */
         public Constructor(ISymbol symbol, List<ISelector> selectors) {
-            this.symbol = symbol;
-            this.selectors = selectors;
+            this.symbol = Require.nonNull(symbol, "the constructor");
+            this.selectors = Require.elements(selectors, "the selectors");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -508,8 +508,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a declaration binding the given symbol to the given sort. */
         public Declaration(ISymbol parameter, ISort sort) {
-            this.parameter = parameter;
-            this.sort = sort;
+            this.parameter = Require.nonNull(parameter, "the variable");
+            this.sort = Require.nonNull(sort, "the sort");
         }
 
         @Override
@@ -533,9 +533,9 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a function declaration with the given name, parameter declarations, and result sort. */
         public FunctionDeclaration(ISymbol symbol, List<IDeclaration> parameters, ISort sort) {
-            this.symbol = symbol;
-            this.parameters = parameters;
-            this.sort = sort;
+            this.symbol = Require.nonNull(symbol, "the function");
+            this.parameters = Require.elements(parameters, "the parameters");
+            this.sort = Require.nonNull(sort, "the sort");
         }
 
         @Override public ISymbol symbol() { return symbol; }
@@ -557,8 +557,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a binding of the given symbol to the given expression. */
         public Binding(ISymbol parameter, IExpr expr) {
-            this.parameter = parameter;
-            this.expression = expr;
+            this.parameter = Require.nonNull(parameter, "the variable");
+            this.expression = Require.nonNull(expr, "the bound term");
         }
 
         @Override
@@ -579,8 +579,8 @@ public abstract class SMTExpr implements IExpr {
         protected TT value;
 
         /** Creates an attribute from the given keyword and (possibly null) value. */
-        public Attribute(IKeyword keyword, TT value) {
-            this.keyword = keyword;
+        public Attribute(IKeyword keyword, /*@Nullable*/ TT value) {
+            this.keyword = Require.nonNull(keyword, "the keyword");
             this.value = value;
         }
 
@@ -604,7 +604,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a pattern from the given (possibly empty) list of terms. */
         public PatternTerms(List<IExpr> terms) {
-            this.terms = terms;
+            this.terms = Require.elements(terms, "the pattern terms");
         }
 
         @Override
@@ -623,7 +623,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an attributed expression from the given base expression and attribute list. */
         public AttributedExpr(IExpr expression, List<IAttribute<?>> attributes) {
-            this.expression = expression;
+            this.expression = Require.nonNull(expression, "the annotated term");
             this.attributes = nonEmpty(attributes, "An annotated term must have at least one attribute");
         }
 
@@ -655,8 +655,8 @@ public abstract class SMTExpr implements IExpr {
         /** Creates a logic */
         public Logic(SMT.Configuration smtConfig, ISymbol name, Collection<IAttribute<?>> attributes) {
             this.smtConfig = smtConfig;
-            this.logicName = name;
-            this.attributesList.addAll(attributes);
+            this.logicName = Require.nonNull(name, "the logic name");
+            this.attributesList.addAll(Require.elements(attributes, "the attributes"));
             for (IAttribute<?> attr: attributes) {
                 this.attributes.put(attr.keyword().value(),attr);
             }
@@ -707,8 +707,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a theory */
         public Theory(ISymbol name, Collection<IAttribute<?>> attributes) {
-            this.theoryName = name;
-            this.attributesList.addAll(attributes);
+            this.theoryName = Require.nonNull(name, "the theory name");
+            this.attributesList.addAll(Require.elements(attributes, "the attributes"));
             for (IAttribute<?> attr: attributes) {
                 this.attributes.put(attr.keyword().value(),attr);
             }
@@ -756,7 +756,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates an error expression node with the given informational message. */
         public Error(String msg) {
-            message = msg;
+            message = Require.nonNull(msg, "the message");
         }
 
         /** Returns the error message */
@@ -780,8 +780,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a pattern from the given constructor symbol and variable list. */
         public Pattern(ISymbol constructor, List<ISymbol> params) {
-            this.constructor = constructor;
-            this.params = params;
+            this.constructor = Require.nonNull(constructor, "the constructor");
+            this.params = Require.elements(params, "the pattern variables");
         }
 
         /** Creates a pattern that is written in parentheses even if it has no variables, as (c) */
@@ -807,8 +807,8 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a match case from the given pattern and body expression. */
         public MatchCase(IExpr.IPattern pattern, IExpr body) {
-            this.pattern = pattern;
-            this.body = body;
+            this.pattern = Require.nonNull(pattern, "the pattern");
+            this.body = Require.nonNull(body, "the body");
         }
 
         @Override public IExpr.IPattern pattern() { return pattern; }
@@ -827,7 +827,7 @@ public abstract class SMTExpr implements IExpr {
 
         /** Creates a match expression from the given scrutinee and list of cases. */
         public Match(IExpr expr, List<IExpr.IMatchCase> cases) {
-            this.expression = expr;
+            this.expression = Require.nonNull(expr, "the matched term");
             this.cases = nonEmpty(cases, "A match expression must have at least one case");
         }
 

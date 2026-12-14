@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -41,7 +42,7 @@ public class C_set_option extends Command implements Iset_option {
     /** Construct an instance of the command */
     public C_set_option(IKeyword keyword, IAttributeValue value) {
         super();
-        this.option = keyword;
+        this.option = Require.nonNull(keyword, "the keyword");
         this.value = value;
     }
 
