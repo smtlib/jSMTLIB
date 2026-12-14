@@ -52,34 +52,4 @@ public abstract class Sexpr extends Pos.Printable implements ISexpr {
         }
 
     }
-
-    /** Represents a single S-expression token with intrinsic type T */
-    public static class Token<T> extends Sexpr implements IToken<T> {
-        /** The token's value. */
-        protected T value;
-
-        /** Creates a token with the given value. */
-        public Token(T value) {
-            this.value = value;
-        }
-
-        @Override
-        public T value() {
-            return value;
-        }
-
-        @Override
-        public String kind() { return "token"; }
-
-        @Override
-        public boolean isOK() { return false; }
-
-        @Override
-        public boolean isError() { return false; }
-
-        @Override
-        public <TT> TT accept(IVisitor<TT> v) throws IVisitor.VisitorException {
-            return v.visit(this);
-        }
-    }
 }

@@ -625,6 +625,10 @@ less verbose and also makes the output strictly conform to the SMT-LIB standard,
 \paragraph{--relax} This option relaxes strict conformity to the SMT-LIB standard and enables some extensions. The extensions enabled currently are these:
 \begin{itemize}\nospace
 \item Allowing some additional commands: {\tt what}, {\tt exec} %% TBD - more detail needed
+\item The command {\tt (raw "{\it text}")}, which sends the text to the solver unchanged and returns the solver's reply,
+for solver commands jSMTLIB does not model. The text is not checked: it must be exactly one complete command.
+jSMTLIB does not see what the command does, so a declaration, {\tt push} or {\tt pop} sent this way is not reflected
+in jSMTLIB's own checking. A solver that does not read SMT-LIB text (the test solver, Simplify) answers {\tt unsupported}.
 \item Allowing SMT-LIB command names as symbols (rather than as reserved words)
 
 \end{itemize}

@@ -79,6 +79,11 @@ public final class Checker {
             }
             return checker;
         }
+
+        @Override
+        protected void commandFailed(ICommand failed) {
+            if (checker != null) checker.declareHeader(failed);
+        }
     }
 
     /**
@@ -98,13 +103,25 @@ public final class Checker {
             current = cmd;
             try {
                 IResponse r = super.execute(cmd);
-                if (cmd.pos() != null) {
+                if (r.isError()) {
+                    declareHeader(cmd);
+                } else if (cmd.pos() != null) {
                     if (index == null) index = new SymbolIndex(cmd.pos().source());
                     index.add(cmd);
                 }
                 return r;
             } finally {
                 current = null;
+            }
+        }
+
+        /** A failed declaration declares as much of it as is understood (#262) */
+        void declareHeader(ICommand failed) {
+            for (ICommand declared : FailedDeclarations.declare(this, isGlobal(), failed)) {
+                if (failed.pos() != null) {
+                    if (index == null) index = new SymbolIndex(failed.pos().source());
+                    index.add(declared);
+                }
             }
         }
 

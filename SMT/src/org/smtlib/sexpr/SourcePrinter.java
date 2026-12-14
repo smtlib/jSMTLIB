@@ -119,7 +119,7 @@ public class SourcePrinter extends Printer {
             e.accept(new SourcePrinter(smtConfig, w, false, trivia));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return Printer.errorText(smtConfig, ex);
         }
     }
 
@@ -594,11 +594,6 @@ public class SourcePrinter extends Printer {
 
     @Override
     public Void visit(ISexpr.ISeq e) throws IVisitor.VisitorException {
-        return printSource(e) ? null : super.visit(e);
-    }
-
-    @Override
-    public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
         return printSource(e) ? null : super.visit(e);
     }
 }

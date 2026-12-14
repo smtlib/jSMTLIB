@@ -80,6 +80,9 @@ public abstract class SMTExpr implements IExpr {
         public int intValue() { return number; }
 
         @Override
+        public String kind() { return "numeral"; }
+
+        @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
     }
 
@@ -110,6 +113,9 @@ public abstract class SMTExpr implements IExpr {
         }
 
         @Override
+        public String kind() { return "string-literal"; }
+
+        @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
 
     }
@@ -122,6 +128,9 @@ public abstract class SMTExpr implements IExpr {
             super(v);
             if (v.signum() < 0) throw new IllegalArgumentException("A decimal may not be negative: " + v.toPlainString());
         }
+
+        @Override
+        public String kind() { return "decimal"; }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -162,6 +171,12 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public String kind() { return "keyword"; }
+
+        @Override
+        public boolean isOK() { return false; }
+
+        @Override
+        public boolean isError() { return false; }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -270,6 +285,9 @@ public abstract class SMTExpr implements IExpr {
         public ISymbol headSymbol() { return this; }
 
         @Override
+        public String kind() { return "symbol"; }
+
+        @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException {
             return v.visit(this);
         }
@@ -338,6 +356,9 @@ public abstract class SMTExpr implements IExpr {
         public int length() { return length; }
 
         @Override
+        public String kind() { return "binary"; }
+
+        @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
     }
 
@@ -363,6 +384,9 @@ public abstract class SMTExpr implements IExpr {
 
         @Override
         public int length() { return length; }
+
+        @Override
+        public String kind() { return "hex-literal"; }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
@@ -811,6 +835,9 @@ public abstract class SMTExpr implements IExpr {
         /** Returns the error message */
         @Override
         public String value() { return this.message; }
+
+        @Override
+        public boolean isError() { return true; }
 
         @Override
         public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }

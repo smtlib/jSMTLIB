@@ -310,6 +310,11 @@ public class AbstractSolver implements ISolver {
         return text;
     }
 
+    /** The text sent for cmd: a raw command's own text (#173), otherwise its translation */
+    protected final String textToSend(ICommand cmd) throws IVisitor.VisitorException {
+        return cmd instanceof org.smtlib.ext.Iraw r ? r.text() : translate(cmd);
+    }
+
     /** Whether the solver has define-const (SMT-LIB 2.7); if not, translate sends the define-fun it
      *  abbreviates */
     protected boolean hasDefineConst() {
@@ -504,7 +509,7 @@ public class AbstractSolver implements ISolver {
         String translatedCmd = null;
         try {
             if (!capturing) readPipelined(true);
-            translatedCmd = translate(cmd);
+            translatedCmd = textToSend(cmd);
             if (capturing) return sendWithoutWaiting(translatedCmd, shapeOf(cmd), null);
             if (!solverPrintsSuccess() && !tolerateSilentExit) {
                 // A solver that writes nothing for success: sent as when pipelining, and read up to the barrier
@@ -911,7 +916,8 @@ public class AbstractSolver implements ISolver {
 
     /** Matches one response when the solver writes nothing for a successful command: a barrier's
      *  echo answers, with success, every command before it still without a response; sat, unsat or
-     *  unknown answers the next check-sat (the commands before it having succeeded); an error or
+     *  unknown answers the oldest command without a response if that has a value of any shape (echo,
+     *  get-option, raw), else the next check-sat (the commands before it having succeeded); an error or
      *  unsupported answers the oldest command without a response, though which command it belongs
      *  to cannot be known for certain, as does anything else if that command has a value (a get-
      *  command or echo); anything else is out of step */
@@ -928,7 +934,12 @@ public class AbstractSolver implements ISolver {
         }
         IResponse parsed = smtConfig.log.unheld(() -> parseResponse(text));
         if (parsed instanceof ISymbol sym && CHECK_SAT_RESPONSES.contains(sym.value())) {
-            Pending p;
+            Pending p = pending.peek();
+            // e.g. a raw (check-sat), which is sent with only its barrier after it
+            if (p != null && p.marker == null && p.shape == Shape.ANY) {
+                resolve(pending.poll(), toResponse(p, text));
+                return true;
+            }
             while ((p = pending.peek()) != null && p.shape != Shape.CHECK_SAT && p.marker == null) {
                 resolve(pending.poll(), successOrEmpty(smtConfig));
             }
@@ -988,7 +999,7 @@ public class AbstractSolver implements ISolver {
     /** The kind of response cmd has */
     protected static Shape shapeOf(ICommand cmd) {
         if (cmd instanceof Icheck_sat || cmd instanceof Icheck_sat_assuming) return Shape.CHECK_SAT;
-        if (cmd instanceof Iget_option || cmd instanceof Iecho) return Shape.ANY;
+        if (cmd instanceof Iget_option || cmd instanceof Iecho || cmd instanceof org.smtlib.ext.Iraw) return Shape.ANY;
         if (cmd instanceof Iget_assertions || cmd instanceof Iget_assignment || cmd instanceof Iget_info
                 || cmd instanceof Iget_model || cmd instanceof Iget_proof || cmd instanceof Iget_unsat_assumptions
                 || cmd instanceof Iget_unsat_core || cmd instanceof Iget_value) return Shape.VALUE;
@@ -1702,6 +1713,12 @@ public class AbstractSolver implements ISolver {
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
         }
+    }
+
+    /** Sends the raw command's text unchanged, without translation or checking, and returns the parsed
+     *  reply (#173). Overridden to answer unsupported by an adapter whose solver does not read SMT-LIB. */
+    public IResponse raw(org.smtlib.ext.Iraw cmd) {
+        return sendCommand(cmd);
     }
 
     /** @see org.smtlib.ISolver#get_proof()*/

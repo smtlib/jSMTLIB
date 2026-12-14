@@ -49,13 +49,13 @@ public class SourcePrinterFallbackTests {
                 sf.createFcnSort(new ISort[] { intSort }, boolSort),
                 f.logic(f.symbol("L"), List.of(attr)), f.theory(f.symbol("Th"), List.of(attr)),
                 rf.success(), rf.error("msg"), rf.get_info_response(attr),
-                rf.get_proof_response(new Sexpr.Seq(List.<org.smtlib.sexpr.ISexpr>of(new Sexpr.Token<>("a"), new Sexpr.Token<>("b")))),
+                rf.get_proof_response(new Sexpr.Seq(List.<org.smtlib.sexpr.ISexpr>of(f.symbol("a"), f.symbol("b")))),
                 rf.get_value_response(List.of(rf.pair(x, f.numeral(3)))),
                 rf.get_assignment_response(List.of(rf.pair(p, true))),
                 rf.get_unsat_assumptions_response(List.of(p)),
                 rf.get_unsat_core_response(List.of(p)),
                 rf.get_assertions_response(List.of(x)),
-                new Sexpr.Token<>("hello"), script, new C_exec(script)));
+                script, new C_exec(script)));
         for (INode n : nodes) check(n);
     }
 
@@ -67,7 +67,7 @@ public class SourcePrinterFallbackTests {
             @Override public boolean isError() { return false; }
             @Override public <T> T accept(IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
         };
-        Assert.assertTrue(SourcePrinter.write(config, r).startsWith("<<ERROR: Undelegated IResponse"));
+        Assert.assertTrue(SourcePrinter.write(config, r).startsWith("(:error \"Undelegated IResponse"));
         check(r);
     }
 

@@ -130,14 +130,14 @@ public class ApiLegalitySweepTests {
         Assert.assertEquals("Expected a symbol after :named",
                 run(() -> cf.assertCommand(f.attributedExpr(p, f.keyword(":named"), f.unquotedString("n")))));
         Assert.assertEquals("Expected a symbol after :named",
-                run(() -> cf.assertCommand(f.attributedExpr(p, f.keyword(":named"), new Sexpr.Seq(List.<ISexpr>of(new Sexpr.Token<>("a")))))));
+                run(() -> cf.assertCommand(f.attributedExpr(p, f.keyword(":named"), new Sexpr.Seq(List.<ISexpr>of(f.symbol("a")))))));
         Assert.assertEquals("A :pattern may only annotate the body of a forall or exists",
                 run(() -> cf.assertCommand(f.attributedExpr(p, f.keyword(":pattern"), f.numeral(1)))));
         Assert.assertEquals("Expected a sequence after :pattern",
                 run(() -> cf.assertCommand(f.forall(List.of(decl(x, sf.Bool())), f.attributedExpr(x, f.keyword(":pattern"), f.numeral(1))))));
         // a user attribute's value may be any s-expression
         Assert.assertEquals("OK", run(() -> cf.assertCommand(f.attributedExpr(p, f.keyword(":foo"),
-                new Sexpr.Seq(List.<ISexpr>of(new Sexpr.Token<>("a"), new Sexpr.Token<>(1)))))));
+                new Sexpr.Seq(List.<ISexpr>of(f.symbol("a"), f.numeral(1)))))));
     }
 
     @Test

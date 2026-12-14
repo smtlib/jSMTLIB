@@ -1039,7 +1039,8 @@ public class Utils {
                     attrs.add(setPos(smtConfig.exprFactory.attribute((IExpr.IKeyword) key, null), key.pos()));
                     key = key2;
                 } else {
-                    attrs.add(setPos(smtConfig.exprFactory.attribute((IExpr.IKeyword) key, key2),
+                    // Not a keyword, so a list, symbol or literal: an attribute value
+                    attrs.add(setPos(smtConfig.exprFactory.attribute((IExpr.IKeyword) key, (IAttributeValue) key2),
                             new Pos(key.pos().charStart(), key2.pos().charEnd(), key.pos().source())));
                     if (!iter2.hasNext()) break;
                     // keyword-with-value followed by more attributes (e.g. ":weight 3 :chainable");

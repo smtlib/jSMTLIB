@@ -84,8 +84,14 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             expr.accept(newPrinter(sw));
             return sw.toString();
         } catch (IVisitor.VisitorException e) {
-            return "<<ERROR: " + e.getMessage() + ">>";
+            return errorText(smtConfig, e);
         }
+    }
+
+    /** The text for a node that cannot be printed: (:error "message"), an S-expression that is neither a
+     *  term nor a command, so no solver accepts it (#116) */
+    static public String errorText(SMT.Configuration smtConfig, IVisitor.VisitorException e) {
+        return "(:error " + smtConfig.utils.quote(String.valueOf(e.getMessage())) + ")";
     }
 
     /** Writes the given expression and outputs as a String, following the given
@@ -96,7 +102,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             e.accept(new Printer(smtConfig, w));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return errorText(smtConfig, ex);
         }
     }
 
@@ -204,10 +210,8 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /*@Nullable*/
     @Override
     public Void visit(org.smtlib.IExpr.IError e) throws IVisitor.VisitorException {
-        append("(error ");
-        append(smtConfig.utils.quote(e.value()));
-        append(")");
-        return null;
+        // no SMT-LIB text: printing one would send it to a solver (#116)
+        throw new VisitorException(e.pos(), "An error node has no SMT-LIB text: " + e.value());
     }
 
     @Override
@@ -527,6 +531,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
                     ex);
         } catch (InvocationTargetException ex) {
+            if (ex.getTargetException() instanceof IVisitor.VisitorException ve) throw ve;
             throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
                     ex.getTargetException());
         } catch (NoSuchMethodException ex) {
@@ -889,8 +894,8 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(IResponse e) throws IVisitor.VisitorException {
-        // ISexpr.ISeq/IToken now dispatch directly to their own visit() overloads below;
-        // anything reaching here is a genuinely unexpected kind of IResponse.
+        // An s-expression list or token dispatches to its own visit(); anything reaching here is
+        // an unexpected kind of IResponse.
         throw new VisitorException(null,"Undelegated IResponse in Printer for " + e.getClass());
     }
 
@@ -1024,32 +1029,6 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(IAttributeList e) throws IVisitor.VisitorException {
         list(e.attributes(), n -> n.accept(this));
         return null;
-    }
-
-    @Override
-    public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
-        Object v = e.value();
-        // A generic token's raw value is meant to be printed as-is when that's already
-        // safe (e.g. "hello" -- PrinterCoverageTest.sexprToken() depends on this staying
-        // bare, unlike visit(IStringLiteral), which always quotes since a string literal
-        // is never valid unquoted). Only a String value containing a character that would
-        // break tokenization if left bare (whitespace, a parenthesis, an embedded double
-        // quote, a comment-starting ';', or a quoted-symbol '|') needs the same quoting visit(IStringLiteral)
-        // uses, to remain valid, re-parseable SMT-LIB syntax.
-        if (v instanceof String && needsStringQuoting((String) v)) {
-            append(smtConfig.utils.quote((String) v));
-        } else {
-            append(String.valueOf(v));
-        }
-        return null;
-    }
-
-    private static boolean needsStringQuoting(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (Character.isWhitespace(c) || c == '(' || c == ')' || c == '"' || c == ';' || c == '|') return true;
-        }
-        return false;
     }
 
     /** Prints one element of a list */

@@ -89,7 +89,7 @@ public class NullArgumentApiTests {
         if (c == IExpr.IAttribute.class) return f.attribute(f.keyword(":k"), f.symbol("v"));
         if (c == ICommand.class) return cf.check_sat();
         if (c == IPos.class) return null;
-        if (c == ISexpr.class) return new Sexpr.Seq(List.<ISexpr>of(new Sexpr.Token<>("a")));
+        if (c == ISexpr.class) return new Sexpr.Seq(List.<ISexpr>of(f.symbol("a")));
         if (c.isAssignableFrom(IExpr.ISymbol.class)) return f.symbol("p");
         throw new IllegalStateException("no valid value for " + t);
     }

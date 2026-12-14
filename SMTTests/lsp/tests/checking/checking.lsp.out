@@ -12,5 +12,42 @@
 > open warnings.smt2
   1:28-1:31 warning smtlib: SMT-LIB version 9.9 is not one jSMTLIB knows; using V2.7
 > open unclosed.smt2
-  4:1-4:12 error smtlib: A function application must have at least one argument
-  3:9-5:2 error smtlib: Unexpected end of data while parsing a sequence of expressions
+  3:1-3:2 error smtlib: This command is not closed before the next command begins
+> open failedDeclarations.smt2
+  2:29-2:39 error smtlib: Argument 2 of + has sort Bool, expected Int
+  4:12-4:20 error smtlib: Argument 1 of f has sort Bool, expected Int
+  5:29-5:39 error smtlib: At least one variable must be bound by let
+  7:41-7:42 error smtlib: Expected a symbol here, not a numeral
+  9:14-9:15 error smtlib: Declarations of uninterpreted functions are not allowed in this logic
+  11:18-11:22 error smtlib: No such sort symbol declared: Intt
+  12:12-12:13 error smtlib: Unknown constant symbol z
+> hover failedDeclarations.smt2 8 13
+  | `k`, declared on line 7
+  | 
+  | ```smt2
+  | (assert (= (k 1 false) 2))
+  | ```
+> open failedSorts.smt2
+  2:17-2:18 error smtlib: Expected a numeral here, instead of a symbol
+  4:29-4:33 error smtlib: No such sort symbol declared: Intt
+  6:22-6:23 error smtlib: Expected a symbol here, not a numeral
+  8:74-8:78 error smtlib: No such sort symbol declared: Intt
+  11:12-11:18 error smtlib: Unknown predicate symbol mk with argument types Int
+  12:37-12:38 error smtlib: Expected a symbol here, not a numeral
+  15:19-15:20 error smtlib: The sort is already declared: S
+  16:12-16:14 error smtlib: Unknown constant symbol s0
+  17:60-17:70 error smtlib: No matching declaration for function symbol +. Available signatures: (+ Int Int) -> Int :left-assoc; (+ Real Real) -> Real :left-assoc
+  19:43-19:44 error smtlib: Expected a symbol here, not a numeral
+  22:70-22:71 error smtlib: Expected a symbol here, not a numeral
+> hover failedSorts.smt2 13 17
+  | `c`, declared on line 12
+  | 
+  | ```smt2
+  | (assert (= (cs (c 1)) 1))
+  | ```
+> hover failedSorts.smt2 18 14
+  | `f1`, declared on line 17
+  | 
+  | ```smt2
+  | (assert (g1 (f1 1)))
+  | ```
