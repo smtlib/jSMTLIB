@@ -264,7 +264,6 @@ public class SourcePrinter extends Printer {
 
     @Override
     protected void append(String s) throws IVisitor.VisitorException {
-        if (probe != null) return;
         if (layout != null) {
             layout.atom(s, lead(""));
         } else {
@@ -277,7 +276,6 @@ public class SourcePrinter extends Printer {
 
     @Override
     protected void open() throws IVisitor.VisitorException {
-        if (probe != null) return;
         ILexToken t = take("(");
         if (t != null) {
             printOwn(t);
@@ -291,7 +289,6 @@ public class SourcePrinter extends Printer {
 
     @Override
     protected void close() throws IVisitor.VisitorException {
-        if (probe != null) return;
         ILexToken t = take(")");
         if (t != null) {
             printOwn(t);
@@ -305,10 +302,6 @@ public class SourcePrinter extends Printer {
 
     @Override
     protected void atom(String s) throws IVisitor.VisitorException {
-        if (probe != null) {
-            probe.keywords.add(s);
-            return;
-        }
         ILexToken t = take(s);
         if (t != null) printOwn(t);
         else super.atom(s);
@@ -318,7 +311,6 @@ public class SourcePrinter extends Printer {
      *  elsewhere a space separates elements, and the next token is printed without its leading trivia */
     @Override
     protected void space() throws IVisitor.VisitorException {
-        if (probe != null) return;
         if (cursor() != null) {
             if (layout == null) pendingSpace = true;
         } else if (layout == null) {
@@ -397,75 +389,13 @@ public class SourcePrinter extends Printer {
         /** Whether a token of the node has been printed from source: its later tokens and children from
          *  the same source are then in place, so their leading trivia is printed */
         boolean started = false;
-        /** The children Printer visits and the keywords it asks for, in a probe before the node is printed */
-        final java.util.Set<Object> children = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        final java.util.Set<String> keywords = new java.util.HashSet<>();
         Cursor(List<ILexToken> tokens) {
             this.tokens = tokens;
         }
     }
 
-    /** While a node's visit is probed (see Cursor.children), its cursor; else null. Nothing is printed then. */
-    private /*@Nullable*/ Cursor probe;
-
-    /** Leading trivia that the next token or text laid out takes, inherited from a token it replaced */
-    private /*@Nullable*/ String inheritedLead;
-
-    /** Where child e is among the not yet passed tokens of the node being printed (c): e itself if it is a leaf,
-     *  or the Lexer.ChildStart at its start if it is a node; -1 if it is not there (it is new) */
-    private static int anchor(Cursor c, INode e) {
-        List<ILexToken> rest = c.tokens.subList(c.next, c.tokens.size());
-        if (e instanceof ILexToken) return rest.indexOf(e);
-        if (!(e instanceof IPos.IPosable n) || n.pos() == null) return -1;
-        for (int i = 0; i < rest.size(); i++) {
-            if (rest.get(i) instanceof Lexer.ChildStart m && startsAt(n, m)) return i;
-        }
-        return -1;
-    }
-
-    /** Whether node n begins where marker m does */
-    private static boolean startsAt(IPos.IPosable n, Lexer.ChildStart m) {
-        return n.pos() != null && n.pos().source() == m.pos().source() && n.pos().charStart() == m.pos().charStart();
-    }
-
-    /** If e is a new child of the node being printed that replaces one of its leaf tokens or child nodes, that
-     *  token or the node's Lexer.ChildStart, which is then passed: the node's next token, when it is a leaf that
-     *  is no longer a child and not a keyword, or marks a node that is no longer a child */
-    private /*@Nullable*/ ILexToken replaced(INode e) {
-        Cursor c = cursor();
-        if (c == null || !c.started || c.next >= c.tokens.size() || anchor(c, e) >= 0) return null;
-        ILexToken t = c.tokens.get(c.next);
-        if (t instanceof Lexer.ChildStart m) {
-            for (Object child : c.children) {
-                if (child instanceof IPos.IPosable n && startsAt(n, m)) return null;
-            }
-        } else if (t.isLP() || t.isRP() || c.children.contains(t) || c.keywords.contains(t.sourceText())) {
-            return null;
-        }
-        c.next++;
-        return t;
-    }
-
-    /** Prints the leading trivia of t, a token that the next thing printed replaces, in its stead */
-    private void inherit(ILexToken t) throws IVisitor.VisitorException {
-        String lead = t.leadingTrivia();
-        if (lead == null) return;
-        if (layout != null) {
-            inheritedLead = continueLine ? Layout.afterLineEnd(lead) : lead;
-            continueLine = false;
-        } else {
-            printTrivia(lead, false);
-            pendingSpace = false;
-        }
-        afterSource = false;
-    }
-
-    /** The leading trivia for the next thing laid out: inherited, else lead */
-    private String lead(String lead) {
-        String l = inheritedLead != null ? inheritedLead : lead;
-        inheritedLead = null;
-        return l;
-    }
+    /** Leading trivia given to the next token or text laid out (see IPosable.givenTrivia) */
+    private /*@Nullable*/ String givenLead;
 
     /** For each node being printed, innermost last, its cursor, or null if it has no sourceTokens */
     private final java.util.ArrayList<Cursor> cursors = new java.util.ArrayList<>();
@@ -486,7 +416,6 @@ public class SourcePrinter extends Printer {
         if (c == null) return null;
         for (int i = c.next; i < c.tokens.size(); i++) {
             ILexToken t = c.tokens.get(i);
-            if (t instanceof Lexer.ChildStart) continue;
             if (text.equals("(") ? t.isLP() : text.equals(")") ? t.isRP() : text.equals(t.sourceText())) {
                 c.next = i + 1;
                 return t;
@@ -512,40 +441,63 @@ public class SourcePrinter extends Printer {
         return p != null && n.pos().source() == p.source();
     }
 
-    /** Prints node e by printer, as Printer prints it but with its own tokens from its source; a leaf token
-     *  with a source prints as that source. Every node printed goes through here. */
-    protected Void visitNode(INode e, Visit printer) throws IVisitor.VisitorException {
-        if (probe != null) {
-            probe.children.add(e);
-            return null;
+    /** Returns replacement, given the leading white space and comments of old, the parsed node or token it
+     *  replaces in an edited tree, so that this printer prints them before it, as it printed them before old
+     *  (#92): e.g. {@code args.set(i, SourcePrinter.replacing(args.get(i), e))}. A parsed replacement is changed,
+     *  so it prints with them wherever it is. */
+    public static <T extends INode> T replacing(INode old, T replacement) {
+        String lead = leadingTrivia(old);
+        if (lead != null && replacement instanceof IPos.IPosable n) n.setGivenTrivia(lead);
+        return replacement;
+    }
+
+    /** The leading white space and comments of a node: given to it, or those of its first token; else null */
+    private static /*@Nullable*/ String leadingTrivia(INode node) {
+        if (!(node instanceof IPos.IPosable n)) return null;
+        if (n.givenTrivia() != null) return n.givenTrivia();
+        if (node instanceof ILexToken t) return t.leadingTrivia();
+        List<ILexToken> own = n.sourceTokens();
+        if (own == null || own.isEmpty() || n.pos() == null) return null;
+        ILexToken first = own.get(0);
+        return first.pos() != null && first.pos().charStart() == n.pos().charStart() ? first.leadingTrivia() : null;
+    }
+
+    /** Prints lead, the leading trivia given to the node printed next, in place of the node's own */
+    private void printGiven(String lead) throws IVisitor.VisitorException {
+        if (layout != null) {
+            givenLead = continueLine ? Layout.afterLineEnd(lead) : lead;
+            continueLine = false;
+        } else {
+            printTrivia(lead, false);
+            pendingSpace = false;
         }
-        ILexToken replaced = replaced(e);
-        if (replaced != null) inherit(replaced);
+        afterSource = false;
+    }
+
+    /** The leading trivia for the next thing laid out: given, else lead */
+    private String lead(String lead) {
+        String l = givenLead != null ? givenLead : lead;
+        givenLead = null;
+        return l;
+    }
+
+    /** Prints node e by printer, as Printer prints it but with its own tokens from its source; a leaf token
+     *  with a source prints as that source. Within a node printing from source, e's given trivia, if any, is
+     *  printed before it. Every node printed goes through here. */
+    protected Void visitNode(INode e, Visit printer) throws IVisitor.VisitorException {
+        Cursor parent = cursor();
+        String given = e instanceof IPos.IPosable n ? n.givenTrivia() : null;
+        if (given != null && parent != null && parent.started) printGiven(given);
         else if (inPlace(e)) afterSource = true;
         if (e instanceof ILexToken t && t.pos() != null && t.pos().source() != null) {
-            if (replaced != null) {
-                // printed in place of the replaced token, without its own leading trivia
-                printToken(t);
-                return null;
-            }
             // a leaf child: passes the parent's tokens before it
-            Cursor c = cursor();
-            if (c != null) {
-                int i = c.tokens.subList(c.next, c.tokens.size()).indexOf(t);
-                if (i >= 0) c.next += i + 1;
-                c.started = true;
+            if (parent != null) {
+                int i = parent.tokens.subList(parent.next, parent.tokens.size()).indexOf(t);
+                if (i >= 0) parent.next += i + 1;
+                parent.started = true;
             }
             printToken(t);
             return null;
-        }
-        if (replaced == null) {
-            // a child node in place: passes the parent's tokens before it
-            Cursor c = cursor();
-            int i = c == null ? -1 : anchor(c, e);
-            if (i >= 0) {
-                c.next += i + 1;
-                c.started = true;
-            }
         }
         if (e instanceof ErrorCommand ec) {
             cursors.add(null);
@@ -560,16 +512,7 @@ public class SourcePrinter extends Printer {
             return null;
         }
         List<ILexToken> own = e instanceof IPos.IPosable n ? n.sourceTokens() : null;
-        Cursor c = own == null || own.isEmpty() ? null : new Cursor(own);
-        if (c != null) {
-            probe = c;
-            try {
-                printer.run();
-            } finally {
-                probe = null;
-            }
-        }
-        cursors.add(c);
+        cursors.add(own == null || own.isEmpty() ? null : new Cursor(own));
         try {
             return printer.run();
         } finally {

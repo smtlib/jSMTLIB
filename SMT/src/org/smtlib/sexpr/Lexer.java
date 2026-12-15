@@ -371,24 +371,8 @@ public class Lexer implements ILexer {
         return p.charStart();
     }
 
-    /** Where a child node begins among its parent's sourceTokens: an empty token at the child's first token,
-     *  whose leading trivia is the child's (#92). It is not printed; if an edit replaces the child, its
-     *  replacement takes that leading trivia. */
-    public static final class ChildStart implements ILexToken {
-        private final IPos pos;
-        /** A marker at the given token, the first of a child node */
-        ChildStart(ILexToken first) {
-            IPos p = first.pos();
-            pos = new TokenPos(first.triviaStart(), p.charStart(), p.charStart(), p.source());
-        }
-        @Override public IPos pos() { return pos; }
-        @Override public String kind() { return "child"; }
-        @Override public boolean isError() { return false; }
-    }
-
-    /** Gives node, positioned at pos, the recorded tokens within pos as its sourceTokens, with a ChildStart for
-     *  each child node, replacing the entries within pos by node itself (so a child's tokens are not its
-     *  parent's) */
+    /** Gives node, positioned at pos, the recorded tokens within pos as its sourceTokens, replacing the
+     *  entries within pos by node itself (so a child's tokens are not its parent's) */
     private void claim(IPosable node, IPos pos) {
         java.util.List<Object> entries = sourceEntries;
         int first = entries.size();
@@ -403,10 +387,6 @@ public class Lexer implements ILexer {
                 if (had != null) own.addAll(had);
             } else if (entryStart(e) < pos.charEnd()) {
                 if (e instanceof ILexToken t) own.add(t);
-                else if (e instanceof IPosable child) {
-                    java.util.List<ILexToken> its = child.sourceTokens();
-                    if (its != null && !its.isEmpty()) own.add(new ChildStart(its.get(0)));
-                }
             } else {
                 if (after == null) after = new java.util.ArrayList<>();
                 after.add(e);

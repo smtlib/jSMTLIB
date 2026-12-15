@@ -23,14 +23,20 @@ public interface IPos {
 
         /** For a node parsed with SMT.Configuration.sourceTokens set, the lexical tokens within it that
          *  no child node holds, in source order: its parentheses and keywords, with the leaf atoms that
-         *  are its direct children, and a Lexer.ChildStart where each child node begins; null for a node
-         *  not built that way (#92). Its children are its
+         *  are its direct children; null for a node not built that way (#92). Its children are its
          *  fields, so an edit that replaces a child cannot leave these out of date. A leaf atom is
          *  itself a token and has none. */
         default /*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> sourceTokens() { return null; }
 
         /** Sets the value of sourceTokens(); ignored by a class that does not keep them */
         default void setSourceTokens(/*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> tokens) {}
+
+        /** The leading white space and comments given to this node when it replaced a parsed one in an edited
+         *  tree (see SourcePrinter.replacing), printed before it; else null */
+        default /*@Nullable*/ String givenTrivia() { return null; }
+
+        /** Sets the value of givenTrivia(); ignored by a class that does not keep it */
+        default void setGivenTrivia(/*@Nullable*/ String trivia) {}
     }
 
     /** Returns the source object containing the characters */

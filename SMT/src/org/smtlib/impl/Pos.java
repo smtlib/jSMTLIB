@@ -60,6 +60,13 @@ public class Pos implements IPos {
         @Override
         public void setSourceTokens(/*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> tokens) { sourceTokens = tokens; }
 
+        /** See IPosable.givenTrivia */
+        protected /*@Nullable*/ String givenTrivia;
+        @Override
+        public /*@Nullable*/ String givenTrivia() { return givenTrivia; }
+        @Override
+        public void setGivenTrivia(/*@Nullable*/ String trivia) { givenTrivia = trivia; }
+
         /* Node equality is identity (#187), and these are final so that every node keeps it. Content equality
          * would need choices that differ by use: whether position, tokens and trivia count, whether |a| is a,
          * whether 1.0 is 1.00, whether a sort alias is its definition. So content comparisons are named methods
