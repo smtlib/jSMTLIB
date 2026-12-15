@@ -528,6 +528,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
      *  unsupported since Simplify cannot produce models, proofs or cores */
     @Override
     public IResponse set_option(IKeyword option, IAttributeValue value) {
+        Utils.requireOptionValue(option, value);
         if (option.value().equals(Utils.PRODUCE_ASSIGNMENTS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_MODELS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_PROOFS)) return smtConfig.responseFactory.unsupported();
@@ -898,7 +899,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     private IResponse setOptionLocal(IKeyword key, IAttributeValue value) {
         String option = key.value();
         String invalid = Utils.invalidOptionValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");

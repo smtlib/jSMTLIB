@@ -39,7 +39,7 @@ public class NullArgumentApiTests {
     /** The arguments documented as nullable: method name and argument count, then argument index */
     static final Set<String> NULLABLE = Set.of(
             "attributedExpr/3/2", "attribute/2/1", "datatype/2/1", "forall/3/2", "exists/3/2",
-            "createSortFamily/3/2", "error/2/0", "script/2/0", "script/2/1", "set_info/2/1", "set_option/2/1",
+            "createSortFamily/3/2", "error/2/0", "script/2/0", "script/2/1", "set_info/2/1",
             "createErrorDefinition/3/1");
 
     /** Valid text for the literal factories that take a String */
@@ -163,7 +163,6 @@ public class NullArgumentApiTests {
     public void nullablesAccepted() {
         Assert.assertNotNull(f.attributedExpr(f.symbol("p"), f.keyword(":k"), null));
         Assert.assertNotNull(f.datatype(Arrays.asList(f.constructor(f.symbol("nil"), List.of())), null));
-        Assert.assertNotNull(cf.set_option(f.keyword(":k"), null));
         Assert.assertNotNull(cf.script(null, null));
         Assert.assertNotNull(rf.error(null, "m"));
     }

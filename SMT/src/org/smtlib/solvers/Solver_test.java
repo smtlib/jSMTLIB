@@ -427,6 +427,7 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse set_option(IKeyword key, IAttributeValue value) {
+        Utils.requireOptionValue(key, value);
         String option = key.value();
         // an option that is not standard in the configured version (e.g. :expand-definitions from 2.5)
         // is unsupported and changes nothing, as in a compliant solver
@@ -435,7 +436,7 @@ public class Solver_test implements ISolver {
         }
         // a C_set_option can't hold a wrongly typed value, but ISolver.set_option can be given one (#41, #174)
         String invalid = Utils.invalidOptionValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         // --relax allows a start-mode-only option to be set after set-logic
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
