@@ -97,8 +97,11 @@ public class PerTestCoverageListener extends RunListener {
             throw new IllegalStateException("unexpected JaCoCo agent API", e);
         }
         dir.mkdirs();
-        index = new PrintWriter(new FileWriter(new File(dir, "index.tsv")), true);
-        index.println("file\tclass\tdisplayName\tstatus\tmillis");
+        // Appended to: the language server's tests (lsp/) add their rows after the main suite's
+        File indexFile = new File(dir, "index.tsv");
+        boolean fresh = indexFile.length() == 0;
+        index = new PrintWriter(new FileWriter(indexFile, true), true);
+        if (fresh) index.println("file\tclass\tdisplayName\tstatus\tmillis");
         setSession(OUTSIDE_TESTS);
     }
 
