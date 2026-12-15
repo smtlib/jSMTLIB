@@ -243,6 +243,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         try {
             for (IExpr e: assertionSetStack.get(0)) TypeChecker.clearSorts(e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // clearSorts does not throw
             // ignore - clearing sorts is best-effort hygiene, not correctness-critical
         }
         assertionSetStack.get(0).clear();
@@ -528,6 +529,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
      *  unsupported since Simplify cannot produce models, proofs or cores */
     @Override
     public IResponse set_option(IKeyword option, IAttributeValue value) {
+        Utils.requireOptionValue(option, value);
         if (option.value().equals(Utils.PRODUCE_ASSIGNMENTS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_MODELS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_PROOFS)) return smtConfig.responseFactory.unsupported();
@@ -851,6 +853,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 try {
                     for (IExpr e: popped) TypeChecker.clearSorts(e);
                 } catch (IVisitor.VisitorException e) {
+                    Utils.jacocoNeverExecuted(); // clearSorts does not throw
                     // ignore - clearing sorts is best-effort hygiene, not correctness-critical
                 }
                 symTable.pop();
@@ -898,21 +901,21 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     private IResponse setOptionLocal(IKeyword key, IAttributeValue value) {
         String option = key.value();
         String invalid = Utils.invalidOptionValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
         // :verbosity is the solver's option, kept below; it does not change jSMTLIB's --verbose
         if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
-            String name = (value instanceof IStringLiteral)? ((IStringLiteral)value).value() : Utils.STDERR;
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDERR;
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (java.io.IOException e) {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the diagnostic output " + e.getMessage());
             }
         } else if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option)) {
-            String name = (value instanceof IStringLiteral)?((IStringLiteral)value).value() : Utils.STDOUT;
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDOUT;
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (java.io.IOException e) {

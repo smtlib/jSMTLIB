@@ -159,6 +159,7 @@ public class Solver_test implements ISolver {
         try {
             for (IExpr e: assertionSetStack.get(0)) TypeChecker.clearSorts(e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // clearSorts does not throw
             // ignore - clearing sorts is best-effort hygiene, not correctness-critical
         }
         assertionSetStack.get(0).clear();
@@ -383,6 +384,7 @@ public class Solver_test implements ISolver {
                 try {
                     for (IExpr e: popped) TypeChecker.clearSorts(e);
                 } catch (IVisitor.VisitorException e) {
+                    Utils.jacocoNeverExecuted(); // clearSorts does not throw
                     // ignore - clearing sorts is best-effort hygiene, not correctness-critical
                 }
                 symTable.pop();
@@ -427,6 +429,7 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse set_option(IKeyword key, IAttributeValue value) {
+        Utils.requireOptionValue(key, value);
         String option = key.value();
         // an option that is not standard in the configured version (e.g. :expand-definitions from 2.5)
         // is unsupported and changes nothing, as in a compliant solver
@@ -435,7 +438,7 @@ public class Solver_test implements ISolver {
         }
         // a C_set_option can't hold a wrongly typed value, but ISolver.set_option can be given one (#41, #174)
         String invalid = Utils.invalidOptionValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
         if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         // --relax allows a start-mode-only option to be set after set-logic
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
@@ -443,18 +446,16 @@ public class Solver_test implements ISolver {
         }
         // :verbosity is the solver's option, kept below; it does not change jSMTLIB's --verbose
         if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
-            // Actually, v should never be anything but IStringLiteral - that should
-            // be checked during parsing
-            String name = (value instanceof IStringLiteral)? ((IStringLiteral)value).value() : Utils.STDERR;
+            // invalidOptionValue, above, has checked that the value is a string literal
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDERR;
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (java.io.IOException e) {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the diagnostic output " + e.getMessage());
             }
         } else if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option)) {
-            // Actually, v should never be anything but IStringLiteral - that should
-            // be checked during parsing
-            String name = (value instanceof IStringLiteral)?((IStringLiteral)value).value() : Utils.STDOUT;
+            // invalidOptionValue, above, has checked that the value is a string literal
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDOUT;
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (java.io.IOException e) {
@@ -467,9 +468,9 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_option(IKeyword key) {
-        String v = Utils.currentOptionName(smtConfig, key.value());
-        if (Utils.PRINT_SUCCESS.equals(v)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
-        IAttributeValue value = optionValue(options, smtConfig.utils, v);
+        String option = Utils.currentOptionName(smtConfig, key.value());
+        if (Utils.PRINT_SUCCESS.equals(option)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        IAttributeValue value = optionValue(options, smtConfig.utils, option);
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }
@@ -761,27 +762,30 @@ public class Solver_test implements ISolver {
 
     /** Declares as much of a datatype group as is understood, for a tool that goes on checking after the
      *  group's command failed (the LSP, #262): each sort not already declared, with those of its constructors
-     *  whose sorts resolve. A sort without a datatype gets no constructors. Returns what was declared, or null
-     *  if nothing was. */
-    public /*@Nullable*/ Ideclare_datatypes declareDatatypesBestEffort(List<ISortDeclaration> sortDecls, List<ISort.IDatatype> datatypes) {
+     *  whose sorts resolve. A sort with no datatype, or none of whose constructors resolves, is a plain sort.
+     *  Returns the commands that declare what was declared: a declare-datatypes for the sorts with
+     *  constructors and a declare-sort for each plain sort; empty if nothing was declared. */
+    public List<ICommand> declareDatatypesBestEffort(List<ISortDeclaration> sortDecls, List<ISort.IDatatype> datatypes) {
         boolean global = isGlobal();
-        List<ISortDeclaration> declaredSorts = new ArrayList<>();
-        List<Integer> indices = new ArrayList<>();
+        List<ISortDeclaration> datatypeSorts = new ArrayList<>();
+        List<ISort.IDatatype> declared = new ArrayList<>();
+        List<ICommand> plainSorts = new ArrayList<>();
         for (int i = 0; i < sortDecls.size(); i++) {
-            if (symTable.addSortDefinition(sortDecls.get(i).symbol(), sortDecls.get(i).arity(), null, global)) {
-                declaredSorts.add(sortDecls.get(i));
-                indices.add(i);
+            ISortDeclaration sd = sortDecls.get(i);
+            if (!symTable.addSortDefinition(sd.symbol(), sd.arity(), null, global)) continue;
+            List<IConstructor> kept = new ArrayList<>();
+            if (i < datatypes.size()) addDatatypeConstructors(sd.symbol(), datatypes.get(i), global, kept);
+            if (kept.isEmpty()) {
+                plainSorts.add(new org.smtlib.command.C_declare_sort(sd.symbol(), sd.arity()));
+            } else {
+                datatypeSorts.add(sd);
+                declared.add(smtConfig.exprFactory.datatype(kept, datatypes.get(i).symbols()));
             }
         }
-        if (declaredSorts.isEmpty()) return null;
-        List<ISort.IDatatype> declared = new ArrayList<>();
-        for (int i : indices) {
-            ISort.IDatatype dt = i < datatypes.size() ? datatypes.get(i) : smtConfig.exprFactory.datatype(List.of(), null);
-            List<IConstructor> kept = new ArrayList<>();
-            addDatatypeConstructors(sortDecls.get(i).symbol(), dt, global, kept);
-            declared.add(smtConfig.exprFactory.datatype(kept, dt.symbols()));
-        }
-        return new org.smtlib.command.C_declare_datatypes(declaredSorts, declared);
+        List<ICommand> result = new ArrayList<>();
+        if (!datatypeSorts.isEmpty()) result.add(new org.smtlib.command.C_declare_datatypes(datatypeSorts, declared));
+        result.addAll(plainSorts);
+        return result;
     }
 
     /** Adds the constructors, selectors and testers of one datatype to the given frame; those of a
@@ -795,7 +799,7 @@ public class Solver_test implements ISolver {
         symTable.push();
         try {
             List<ISort.IParameter> params = null;
-            if (dt.symbols() != null && !dt.symbols().isEmpty()) {
+            if (dt.symbols() != null) {  // a datatype's par list is never empty
                 params = new java.util.ArrayList<>();
                 for (ISymbol p : dt.symbols()) {
                     symTable.addSortParameter(p, false);
@@ -818,6 +822,8 @@ public class Solver_test implements ISolver {
         } finally {
             symTable.pop();
         }
+        // best effort with no constructor understood: the sort stays a plain sort, not a datatype
+        if (ctorList.isEmpty()) return null;
         for (SymbolTable.Entry entry : entries) symTable.add(entry, global, false);
         symTable.addDatatypeConstructors(sortName, ctorList, global);
         return null;
@@ -847,10 +853,10 @@ public class Solver_test implements ISolver {
                 Collections.<IExpr.IIndex>singletonList(ctor.symbol()));
         ISort.IFcnSort testerSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, smtConfig.sortFactory.Bool());
         entries.add(new SymbolTable.Entry(tester, testerSort, null, params));
-        for (ISelector sel : ctor.selectors()) {
-            ISort.IFcnSort selSort = TypeChecker.resolveFcnSort(symTable, sel.symbol(), Arrays.asList(declaredSort), sel.sort(), sel.symbol().pos(), errs);
-            if (selSort == null) return errs.get(0);
-            entries.add(new SymbolTable.Entry(sel.symbol(), selSort, null, params));
+        // a selector's sorts are its constructor's, already resolved and checked against the logic
+        for (int k = 0; k < ctor.selectors().size(); k++) {
+            ISort.IFcnSort selSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, ctorSort.argSorts()[k]);
+            entries.add(new SymbolTable.Entry(ctor.selectors().get(k).symbol(), selSort, null, params));
         }
         return null;
     }

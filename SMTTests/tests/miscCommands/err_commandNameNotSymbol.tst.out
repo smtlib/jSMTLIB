@@ -1,0 +1,6 @@
+(error "Expected a symbol here, not a numeral")
+(error "Expected a symbol here, not a string-literal")
+(error "Expected a symbol here, not a keyword")
+(error "Expected a symbol here, not a (")
+success
+success

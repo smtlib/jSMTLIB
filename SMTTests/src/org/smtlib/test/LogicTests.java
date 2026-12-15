@@ -95,8 +95,10 @@ public class LogicTests {
         init();
     }
     
+    /** Ends the solver: a test need not send (exit) (#257) */
     @After
     public void teardown() {
+        if (solver != null) solver.forceExit();
     }
 
     public void init() {

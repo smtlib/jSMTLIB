@@ -426,6 +426,68 @@ public class SourceTokensTests {
                 SourcePrinter.format(config, text, SourcePrinter.Trivia.COMMENTS, 80, 2));
     }
 
+    /** "" (not null) when nothing follows a command on its line; a lone \\r ends a line; blanks and comments up to
+     *  the line end are kept as they are, whatever they contain */
+    @Test
+    public void trailingTriviaEdgeCases() throws Exception {
+        Assert.assertEquals(List.of("(push 1)|", "(pop 1)|"), trailing("(push 1)(pop 1)"));
+        Assert.assertEquals(List.of("(push 1)| ", "(pop 1)| ; c\n"), trailing("(push 1) (pop 1) ; c\n"));
+        Assert.assertEquals(List.of("(check-sat)|\r", "(exit)|\r"), trailing("(check-sat)\r(exit)\r"));
+        Assert.assertEquals(List.of("(exit)|  \t"), trailing("(exit)  \t"));
+        Assert.assertEquals(List.of("(exit)| ; a ; b\n"), trailing("(exit) ; a ; b\n"));
+        Assert.assertEquals(List.of("(exit)|\n"), trailing("(exit)\n\n"));
+        Assert.assertEquals(List.of("(push 1)|\t; c\r\n", "(pop 1)|"), trailing("(push 1)\t; c\r\n(pop 1)"));
+        Assert.assertEquals(List.of("(echo \"a ; b\")| ; c\n"), trailing("(echo \"a ; b\") ; c\n"));
+        Assert.assertEquals(List.of("(exit)| ; \u00e9\u4e2d\n"), trailing("(exit) ; \u00e9\u4e2d\n"));
+        // a comment on its own line: its line break, if any, is its trailing trivia
+        Assert.assertEquals(List.of("; own|\r\n", "(exit)|"), trailing("; own\r\n(exit)"));
+        Assert.assertEquals(List.of("; own|"), trailing("; own"));
+        Assert.assertEquals(List.of("(check-sat)|\n", "; indented|\n"), trailing("(check-sat)\n  ; indented\n"));
+        Assert.assertEquals(List.of(), trailing(""));
+    }
+
+    /** Only a command at the top level has trailing trivia: a comment within a command is the command's trivia */
+    @Test
+    public void nestedCommandsHaveNoTrailingTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        config.relax = true;
+        config.log.clearListeners();
+        Parser p = new Parser(config, config.smtFactory.createSource("(exec ((push 1) ; inner\n(pop 1))) ; outer\n", null));
+        ICommand exec = p.parseCommand();
+        Assert.assertEquals(" ; outer\n", exec.trailingTrivia());
+        for (ICommand c : ((org.smtlib.ext.C_exec) exec).script().commands()) Assert.assertNull(c.trailingTrivia());
+    }
+
+    /** trailingTrivia reads the source from the end of the command's position to where its trivia ends */
+    @Test
+    public void trailingTriviaFollowsThePosition() throws Exception {
+        SMT.Configuration config = config(true);
+        config.log.clearListeners();
+        org.smtlib.ISource source = config.smtFactory.createSource("(check-sat) ; c\n(exit)", null);
+        org.smtlib.impl.Command c = (org.smtlib.impl.Command) new Parser(config, source).parseCommand();
+        Assert.assertEquals(" ; c\n", c.trailingTrivia());
+        // a position ending elsewhere: the text from there
+        c.setPos(new org.smtlib.impl.Pos(0, 13, source));
+        Assert.assertEquals(" c\n", c.trailingTrivia());
+        // a position ending after where the trailing trivia ended: there is none
+        c.setPos(new org.smtlib.impl.Pos(0, 20, source));
+        Assert.assertNull(c.trailingTrivia());
+        // no source, no position, no trailing end
+        c.setPos(new org.smtlib.impl.Pos(0, 11, null));
+        Assert.assertNull(c.trailingTrivia());
+        c.setPos(null);
+        Assert.assertNull(c.trailingTrivia());
+        c.setPos(new org.smtlib.impl.Pos(0, 11, source));
+        c.setTrailingEnd(-1);
+        Assert.assertNull(c.trailingTrivia());
+        // a built command given a trailing end and a position
+        org.smtlib.impl.Command built = new org.smtlib.command.C_check_sat();
+        built.setTrailingEnd(16);
+        Assert.assertNull(built.trailingTrivia());
+        built.setPos(new org.smtlib.impl.Pos(0, 11, source));
+        Assert.assertEquals(" ; c\n", built.trailingTrivia());
+    }
+
     @Test
     public void codeBuiltCommandHasNoTrailingTrivia() {
         Assert.assertNull(new org.smtlib.command.C_check_sat().trailingTrivia());

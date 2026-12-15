@@ -7,5 +7,5 @@ unsupported
 (error "Unknown constant symbol l")
 (error "Unknown constant symbol l")
 (error "Unknown constant symbol b")
-(error "Unknown predicate symbol mk-pair with argument types Int Bool")
+(error "Unknown function symbol mk-pair with argument types Int Bool")
 (error "Unknown constant symbol l")

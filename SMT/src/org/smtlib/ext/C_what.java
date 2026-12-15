@@ -50,7 +50,7 @@ public class C_what extends Command implements Iwhat {
     /** Parses the input concrete S-expression syntax to produce a command instance */
     static public C_what parse(Parser p) throws IOException, ParserException {
         if (!p.smt().relax) {
-            throw error(p.smt(),p.commandName.pos(), "Invalid SMT-LIB command: " + commandName);
+            throw error(p.smt(),p.commandName.pos(), "The " + commandName + " command is a jSMTLIB extension, allowed only with --relax");
         }
         List<IIdentifier> ids = new LinkedList<IIdentifier>();
         while (!p.isRP()) {

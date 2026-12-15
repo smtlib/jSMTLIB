@@ -32,7 +32,7 @@
   4:29-4:33 error smtlib: No such sort symbol declared: Intt
   6:22-6:23 error smtlib: Expected a symbol here, not a numeral
   8:74-8:78 error smtlib: No such sort symbol declared: Intt
-  11:12-11:18 error smtlib: Unknown predicate symbol mk with argument types Int
+  11:12-11:18 error smtlib: Unknown function symbol mk with argument types Int
   12:37-12:38 error smtlib: Expected a symbol here, not a numeral
   15:19-15:20 error smtlib: The sort is already declared: S
   16:12-16:14 error smtlib: Unknown constant symbol s0
@@ -55,3 +55,8 @@
   | ```smt2
   | (assert (g1 (f1 1)))
   | ```
+> open failedDatatypeNoConstructor.smt2
+  2:28-2:38 error smtlib: No such sort symbol declared: Undeclared
+  4:28-4:29 error smtlib: The number of sort declarations (2) must equal the number of datatype declarations (1)
+  7:32-7:33 error smtlib: Expected a symbol here, not a numeral
+  9:30-9:31 error smtlib: Expected a left parenthesis here, instead of a numeral

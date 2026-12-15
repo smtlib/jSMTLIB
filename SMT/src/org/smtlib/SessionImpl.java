@@ -360,6 +360,7 @@ final class SessionImpl implements SmtSession {
         try {
             config = base.clone();
         } catch (CloneNotSupportedException e) {
+            Utils.jacocoNeverExecuted(); // Configuration is Cloneable
             throw new IllegalStateException(e);
         }
         if (listener != null) {

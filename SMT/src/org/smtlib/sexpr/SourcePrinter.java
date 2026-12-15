@@ -173,6 +173,7 @@ public class SourcePrinter extends Printer {
         try {
             c = smtConfig.clone();
         } catch (CloneNotSupportedException e) {
+            org.smtlib.Utils.jacocoNeverExecuted(); // Configuration is Cloneable
             throw new IllegalStateException(e);
         }
         c.log.clearListeners();

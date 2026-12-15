@@ -12,7 +12,7 @@
 > complete command.smt2 2 6
   check-sat check-sat-assuming
 > open anyCommand.smt2
-  2:2-2:3 error smtlib: Expected a symbol here, not a eod
+  2:2-2:3 error smtlib: Expected a symbol here, not the end of input
 > complete anyCommand.smt2 2 2
   assert check-sat check-sat-assuming declare-const declare-datatype declare-datatypes declare-fun declare-sort declare-sort-parameter define-const define-fun define-fun-rec define-funs-rec define-sort echo exit get-assertions get-assignment get-info get-model get-option get-proof get-unsat-assumptions get-unsat-core get-value pop push reset reset-assertions set-info set-logic set-option
 > open logic.smt2
@@ -20,7 +20,7 @@
 > complete logic.smt2 1 16
   QF_LIA QF_LRA
 > open option.smt2
-  1:23-1:24 error smtlib: Expected an attribute value here, instead of a eod
+  1:23-1:24 error smtlib: Expected an attribute value here, instead of the end of input
 > complete option.smt2 1 23
   :produce-models
 > open info.smt2

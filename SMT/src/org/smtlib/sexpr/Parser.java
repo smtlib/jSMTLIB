@@ -228,10 +228,6 @@ public class Parser extends Lexer implements IParser {
                 }
                 smtConfig.topLevel = false;
                 Symbol sym = parseSymbolOrReservedWord("Expected a symbol here, not a #");
-                if (sym == null) {
-                    if (!recoverByLine()) skipToDepth(commandStartDepth);
-                    return null;
-                }
                 commandName = sym;
                 String name = sym.value();
                 try {
@@ -849,10 +845,10 @@ public class Parser extends Lexer implements IParser {
         throw new ParserException(token.pos(), null);
     }
 
-    /** Parses a symbol or a reserved word, returning null with messages if an error occurs.  The error message
+    /** Parses a symbol or a reserved word; throws a ParserException if the token is neither. The error message
      * is given by the argument; it may contain a '#' character that will be replaced by the
      * kind() of the token actually observed. */
-    public /*@Nullable*/Symbol parseSymbolOrReservedWord(String msg) throws IOException, ParserException {
+    public Symbol parseSymbolOrReservedWord(String msg) throws IOException, ParserException {
         ILexToken token = getToken();
         if (token instanceof Symbol) return (Symbol)token;
         throw error(token, msg);
@@ -902,10 +898,9 @@ public class Parser extends Lexer implements IParser {
         throw error(token, "Expected a hex literal here, instead of a #");
     }
 
-    /** Parses a string literal, returning null with an error message if an error occurs; if
-     * the next token is not a string literal, the token is not consumed, */
+    /** Parses a string literal; throws a ParserException if the next token is not one */
     @Override
-    public /*@Nullable*/StringLiteral parseStringLiteral() throws IOException, ParserException {
+    public StringLiteral parseStringLiteral() throws IOException, ParserException {
         ILexToken token = getToken(IStringLiteral.class);
         if (token instanceof StringLiteral) return (StringLiteral)token;
         throw error(token, "Expected a string literal here, instead of a #");
@@ -954,8 +949,7 @@ public class Parser extends Lexer implements IParser {
 
             if (!isLP()) {
                 ISymbol head = parseSymbolOrReservedWord("Expected a symbol or _ here, not a #");
-                if (false) { // no longer reachable
-                } else if (head.value().equals(Utils.PARAM)) {
+                if (head.value().equals(Utils.PARAM)) {
                     IIdentifier id = parseIdentifierRest(lp);
                     return setPos(new Sort.Application(id),id.pos());
                 }
@@ -1039,14 +1033,14 @@ public class Parser extends Lexer implements IParser {
                 throw new ParserException(t.errorPos(), lexMessage(t));
             }
             if (t instanceof IKeyword) {
-                throw new ParserException(t.pos(), "Expected an attribute value here, instead of a " + t.kind());
+                throw error(t, "Expected an attribute value here, instead of a #");
             }
             checkNotReserved(t);
             if (t instanceof IAttributeValue) {
                 IAttributeValue v = (IAttributeValue)t;
                 return v;
             } else {
-                throw new ParserException(t.pos(), "Expected an attribute value here, instead of a " + t.kind());
+                throw error(t, "Expected an attribute value here, instead of a #");
             }
         } else {
             return (ISexpr.ISeq)parseSexpr();
@@ -1388,6 +1382,8 @@ public class Parser extends Lexer implements IParser {
      *  If the token is a lexical error token, the exception carries the lexer's message instead. */
     public ParserException error(ILexToken token, String msg) {
         if (token.isError()) return new ParserException(token.errorPos(), lexMessage(token));
+        // "... not a #": the end of input is not "a eod"
+        if (token.isEOD()) msg = msg.replace("a #", "the end of input");
         return new ParserException(token.pos(), msg.replace("#", token.kind()));
     }
 

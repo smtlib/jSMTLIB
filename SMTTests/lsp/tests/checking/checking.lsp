@@ -20,3 +20,6 @@ hover failedDeclarations.smt2 8 13
 open failedSorts.smt2
 hover failedSorts.smt2 13 17
 hover failedSorts.smt2 18 14
+# a failed datatype none of whose constructors is understood, and a sort of a failed group with no datatype,
+# still declare the sort, without constructors (#262)
+open failedDatatypeNoConstructor.smt2

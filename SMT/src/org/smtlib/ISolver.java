@@ -163,6 +163,7 @@ public interface ISolver extends ISolverCommands {
      * @param option the keyword naming the option
      * @param value the value to set
      * @return success, unsupported, or an SMT error response
+     * @throws IllegalArgumentException if value is null
      */
     IResponse set_option(IKeyword option, IAttributeValue value);
 

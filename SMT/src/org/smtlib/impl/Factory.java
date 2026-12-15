@@ -236,24 +236,6 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
         return new AttributedExpr(e,attributes);
     }
 
-    static class AttributeList<T> implements IAttributeValue {
-        public List<T> list;
-        public AttributeList(List<T> list) {this.list = list; }
-        public IPos pos() { return null; }
-        public void setPos(IPos p) {  }
-        @Override
-        public <T> T accept(org.smtlib.IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
-
-        // For debugging only
-        @Override
-        public String toString() {
-            String s = "(" ;
-            for (T t: list) s = s + " " + t.toString();
-            return s + " )";
-        }
-
-    }
-
     @Override
     public IExpr.IPatternTerms patternTerms(List<IExpr> terms) {
         return new SMTExpr.PatternTerms(terms);

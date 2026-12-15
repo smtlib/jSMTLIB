@@ -1,0 +1,3 @@
+success
+(error "line 3 column 47: sort mismatch in qualified identifier, expected: Bool, got: (_ BitVec 8)")
+(error "line 4 column 48: sort mismatch in qualified identifier, expected: (_ BitVec 8), got: Bool")

@@ -4,4 +4,4 @@ success
 success
 success
 success
-(error "Unknown predicate symbol store with argument types I I V")
+(error "Unknown function symbol store with argument types I I V")

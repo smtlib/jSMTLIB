@@ -131,6 +131,17 @@ jobs:
     - name: Build and test the language server
       run: make -C jSMTLIB/SMTTests/lsp
 
+    ## Report only (#257): the LEAK lines of the language server tests' leak check
+    - name: Report processes left over by the language server tests
+      if: always()
+      shell: bash
+      run: |
+        logs=$(ls jSMTLIB/SMTTests/lsp/build/results/junit-logs/*/*.log 2>/dev/null || true)
+        if [ -n "$logs" ] && grep -q '^LEAK ' $logs; then
+          echo "::warning::processes or reader threads left over by the language server tests (#257)"
+          { echo "### Left over by the language server tests (#257)"; echo '```'; grep -h '^LEAK ' $logs | head -100; echo '```'; } >> $GITHUB_STEP_SUMMARY
+        fi
+
     - name: Save the jar cache
       if: always() && hashFiles('jar-cache/**') != '' && steps.jars.outputs.cache-matched-key != format('jars-{0}', hashFiles('jar-cache/**'))
       uses: actions/cache/save@v6
@@ -256,6 +267,18 @@ jobs:
         path: jar-cache
         key: jars-${{ hashFiles('jar-cache/**') }}
         enableCrossOsArchive: true
+
+    ## Report only (#257): the LEAK lines of the leak check, as a warning and in the job summary
+    - name: Report leftover solver processes
+      if: always()
+      shell: bash
+      run: |
+        logs=$(ls jSMTLIB/SMTTests/junit-logs/*.log 2>/dev/null || true)
+        if [ -n "$logs" ] && grep -q '^LEAK ' $logs; then
+          n=$(grep -h -c '^LEAK ' $logs | awk '{ s += $1 } END { print s }')
+          echo "::warning::$n processes or reader threads left over by tests on ${{ matrix.label }} (#257)"
+          { echo "### Left over by tests on ${{ matrix.label }} (#257)"; echo '```'; grep -h '^LEAK ' $logs | head -100; echo '```'; } >> $GITHUB_STEP_SUMMARY
+        fi
 
     - name: Fail job if tests failed
       if: steps.test.outcome == 'failure'
