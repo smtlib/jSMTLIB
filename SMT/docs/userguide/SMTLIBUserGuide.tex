@@ -676,6 +676,14 @@ for solver commands jSMTLIB does not model. The text is not checked: it must be 
 jSMTLIB does not see what the command does, so a declaration, {\tt push} or {\tt pop} sent this way is not reflected
 in jSMTLIB's own checking. A solver that does not read SMT-LIB text (the test solver, Simplify) answers {\tt unsupported}.
 \item Allowing SMT-LIB command names as symbols (rather than as reserved words)
+\item Two experimental forms of {\tt declare-fun}: trailing attributes, as in {\tt (declare-fun h (Int Int) Bool :chainable)},
+and a polymorphic form, {\tt (declare-fun par ({\it parameter}+) ({\it name} {\it sort}+ {\it attribute}*))}. They copy
+the function declarations of a theory's {\tt :funs}, but SMT-LIB's {\tt declare-fun} command has neither (theory
+declarations are read by separate code and are never sent to a solver). jSMTLIB parses both forms with or without
+{\tt --relax}. Only the two adapters that keep jSMTLIB's own symbol table, the test solver ({\tt --solver test}) and
+Simplify, accept them, and only under {\tt --relax}; without it, they answer with an error saying {\tt --relax} is
+required. Other solvers do not implement them as commands: jSMTLIB sends the command as written, and the solver
+answers with an error.
 
 \end{itemize}
 The {\tt exec} and {\tt what} commands are implemented as a user of the library would add a command of its own;
