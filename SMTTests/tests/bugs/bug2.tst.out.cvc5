@@ -9,3 +9,4 @@ success
 (error "The solver process has exited")
 (error "The solver process has exited")
 (error "The solver process has exited")
+(error "DELIBERATE MISMATCH to test #161 transcripts")
