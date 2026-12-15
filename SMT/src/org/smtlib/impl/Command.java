@@ -27,7 +27,8 @@ public abstract class Command extends Pos.Printable implements ICommand {
     @Override
     public /*@Nullable*/ String trailingTrivia() {
         IPos p = pos();
-        if (trailingEnd < 0 || p == null || p.source() == null) return null;
+        // none if the position (e.g. one set after parsing) ends after where the trailing trivia ended
+        if (trailingEnd < 0 || p == null || p.source() == null || p.charEnd() > trailingEnd) return null;
         return p.source().chars().subSequence(p.charEnd(), trailingEnd).toString();
     }
 

@@ -101,7 +101,7 @@ public interface IParser extends ILexer {
     /*@Nullable*/ IExpr.IHexLiteral parseHex()  throws IOException, ParserException;
 
     /** Parses an SMT-LIB string literal; throws a ParserException if there is no valid string literal */
-    /*@Nullable*/ IExpr.IStringLiteral parseStringLiteral()  throws IOException, ParserException;
+    IExpr.IStringLiteral parseStringLiteral()  throws IOException, ParserException;
 
     /** Parses an SMT-LIB keyword; an entry point, which reports an error and returns null if there is no
      *  valid keyword (the token is then not consumed) */

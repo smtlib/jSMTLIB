@@ -902,10 +902,9 @@ public class Parser extends Lexer implements IParser {
         throw error(token, "Expected a hex literal here, instead of a #");
     }
 
-    /** Parses a string literal, returning null with an error message if an error occurs; if
-     * the next token is not a string literal, the token is not consumed, */
+    /** Parses a string literal; throws a ParserException if the next token is not one */
     @Override
-    public /*@Nullable*/StringLiteral parseStringLiteral() throws IOException, ParserException {
+    public StringLiteral parseStringLiteral() throws IOException, ParserException {
         ILexToken token = getToken(IStringLiteral.class);
         if (token instanceof StringLiteral) return (StringLiteral)token;
         throw error(token, "Expected a string literal here, instead of a #");

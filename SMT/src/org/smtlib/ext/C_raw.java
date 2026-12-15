@@ -7,7 +7,6 @@ package org.smtlib.ext;
 import java.io.IOException;
 
 import org.smtlib.AbstractSolver;
-import org.smtlib.IExpr.IStringLiteral;
 import org.smtlib.IParser.ParserException;
 import org.smtlib.IResponse;
 import org.smtlib.ISolver;
@@ -44,11 +43,9 @@ public class C_raw extends Command implements Iraw {
     /** Parses the arguments of the command, producing a new command instance */
     static public C_raw parse(Parser p) throws IOException, ParserException {
         if (!p.smt().relax) {
-            throw error(p.smt(), p.commandName.pos(), "Invalid SMT-LIB command: " + commandName);
+            throw error(p.smt(), p.commandName.pos(), "The " + commandName + " command is a jSMTLIB extension, allowed only with --relax");
         }
-        IStringLiteral s = p.parseStringLiteral();
-        if (s == null) return null;
-        return new C_raw(s.value());
+        return new C_raw(p.parseStringLiteral().value());
     }
 
     @Override
