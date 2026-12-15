@@ -1,0 +1,3 @@
+success
+(error "at line 3, column 37: invalid qualifier: types don't match")
+(error "The solver process has exited")
