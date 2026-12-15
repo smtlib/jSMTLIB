@@ -81,9 +81,6 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** The command line on Linux and other Unix systems; element 0 is replaced by the executable. */
     protected String cmds_unix[] = new String[]{ "", "-smt2","-in","SMTLIB2_COMPLIANT=true","WARNING=false"};
 
-    /** The parser that parses responses from the solver */
-    protected org.smtlib.sexpr.Parser responseParser;
-
     /** Set to true once a set-logic command has been executed. z3 4.3 accepts declarations,
      *  definitions, assert, push, pop and check-sat before set-logic, which SMT-LIB forbids, so
      *  those commands check this flag and report the error themselves. */
@@ -113,7 +110,6 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         options.putAll(smtConfig.utils.defaults);
         cmds = withTimeoutArgs(cmds, smtConfig, isWindows);
         solverProcess = new SolverProcess(cmds,"\n",smtConfig.logfile,StandardCharsets.UTF_8);
-        responseParser = new org.smtlib.sexpr.Parser(smtConfig,new Pos.Source("",null));
     }
 
     /** Creates an instance of the Z3 solver */
@@ -130,7 +126,6 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         }
         cmds = withTimeoutArgs(cmds, smtConfig, isWindows);
         solverProcess = new SolverProcess(cmds,"\n",smtConfig.logfile,StandardCharsets.UTF_8);
-        responseParser = new org.smtlib.sexpr.Parser(smtConfig,new Pos.Source("",null));
     }
 
     /** Appends z3-4.3's own timeout flags for smtConfig's two jSMTLIB-level, seconds-based
@@ -327,8 +322,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
                 if (!concat.isEmpty()) response = concat;
                 return smtConfig.responseFactory.error(response);
             }
-            responseParser = new org.smtlib.sexpr.Parser(smt(),new Pos.Source(response,null));
-            return responseParser.parseResponse(response);
+            return responseParser(response).parseResponse(response);
         } catch (ParserException | IOException e) {
             return smtConfig.responseFactory.error("ParserException while parsing response: " + response + " " + e);
         }

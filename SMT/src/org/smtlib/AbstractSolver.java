@@ -330,6 +330,11 @@ public class AbstractSolver implements ISolver {
         return "(define-fun  " + symbol + "()" + printed.substring(prefix.length());
     }
 
+    /** A parser of the configured factory ({@code smtConfig.smtFactory}) that reads the given solver reply */
+    protected IParser responseParser(String response) {
+        return smtConfig.smtFactory.createParser(smtConfig, smtConfig.smtFactory.createSource(response, null));
+    }
+
     /** Parses the solver's raw response text. The base behavior assumes the response is
      *  exactly standard SMT-LIB concrete syntax: success/sat/unsat/unknown/unsupported/
      *  true/false, an {@code (error "...")} s-expression, a bare value (get-option), or a
@@ -341,7 +346,7 @@ public class AbstractSolver implements ISolver {
     protected IResponse parseResponse(String response) {
         if (response.contains("(error")) response = withSourceLines(response);
         try {
-            return new Parser(smtConfig, new org.smtlib.impl.Pos.Source(response, null)).parseResponse(response);
+            return responseParser(response).parseResponse(response);
         } catch (IParser.ParserException | java.io.IOException e) {
             return smtConfig.responseFactory.error("ParserException while parsing response: " + response + " " + e);
         }

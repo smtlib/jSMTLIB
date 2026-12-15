@@ -65,6 +65,12 @@ public interface IParser extends ILexer {
     /** Parses a term or formula; return null and log an error response if there is no term or formula */
     /*@Nullable*/ IExpr parseExpr()  throws IOException, ParserException;
 
+    /** Converts the text of a solver's reply into a response; text that is not SMT-LIB becomes an error
+     *  response. The solver adapters read every reply with the parser of the configured factory
+     *  ({@code smtConfig.smtFactory}), so a factory's parser must read SMT-LIB responses whatever concrete
+     *  syntax it reads for commands. */
+    IResponse parseResponse(String response) throws IOException, ParserException;
+
     /** Parse an SMT-LIB symbol; return null and log an error response if there is no symbol */
     /*@Nullable*/ IExpr.ISymbol parseSymbol()  throws IOException, ParserException;
 
