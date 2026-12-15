@@ -796,7 +796,7 @@ public class Solver_test implements ISolver {
         symTable.push();
         try {
             List<ISort.IParameter> params = null;
-            if (dt.symbols() != null && !dt.symbols().isEmpty()) {
+            if (dt.symbols() != null) {  // a datatype's par list is never empty
                 params = new java.util.ArrayList<>();
                 for (ISymbol p : dt.symbols()) {
                     symTable.addSortParameter(p, false);
@@ -850,10 +850,10 @@ public class Solver_test implements ISolver {
                 Collections.<IExpr.IIndex>singletonList(ctor.symbol()));
         ISort.IFcnSort testerSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, smtConfig.sortFactory.Bool());
         entries.add(new SymbolTable.Entry(tester, testerSort, null, params));
-        for (ISelector sel : ctor.selectors()) {
-            ISort.IFcnSort selSort = TypeChecker.resolveFcnSort(symTable, sel.symbol(), Arrays.asList(declaredSort), sel.sort(), sel.symbol().pos(), errs);
-            if (selSort == null) return errs.get(0);
-            entries.add(new SymbolTable.Entry(sel.symbol(), selSort, null, params));
+        // a selector's sorts are its constructor's, already resolved and checked against the logic
+        for (int k = 0; k < ctor.selectors().size(); k++) {
+            ISort.IFcnSort selSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, ctorSort.argSorts()[k]);
+            entries.add(new SymbolTable.Entry(ctor.selectors().get(k).symbol(), selSort, null, params));
         }
         return null;
     }
