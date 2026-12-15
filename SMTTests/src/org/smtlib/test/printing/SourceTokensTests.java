@@ -88,7 +88,8 @@ public class SourceTokensTests {
 
         C_assert c1 = (C_assert) parseOne(config, text);
         ((IExpr.IFcnExpr) c1.expr()).args().set(0, f.symbol("z"));
-        Assert.assertEquals("(assert (and z ; c\n   (f y)\n ))", SourcePrinter.write(config, c1));
+        // a replaced token's leading trivia goes to its replacement
+        Assert.assertEquals("(assert (and  z ; c\n   (f y)\n ))", SourcePrinter.write(config, c1));
 
         // a replaced child's leading trivia (here a comment) goes with it
         C_assert c = (C_assert) parseOne(config, text);
@@ -113,6 +114,41 @@ public class SourceTokensTests {
         C_assert c5 = (C_assert) parseOne(config, text);
         ((IExpr.IFcnExpr) c5.expr()).args().remove(1);
         Assert.assertEquals("(assert (and  x\n ))", SourcePrinter.write(config, c5));
+    }
+
+    /** A token replaced by an edit gives its leading white space and comments to its replacement */
+    @Test
+    public void aReplacementTakesTheReplacedTokensLeadingTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        IExpr.IFactory f = config.exprFactory;
+        String text = "(assert (and x\n  ; about y\n  y))";
+
+        C_assert c = (C_assert) parseOne(config, text);
+        ((IExpr.IFcnExpr) c.expr()).args().set(1, f.symbol("w"));
+        Assert.assertEquals("(assert (and x\n  ; about y\n  w))", SourcePrinter.write(config, c));
+        String laidOut = SourcePrinter.write(config, c, SourcePrinter.Trivia.COMMENTS, 10);
+        Assert.assertTrue(laidOut, laidOut.contains("; about y\n") && laidOut.endsWith("w))"));
+
+        // a node built in code takes it too
+        c = (C_assert) parseOne(config, text);
+        ((IExpr.IFcnExpr) c.expr()).args().set(1, f.fcn(f.symbol("g"), f.symbol("w")));
+        Assert.assertEquals("(assert (and x\n  ; about y\n  (g w)))", SourcePrinter.write(config, c));
+
+        // so does a parsed token moved there, in place of its own
+        c = (C_assert) parseOne(config, text);
+        IExpr.IFcnExpr and = (IExpr.IFcnExpr) c.expr();
+        and.args().set(1, and.args().get(0));
+        Assert.assertEquals("(assert (and x\n  ; about y\n  x))", SourcePrinter.write(config, c));
+
+        // a replaced node is not a token: the next token keeps its own trivia
+        c = (C_assert) parseOne(config, "(assert (and (f y)   x))");
+        ((IExpr.IFcnExpr) c.expr()).args().set(0, f.symbol("z"));
+        Assert.assertEquals("(assert (and z   x))", SourcePrinter.write(config, c));
+
+        // an added child takes nothing
+        c = (C_assert) parseOne(config, "(assert (and x   y))");
+        ((IExpr.IFcnExpr) c.expr()).args().add(0, f.symbol("v"));
+        Assert.assertEquals("(assert (and v x   y))", SourcePrinter.write(config, c));
     }
 
     @Test
