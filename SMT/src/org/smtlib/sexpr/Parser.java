@@ -65,7 +65,7 @@ public class Parser extends Lexer implements IParser {
      */
     public /*@Nullable*/ IPos pos(int start, int end) { 
         return new Pos(start,end,source()); 
-    } // FIXME Use factory instead of new Pos?
+    } // FIXME Use factory instead of new Pos? (#207)
 
     /** Creates a Parser using an SMT configuration object and a source for
      * characters; ordinarily use a factory to obtain a parser.
