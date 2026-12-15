@@ -6,11 +6,10 @@
 package org.smtlib.sexpr;
 
 import java.io.*;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.List;
 
 import org.smtlib.*;
+import org.smtlib.impl.Command;
 import org.smtlib.ICommand.IScript;
 import org.smtlib.IExpr.*;
 import org.smtlib.IResponse.IAssertionsResponse;
@@ -96,11 +95,17 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public <T extends INode> String toString(T expr) {
         try {
             StringWriter sw = new StringWriter();
-            expr.accept(new Printer(smtConfig, sw)); // FIXME = should be same type as receiver
+            expr.accept(newPrinter(sw));
             return sw.toString();
         } catch (IVisitor.VisitorException e) {
-            return "<<ERROR: " + e.getMessage() + ">>";
+            return errorText(smtConfig, e);
         }
+    }
+
+    /** The text for a node that cannot be printed: (:error "message"), an S-expression that is neither a
+     *  term nor a command, so no solver accepts it (#116) */
+    static public String errorText(SMT.Configuration smtConfig, IVisitor.VisitorException e) {
+        return "(:error " + smtConfig.utils.quote(String.valueOf(e.getMessage())) + ")";
     }
 
     /** Writes the given expression and outputs as a String, following the given
@@ -111,7 +116,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             e.accept(new Printer(smtConfig, w));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return errorText(smtConfig, ex);
         }
     }
 
@@ -215,10 +220,8 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /*@Nullable*/
     @Override
     public Void visit(org.smtlib.IExpr.IError e) throws IVisitor.VisitorException {
-        open(); atom("error"); space();
-        atom(smtConfig.utils.quote(e.value()));
-        close();
-        return null;
+        // no SMT-LIB text: printing one would send it to a solver (#116)
+        throw new VisitorException(e.pos(), "An error node has no SMT-LIB text: " + e.value());
     }
 
     @Override
@@ -526,23 +529,21 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         return null;
     }
 
-    /** Fallback for extension command types not covered by a specific visit method;
-     *  uses reflection to invoke {@code write(Printer)} on the command object. */
+    /** Fallback for command types not covered by a specific visit method: extension commands
+     *  (those of {@code org.smtlib.ext} and any registered in {@code SMT.Configuration.commands}),
+     *  which {@link IVisitor} cannot know, and {@link ErrorCommand}. Such a command prints itself
+     *  through {@link Command#write(Printer)}. */
     @Override
     public Void visit(ICommand e) throws IVisitor.VisitorException {
-        Class<?> clazz = e.getClass();
+        IPos pos = e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null;
+        if (!(e instanceof Command c)) {
+            throw new IVisitor.VisitorException(pos, "No printed form for " + e.getClass()
+                    + ": a command without a specific visit method must extend " + Command.class.getName());
+        }
         try {
-            Method m = clazz.getMethod("write", Printer.class);
-            m.invoke(e, this);
-        } catch (IllegalAccessException ex) {
-            throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
-                    ex);
-        } catch (InvocationTargetException ex) {
-            throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
-                    ex.getTargetException());
-        } catch (NoSuchMethodException ex) {
-            throw new IVisitor.VisitorException(
-                    null, "No write method for " + clazz + " and " + this.getClass());
+            c.write(this);
+        } catch (IOException ex) {
+            throw new IVisitor.VisitorException(pos, ex);
         }
         return null;
     }
@@ -699,9 +700,9 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** A comment is never "(commandName args)" S-expression syntax to begin with, so this
      *  doesn't go through {@code printCommand()} like every other command here -- instead
      *  it's printed directly, now that Comment is a real, typed command rather than going
-     *  through the generic {@code visit(ICommand)} fallback's reflection-based {@code
-     *  write()} lookup (see issue #115; this logic used to live in a {@code write()}
-     *  override on {@code C_comment} itself, invoked only via that reflection call --
+     *  through the generic {@code visit(ICommand)} fallback's call of {@code write()}
+     *  (see issue #115; this logic used to live in a {@code write()}
+     *  override on {@code C_comment} itself, invoked only via that fallback --
      *  moved here instead, so printing for every command, including this one, lives in
      *  exactly one place: Printer's own typed {@code visit()} methods).
      *  <p>
@@ -918,8 +919,8 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(IResponse e) throws IVisitor.VisitorException {
-        // ISexpr.ISeq/IToken now dispatch directly to their own visit() overloads below;
-        // anything reaching here is a genuinely unexpected kind of IResponse.
+        // An s-expression list or token dispatches to its own visit(); anything reaching here is
+        // an unexpected kind of IResponse.
         throw new VisitorException(null,"Undelegated IResponse in Printer for " + e.getClass());
     }
 
@@ -931,9 +932,16 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             ex);
     }
 
-    /** Utility function to print error messages in this printer's format */
+    /** Utility function to print error messages in this printer's format; a character no string literal
+     *  may hold (a control character other than tab, line feed and carriage return, or DEL) is written
+     *  as the text \\u{hex}, as the strings theory writes it, so that the response is legal (#174) */
     public String error(String message) {
-        return "(error " + smtConfig.utils.quote(message) + ")";
+        StringBuilder sb = new StringBuilder(message.length());
+        for (char c : message.toCharArray()) {
+            if ((c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == 127) sb.append("\\u{").append(Integer.toHexString(c)).append('}');
+            else sb.append(c);
+        }
+        return "(error " + smtConfig.utils.quote(sb.toString()) + ")";
     }
 
     @Override
@@ -1046,32 +1054,6 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(IAttributeList e) throws IVisitor.VisitorException {
         list(e.attributes(), n -> n.accept(this));
         return null;
-    }
-
-    @Override
-    public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
-        Object v = e.value();
-        // A generic token's raw value is meant to be printed as-is when that's already
-        // safe (e.g. "hello" -- PrinterCoverageTest.sexprToken() depends on this staying
-        // bare, unlike visit(IStringLiteral), which always quotes since a string literal
-        // is never valid unquoted). Only a String value containing a character that would
-        // break tokenization if left bare (whitespace, a parenthesis, an embedded double
-        // quote, or a comment-starting ';') needs the same quoting visit(IStringLiteral)
-        // uses, to remain valid, re-parseable SMT-LIB syntax.
-        if (v instanceof String && needsStringQuoting((String) v)) {
-            atom(smtConfig.utils.quote((String) v));
-        } else {
-            atom(String.valueOf(v));
-        }
-        return null;
-    }
-
-    private static boolean needsStringQuoting(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (Character.isWhitespace(c) || c == '(' || c == ')' || c == '"' || c == ';') return true;
-        }
-        return false;
     }
 
     /** Prints one element of a list */

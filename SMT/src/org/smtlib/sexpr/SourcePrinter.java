@@ -258,7 +258,7 @@ public class SourcePrinter extends Printer {
             new SourcePrinter(smtConfig, w, false, trivia, width, DEFAULT_INDENT).print(e);
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return Printer.errorText(smtConfig, ex);
         }
     }
 
@@ -772,7 +772,16 @@ public class SourcePrinter extends Printer {
 
     @Override
     public Void visit(IExpr.IError e) throws IVisitor.VisitorException {
-        return visitNode(e, () -> super.visit(e));
+        // An error node has no SMT-LIB text of its own (#116); from source, it prints as the input it holds
+        return visitNode(e, () -> {
+            List<ILexToken> own = e.sourceTokens();
+            if (own == null || own.isEmpty()) return super.visit(e);
+            for (ILexToken t : own) {
+                if (t != own.get(0)) space();
+                printOwn(take(t.isLP() ? "(" : t.isRP() ? ")" : t.sourceText()));
+            }
+            return null;
+        });
     }
 
     @Override
@@ -966,10 +975,5 @@ public class SourcePrinter extends Printer {
             close();
             return null;
         });
-    }
-
-    @Override
-    public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
-        return visitNode(e, () -> super.visit(e));
     }
 }

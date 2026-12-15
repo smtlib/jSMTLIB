@@ -32,7 +32,6 @@ import org.smtlib.IExpr.IKeyword;
 import org.smtlib.IExpr.IQualifiedIdentifier;
 import org.smtlib.IExpr.IStringLiteral;
 import org.smtlib.IParser.ParserException;
-import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.impl.Pos;
 import org.smtlib.sexpr.Printer;
 import org.smtlib.Utils;
@@ -137,15 +136,15 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** Appends z3-4.3's own timeout flags for smtConfig's two jSMTLIB-level, seconds-based
      *  timeout values, if set: {@code -t:N} (or {@code /t:N} on Windows) for the per-query
      *  soft timeout ({@code smtConfig.timeout}), {@code -T:N}/{@code /T:N} for the whole-run
-     *  timeout ({@code smtConfig.timeoutTotal}). z3-4.3 uses seconds for both, so no unit
-     *  conversion is needed here (unlike most other adapters). */
+     *  timeout ({@code smtConfig.timeoutTotal}). z3-4.3 uses whole seconds for both, so a fractional
+     *  value rounds up (truncating could give 0, which means no limit). */
     private static String[] withTimeoutArgs(String[] cmds, SMT.Configuration smtConfig, boolean isWindows) {
         double timeout = smtConfig.timeout;
         double timeoutTotal = smtConfig.timeoutTotal;
         if (timeout <= 0 && timeoutTotal <= 0) return cmds;
         List<String> args = new java.util.ArrayList<String>(Arrays.asList(cmds));
-        if (timeout > 0) args.add(isWindows ? "/t:" + (int)timeout : "-t:" + (int)timeout);
-        if (timeoutTotal > 0) args.add(isWindows ? "/T:" + (int)timeoutTotal : "-T:" + (int)timeoutTotal);
+        if (timeout > 0) args.add((isWindows ? "/t:" : "-t:") + (int)Math.ceil(timeout));
+        if (timeoutTotal > 0) args.add((isWindows ? "/T:" : "-T:") + (int)Math.ceil(timeoutTotal));
         return args.toArray(new String[args.size()]);
     }
 
@@ -165,7 +164,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (endedByTimeLimit) return smtConfig.responseFactory.timeout();
         String translatedCmd = null;
         try {
-            translatedCmd = translate(cmd);
+            translatedCmd = textToSend(cmd);
             String response = sendScriptText(true, translatedCmd, "\n");
             IResponse timedOut = timeLimitResponse(response);
             return timedOut != null ? timedOut : parse(shapeOf(cmd), translatedCmd, response);
@@ -435,6 +434,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (!logicSet) {
             return smtConfig.responseFactory.error("The logic must be set before a pop command is issued");
         }
+        if (number < 0) return negativeCount(number);
         if (number == 0) return  successOrEmpty(smtConfig);
         try {
             // No client-side bound check: z3-4.3 validates a pop count against its own stack
@@ -450,6 +450,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         if (!logicSet) {
             return smtConfig.responseFactory.error("The logic must be set before a push command is issued");
         }
+        if (number < 0) return negativeCount(number);
         if (number == 0) return recordChange(StackChange.PUSH, smtConfig.responseFactory.success());
         try {
             // Used to convert any push() error into success whenever !isWindows (issue #53),
@@ -499,7 +500,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
         // Save the options on our side as well
-        options.put(Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20) ? Utils.PRODUCE_ASSERTIONS : option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         IResponse r = checkPrintSuccess(smtConfig,key,value);
         if (r != null) return r;
 
@@ -533,7 +534,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
 
     /** The value of the option as set here, else unsupported */
     private IResponse optionValue(String option) {
-        IAttributeValue value = options.get(Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)? Utils.PRODUCE_ASSERTIONS : option);
+        IAttributeValue value = options.get(Utils.currentOptionName(smtConfig, option));
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }
@@ -724,6 +725,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
     /** See get_model: z3 4.3 defaults :produce-models to true */
     @Override 
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         if (!Content.is(optionValue(Utils.PRODUCE_MODELS), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-value command is only valid if :produce-models has been enabled");
         }
@@ -752,6 +754,9 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         public Translator(Writer w) { super(Solver_z3_4_3.this.smtConfig, w); }
 
         @Override
+        public Translator newPrinter(Writer w) { return new Translator(w); }
+
+        @Override
         public Void visit(IFcnExpr e) throws IVisitor.VisitorException {
             // z3 4.3 rejects - with more than two arguments ("wrong number of arguments"), so it is
             // written left-associated. (Its other n-ary operators are accepted as is.)
@@ -775,17 +780,11 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
             if (length == 1) {
                 iter.next().accept(this);
             } else {
-                try {
-                    w.append("(");
-                    w.append(fcnname);
-                    w.append(" ");
-                    leftassoc(fcnname,length-1,iter);
-                    w.append(" ");
-                    iter.next().accept(this);
-                    w.append(")");
-                } catch (IOException ex) {
-                    throw new IVisitor.VisitorException(null,ex); // FIXME - null ?
-                }
+                append("(" + fcnname + " ");
+                leftassoc(fcnname,length-1,iter);
+                append(" ");
+                iter.next().accept(this);
+                append(")");
             }
         }
     }

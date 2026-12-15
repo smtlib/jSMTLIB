@@ -10,7 +10,6 @@ import java.util.*;
 import org.smtlib.*;
 import org.smtlib.ICommand.*;
 import org.smtlib.IExpr.*;
-import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.impl.Response;
 
 /** This class is a Solver implementation that simply type-checks formulae and checks that
@@ -29,7 +28,11 @@ public class Solver_test implements ISolver {
     public SMT.Configuration smt() { return smtConfig; }
 
     /** The symbol table used by this solver */
-    public SymbolTable symTable; // TODO - public for the sake of C_what - change to protected
+    protected SymbolTable symTable;
+
+    /** The symbol table used by this solver: what it has declared and defined, for tools that
+     *  inspect it (the what command, the LSP server) */
+    public SymbolTable symbolTable() { return symTable; }
 
     /** The solver's assertion set stack, one frame per push level, top first. Once the logic
      *  is set it always has at least one frame: start() and reset() add the base frame and
@@ -53,6 +56,9 @@ public class Solver_test implements ISolver {
     /** The value of {@code smtConfig.nosuccess} when the solver started */
     protected boolean nosuccessAtStart;
 
+    /** The SMT-LIB version when the solver started */
+    protected SMT.Configuration./*@Nullable*/ SMTLIB smtlibAtStart;
+
     /** The output channels when the solver started */
     protected java.io.PrintStream outAtStart, diagAtStart;
 
@@ -61,6 +67,7 @@ public class Solver_test implements ISolver {
      *  error if a --set-option option is rejected, else null. */
     protected /*@Nullable*/ IResponse applyStartupSettings() {
         smtConfig.nosuccess = nosuccessAtStart;
+        smtConfig.smtlib = smtlibAtStart;
         smtConfig.log.setChannels(outAtStart, diagAtStart);
         if (smtConfig.seed != 0) options.put(Utils.RANDOM_SEED, smtConfig.exprFactory.numeral(smtConfig.seed));
         return smtConfig.applySetOptions(this);
@@ -89,7 +96,7 @@ public class Solver_test implements ISolver {
         this.symTable = new SymbolTable(smtConfig);
     }
 
-    private boolean isGlobal() {
+    protected boolean isGlobal() {
         return smtConfig.utils.isOption(Utils.GLOBAL_DECLARATIONS) && Content.is(options.get(Utils.GLOBAL_DECLARATIONS), Utils.TRUE);
     }
 
@@ -112,6 +119,7 @@ public class Solver_test implements ISolver {
     @Override
     public IResponse start() {
         nosuccessAtStart = smtConfig.nosuccess;
+        smtlibAtStart = smtConfig.smtlib;
         outAtStart = smtConfig.log.getOut();
         diagAtStart = smtConfig.log.getDiag();
         assertionSetStack.add(0,new LinkedList<IExpr>());
@@ -221,7 +229,6 @@ public class Solver_test implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a get-assertions command is issued");
         }
-        // FIXME - do we really want to call get-option here? it involves going to the solver?
         if (!smtConfig.relax && !Content.is(get_option(smtConfig.exprFactory.keyword(Utils.produceAssertionsKey(smtConfig))), Utils.TRUE)) {
             return smtConfig.responseFactory.error("The get-assertions command is only valid if " + Utils.produceAssertionsKey(smtConfig) + " has been enabled");
         }
@@ -285,6 +292,7 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return smtConfig.responseFactory.error(org.smtlib.command.C_get_value.NO_TERMS);
         for (IExpr term: terms) {
             List<IResponse> errs = TypeChecker.checkTerm(symTable, term);
             if (!errs.isEmpty()) return errs.get(0);
@@ -411,22 +419,17 @@ public class Solver_test implements ISolver {
     }
 
     @Override
-    public IResponse set_option(IKeyword key, IAttributeValue value) { // FIXME - only strictlyl supported options
+    public IResponse set_option(IKeyword key, IAttributeValue value) {
         String option = key.value();
-        // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
-        if (smtConfig.utils.isRemovedOption(option)) return smtConfig.responseFactory.unsupported();
-        if (Utils.PRINT_SUCCESS.equals(option)) {
-            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
-                // C_set_option.parse() already rejects this eagerly for any text-driven
-                // script (see its checkOptionType()) -- but this method is also reachable
-                // directly via smtConfig.commandFactory.set_option(key,value), which
-                // bypasses that parse-time check entirely, so this can't just assume the
-                // value was already validated (see issue #41).
-                return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
-            } else {
-                smtConfig.nosuccess = Content.is(value, Utils.FALSE);
-            }
+        // an option that is not standard in the configured version (e.g. :expand-definitions from 2.5)
+        // is unsupported and changes nothing, as in a compliant solver
+        if (!smtConfig.utils.defaults.containsKey(option) || !smtConfig.utils.isOption(option)) {
+            return smtConfig.responseFactory.unsupported();
         }
+        // a C_set_option can't hold a wrongly typed value, but ISolver.set_option can be given one (#41, #174)
+        String invalid = Utils.invalidOptionValue(key, value);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         // --relax allows a start-mode-only option to be set after set-logic
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
@@ -451,15 +454,13 @@ public class Solver_test implements ISolver {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the regular output " + e.getMessage());
             }
         }
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
-        options.put(option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         return smtConfig.responseFactory.success();
     }
 
     @Override
     public IResponse get_option(IKeyword key) {
-        String v = key.value();
-        if (Utils.INTERACTIVE_MODE.equals(v) && !smtConfig.isVersion(SMTLIB.V20)) v = Utils.PRODUCE_ASSERTIONS;
+        String v = Utils.currentOptionName(smtConfig, key.value());
         if (Utils.PRINT_SUCCESS.equals(v)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         IAttributeValue value = optionValue(options, smtConfig.utils, v);
         if (value == null) return smtConfig.responseFactory.unsupported();
@@ -470,16 +471,14 @@ public class Solver_test implements ISolver {
     public IResponse set_info(IKeyword key, IAttributeValue value) {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
-        if (!Utils.setInfoKeywords.contains(key.value())) {
-            smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
-        }
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
         infos.put(key.value(),value);
+        smtConfig.noteSetInfo(key, value);
         return smtConfig.responseFactory.success();
     }
 
     @Override
-    public IResponse get_info(IKeyword key) { // FIXME - only strictly supported infoflags
+    public IResponse get_info(IKeyword key) {
         IKeyword option = key;
         IAttributeValue lit;
         if (Content.same(Utils.ERROR_BEHAVIOR, option)) {
@@ -502,9 +501,6 @@ public class Solver_test implements ISolver {
             // assertionSetStack always has one base frame (added by start()/reset()), plus
             // one additional frame per unmatched push -- so size-1 is the push depth.
             lit = smtConfig.exprFactory.numeral(assertionSetStack.size() - 1);
-
-//        } else if ((value = Utils.stringInfo.get(option)) != null) {
-//            lit = smtConfig.exprFactory.unquotedString(value);
         } else {
             return smtConfig.responseFactory.unsupported();
         }
@@ -514,7 +510,7 @@ public class Solver_test implements ISolver {
 
     /** The text used for an identifier. */
     protected String encode(IIdentifier id) {
-        return id.toString(); // FIXME composite definitions; encode the String?
+        return id.toString();
     }
 
     @Override 
@@ -603,8 +599,7 @@ public class Solver_test implements ISolver {
             ISort args[] = new ISort[cmd.parameters().size()];
             int i = 0;
             for (IExpr.IDeclaration d: cmd.parameters()) {
-                args[i++] = d.sort(); // FIXME - use resolved sort?
-                //newp.add(smtConfig.exprFactory.declaration(d.parameter(),d.sort(),d.pos()));
+                args[i++] = d.sort();
             }
             ISort.IFcnSort fcnSort = smtConfig.sortFactory.createFcnSort(args,cmd.resultSort());
             SymbolTable.Entry entry = new SymbolTable.Entry(cmd.symbol(),fcnSort,null,null);
@@ -751,15 +746,42 @@ public class Solver_test implements ISolver {
             }
         }
         for (int i = 0; i < sortDecls.size(); i++) {
-            IResponse err = addDatatypeConstructors(sortDecls.get(i).symbol(), datatypes.get(i), global);
+            IResponse err = addDatatypeConstructors(sortDecls.get(i).symbol(), datatypes.get(i), global, null);
             if (err != null) return err;
         }
         return null;
     }
 
-    /** Adds the constructors, selectors and testers of one datatype to the given frame; those
-     *  of a parametric datatype are par-polymorphic over its sort parameters. */
-    private /*@Nullable*/ IResponse addDatatypeConstructors(ISymbol sortName, ISort.IDatatype dt, boolean global) {
+    /** Declares as much of a datatype group as is understood, for a tool that goes on checking after the
+     *  group's command failed (the LSP, #262): each sort not already declared, with those of its constructors
+     *  whose sorts resolve. A sort without a datatype gets no constructors. Returns what was declared, or null
+     *  if nothing was. */
+    public /*@Nullable*/ Ideclare_datatypes declareDatatypesBestEffort(List<ISortDeclaration> sortDecls, List<ISort.IDatatype> datatypes) {
+        boolean global = isGlobal();
+        List<ISortDeclaration> declaredSorts = new ArrayList<>();
+        List<Integer> indices = new ArrayList<>();
+        for (int i = 0; i < sortDecls.size(); i++) {
+            if (symTable.addSortDefinition(sortDecls.get(i).symbol(), sortDecls.get(i).arity(), null, global)) {
+                declaredSorts.add(sortDecls.get(i));
+                indices.add(i);
+            }
+        }
+        if (declaredSorts.isEmpty()) return null;
+        List<ISort.IDatatype> declared = new ArrayList<>();
+        for (int i : indices) {
+            ISort.IDatatype dt = i < datatypes.size() ? datatypes.get(i) : smtConfig.exprFactory.datatype(List.of(), null);
+            List<IConstructor> kept = new ArrayList<>();
+            addDatatypeConstructors(sortDecls.get(i).symbol(), dt, global, kept);
+            declared.add(smtConfig.exprFactory.datatype(kept, dt.symbols()));
+        }
+        return new org.smtlib.command.C_declare_datatypes(declaredSorts, declared);
+    }
+
+    /** Adds the constructors, selectors and testers of one datatype to the given frame; those of a
+     *  parametric datatype are par-polymorphic over its sort parameters. Returns the first error, if any;
+     *  but if kept is not null, a constructor in error is skipped and kept receives those added. */
+    private /*@Nullable*/ IResponse addDatatypeConstructors(ISymbol sortName, ISort.IDatatype dt, boolean global,
+            /*@Nullable*/ List<IConstructor> kept) {
         List<SymbolTable.Entry> entries = new java.util.ArrayList<>();
         List<ISymbol> ctorList = new java.util.ArrayList<>();
         // A scope for the sort parameters; the entries are added after it is popped
@@ -775,39 +797,54 @@ public class Solver_test implements ISolver {
             }
             ISort declaredSort = smtConfig.sortFactory.createSortExpression(sortName,
                     params == null ? new ISort[0] : params.toArray(new ISort[0]));
-            List<IResponse> errs = new java.util.LinkedList<>();
             for (IConstructor ctor : dt.constructors()) {
-                List<ISort> argSorts = new java.util.LinkedList<>();
-                for (ISelector sel : ctor.selectors()) argSorts.add(sel.sort());
-                ISort.IFcnSort ctorSort = TypeChecker.resolveFcnSort(symTable, ctor.symbol(), argSorts, declaredSort, ctor.symbol().pos(), errs);
-                if (ctorSort == null) return errs.get(0);
-                // Selector sorts may contain only the datatype's own sort parameters (SMT-LIB 2.7, 4.2.3)
-                for (int k = 0; k < ctorSort.argSorts().length; k++) {
-                    for (ISort.IParameter p : SymbolTable.parametersIn(ctorSort.argSorts()[k], new java.util.LinkedList<ISort.IParameter>())) {
-                        if (params == null || !params.contains(p)) {
-                            return smtConfig.responseFactory.error(ctor.selectors().get(k).sort().pos(),
-                                    "A datatype's selector sort may not contain the sort parameter "
-                                    + smtConfig.defaultPrinter.toString(p.symbol()) + ", which is not one of the datatype's own");
-                        }
-                    }
+                List<SymbolTable.Entry> ctorEntries = new java.util.ArrayList<>();
+                IResponse err = constructorEntries(ctor, declaredSort, params, ctorEntries);
+                if (err != null) {
+                    if (kept == null) return err;
+                    continue;
                 }
-                entries.add(new SymbolTable.Entry(ctor.symbol(), ctorSort, null, params));
+                entries.addAll(ctorEntries);
                 ctorList.add(ctor.symbol());
-                IExpr.IIdentifier tester = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.IS),
-                        Collections.<IExpr.IIndex>singletonList(ctor.symbol()));
-                ISort.IFcnSort testerSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, smtConfig.sortFactory.Bool());
-                entries.add(new SymbolTable.Entry(tester, testerSort, null, params));
-                for (ISelector sel : ctor.selectors()) {
-                    ISort.IFcnSort selSort = TypeChecker.resolveFcnSort(symTable, sel.symbol(), Arrays.asList(declaredSort), sel.sort(), sel.symbol().pos(), errs);
-                    if (selSort == null) return errs.get(0);
-                    entries.add(new SymbolTable.Entry(sel.symbol(), selSort, null, params));
-                }
+                if (kept != null) kept.add(ctor);
             }
         } finally {
             symTable.pop();
         }
         for (SymbolTable.Entry entry : entries) symTable.add(entry, global, false);
         symTable.addDatatypeConstructors(sortName, ctorList, global);
+        return null;
+    }
+
+    /** Puts in entries the constructor, tester and selectors of one constructor of a datatype; returns the
+     *  first error, if any */
+    private /*@Nullable*/ IResponse constructorEntries(IConstructor ctor, ISort declaredSort,
+            /*@Nullable*/ List<ISort.IParameter> params, List<SymbolTable.Entry> entries) {
+        List<IResponse> errs = new java.util.LinkedList<>();
+        List<ISort> argSorts = new java.util.LinkedList<>();
+        for (ISelector sel : ctor.selectors()) argSorts.add(sel.sort());
+        ISort.IFcnSort ctorSort = TypeChecker.resolveFcnSort(symTable, ctor.symbol(), argSorts, declaredSort, ctor.symbol().pos(), errs);
+        if (ctorSort == null) return errs.get(0);
+        // Selector sorts may contain only the datatype's own sort parameters (SMT-LIB 2.7, 4.2.3)
+        for (int k = 0; k < ctorSort.argSorts().length; k++) {
+            for (ISort.IParameter p : SymbolTable.parametersIn(ctorSort.argSorts()[k], new java.util.LinkedList<ISort.IParameter>())) {
+                if (params == null || !params.contains(p)) {
+                    return smtConfig.responseFactory.error(ctor.selectors().get(k).sort().pos(),
+                            "A datatype's selector sort may not contain the sort parameter "
+                            + smtConfig.defaultPrinter.toString(p.symbol()) + ", which is not one of the datatype's own");
+                }
+            }
+        }
+        entries.add(new SymbolTable.Entry(ctor.symbol(), ctorSort, null, params));
+        IExpr.IIdentifier tester = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.IS),
+                Collections.<IExpr.IIndex>singletonList(ctor.symbol()));
+        ISort.IFcnSort testerSort = smtConfig.sortFactory.createFcnSort(new ISort[]{ ctorSort.resultSort() }, smtConfig.sortFactory.Bool());
+        entries.add(new SymbolTable.Entry(tester, testerSort, null, params));
+        for (ISelector sel : ctor.selectors()) {
+            ISort.IFcnSort selSort = TypeChecker.resolveFcnSort(symTable, sel.symbol(), Arrays.asList(declaredSort), sel.sort(), sel.symbol().pos(), errs);
+            if (selSort == null) return errs.get(0);
+            entries.add(new SymbolTable.Entry(sel.symbol(), selSort, null, params));
+        }
         return null;
     }
 

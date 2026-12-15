@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import org.smtlib.ICommand.Ideclare_sort_parameter;
@@ -33,7 +34,7 @@ public class C_declare_sort_parameter extends Command implements Ideclare_sort_p
 
     /** Constructs a new command object */
     public C_declare_sort_parameter(ISymbol id) {
-        this.sortSymbol = id;
+        this.sortSymbol = Require.nonNull(id, "the sort parameter");
     }
 
     /** Parses the arguments of the command, producing a new command instance */

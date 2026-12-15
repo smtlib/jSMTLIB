@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import org.smtlib.ICommand.Iassert;
@@ -21,7 +22,7 @@ public class C_assert extends Command implements Iassert {
 
     /** Constructs a command object given the expression to assert */
     public C_assert(IExpr expr) {
-        formula = expr;
+        formula = Require.nonNull(expr, "the asserted term");
     }
 
     /** Returns the asserted formula */

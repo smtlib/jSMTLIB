@@ -307,9 +307,29 @@ public class SourceTokensTests {
         Parser p = new Parser(config, config.smtFactory.createSource("(assert junk junk)", null));
         config.log.clearListeners();
         ErrorCommand e = (ErrorCommand) p.parseCommand();
-        Assert.assertTrue(Printer.write(config, e), Printer.write(config, e).startsWith("<<ERROR"));
+        Assert.assertTrue(Printer.write(config, e), Printer.write(config, e).equals("(:error \"Input that did not parse has no canonical form\")"));
         Assert.assertTrue(e.execute(new org.smtlib.solvers.Solver_test(config, (String) null)).isError());
         Assert.assertEquals("(assert junk junk)", e.toString());
+    }
+
+    /** Printer's text for a node it cannot print reparses as one error, and the commands around it
+     *  are unaffected, even when the message holds quotes and an unbalanced parenthesis (#116) */
+    @Test
+    public void unprintableCommandReparsesAsOneError() throws Exception {
+        SMT.Configuration config = config(true);
+        SourceTokens.Parsed parsed = SourceTokens.parse(config, "(set-logic ALL) (assert junk junk) (check-sat)");
+        List<ICommand> commands = new ArrayList<>(parsed.commands());
+        Assert.assertTrue(commands.get(1) instanceof ErrorCommand);
+        IExpr.IFactory f = config.exprFactory;
+        commands.add(2, new C_assert(f.fcn(f.symbol("not"), f.error("a \"b\" (c"))));
+        StringBuilder text = new StringBuilder();
+        for (ICommand c : commands) text.append(Printer.write(config, c)).append('\n');
+        Assert.assertEquals(List.of(
+                "(set-logic ALL)",
+                "error: (:error \"Input that did not parse has no canonical form\")",
+                "error: (:error \"An error node has no SMT-LIB text: a \"\"b\"\" (c\")",
+                "(check-sat)"),
+                calls(config, text.toString()));
     }
 
     @Test

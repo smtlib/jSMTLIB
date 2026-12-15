@@ -1,7 +1,7 @@
 success
 success
 success
-a : Bool
+"a : Bool
 b : Bool
 => : (-> Bool Bool Bool)
 not : (-> Bool Bool)
@@ -12,5 +12,4 @@ false : Bool
 distinct : (-> A A Bool)
 xor : (-> Bool Bool Bool)
 ite : (-> Bool A A A)
-= : (-> A A Bool)
-success
+= : (-> A A Bool)"

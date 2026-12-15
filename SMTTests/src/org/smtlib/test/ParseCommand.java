@@ -307,13 +307,13 @@ public class ParseCommand {
     @Test
     public void declare_datatypes_empty_sort_list() throws Exception {
         testCommand("(declare-datatypes () (((red) )))",
-                "Expected at least one sort declaration in declare-datatypes");
+                "declare-datatypes must have at least one sort declaration");
     }
 
     @Test
     public void declare_datatypes_size_mismatch() throws Exception {
         testCommand("(declare-datatypes ( (Color 0) (Shape 0)) ( ((red) ) ))",
-                "Number of sort declarations (2) does not match number of datatype declarations (1)");
+                "The number of sort declarations (2) must equal the number of datatype declarations (1)");
     }
 
     @Test

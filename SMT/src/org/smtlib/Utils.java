@@ -71,11 +71,17 @@ public class Utils {
     /** Name of the BitVector sort */
     public static final String BITVEC = "BitVec";
 
-    /** The string designating an option item */
-    public static final String PRINT_SUCCESS = ":print-success";  // FIXME - change remainder of Strings to IKeywords
+    /** The keyword of the attribute that names a term */
+    public static final String NAMED = ":named";
+
+    /** The keyword for a quantifier trigger pattern attribute */
+    public static final String PATTERN = ":pattern";
 
     /** The string designating an option item */
-    public static final String INTERACTIVE_MODE = ":interactive-mode";  // FIXME - name changed
+    public static final String PRINT_SUCCESS = ":print-success";
+
+    /** The string designating an option item */
+    public static final String INTERACTIVE_MODE = ":interactive-mode";
 
     /** The string designating an option item */
     public static final String PRODUCE_ASSERTIONS = ":produce-assertions";
@@ -84,6 +90,11 @@ public class Utils {
      *  :interactive-mode to :produce-assertions in SMT-LIB 2.5. */
     public static String produceAssertionsKey(SMT.Configuration smtConfig) {
         return smtConfig.atLeastVersion(SMTLIB.V25) ? PRODUCE_ASSERTIONS : INTERACTIVE_MODE;
+    }
+
+    /** The option's current name: after SMT-LIB 2.0, :interactive-mode is the old name of :produce-assertions */
+    public static String currentOptionName(SMT.Configuration smtConfig, String option) {
+        return INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20) ? PRODUCE_ASSERTIONS : option;
     }
 
     /** The string designating an option item */
@@ -184,6 +195,10 @@ public class Utils {
 
     /** The string designating the smtlib attribute within a logic or theory */
     public static final IKeyword SMTLIB_VERSION = new org.smtlib.impl.SMTExpr.Keyword(":smt-lib-version");
+    /** The logic attributes that state, informally, the logic's restrictions */
+    public static final IKeyword LANGUAGE = new org.smtlib.impl.SMTExpr.Keyword(":language");
+    /** See LANGUAGE */
+    public static final IKeyword EXTENSIONS = new org.smtlib.impl.SMTExpr.Keyword(":extensions");
 
     /** The attribute tag for defining sorts in a theory */
     public static final IKeyword SORTS = new org.smtlib.impl.SMTExpr.Keyword(":sorts");
@@ -392,6 +407,34 @@ public class Utils {
     static public final ISymbol TO_FP_UNSIGNED = new SMTExpr.Symbol("to_fp_unsigned".intern());
     static public final ISymbol ROUNDINGMODE_SYM = new SMTExpr.Symbol("RoundingMode".intern());
 
+    /** The standard options with boolean values, in any SMT-LIB version */
+    static final public Set<String> BOOL_OPTIONS = Set.of(PRINT_SUCCESS, EXPAND_DEFINITIONS, INTERACTIVE_MODE,
+            PRODUCE_ASSERTIONS, GLOBAL_DECLARATIONS, PRODUCE_PROOFS, PRODUCE_UNSAT_CORES, PRODUCE_UNSAT_ASSUMPTIONS,
+            PRODUCE_MODELS, PRODUCE_ASSIGNMENTS);
+    /** The standard options with numeral values */
+    static final public Set<String> NUMERIC_OPTIONS = Set.of(RANDOM_SEED, REPRODUCIBLE_RESOURCE_LIMIT, VERBOSITY);
+    /** The standard options with string values */
+    static final public Set<String> STRING_OPTIONS = Set.of(REGULAR_OUTPUT_CHANNEL, DIAGNOSTIC_OUTPUT_CHANNEL);
+
+    /** The reason value (null if there is none) is not a valid value for the option key, or null if it is
+     *  valid. A standard option's value type is checked whatever the SMT-LIB version, so also for one that
+     *  is not standard in the configured version (#174); any other option is solver-specific and takes
+     *  any value, or none. */
+    static public /*@Nullable*/ String invalidOptionValue(IKeyword key, /*@Nullable*/ IAttributeValue value) {
+        String k = key.value();
+        if (BOOL_OPTIONS.contains(k)) {
+            if (Content.is(value, TRUE) || Content.is(value, FALSE)) return null;
+            return "Expected true or false as the value of " + k;
+        } else if (STRING_OPTIONS.contains(k)) {
+            if (value instanceof IExpr.IStringLiteral) return null;
+            return "Expected a string as the value of " + k;
+        } else if (NUMERIC_OPTIONS.contains(k)) {
+            if (value instanceof IExpr.INumeral) return null;
+            return "Expected a numeral as the value of " + k;
+        }
+        return null;
+    }
+
     // The following are not static, because they depend on the version
 
     /** The set of standard options with boolean values */
@@ -411,9 +454,9 @@ public class Utils {
     static final public Set<String> infoKeywords = Set.of(NAME.value(), AUTHORS.value(), VERSION.value(),
             ERROR_BEHAVIOR.value(), REASON_UNKNOWN.value(), ALL_STATISTICS.value(), ASSERTION_STACK_LEVELS.value());
 
-    /** The reason value is not a valid value for the standard set-info attribute key,
-     *  or null if it is valid or key is not a standard set-info attribute */
-    static public /*@Nullable*/ String invalidSetInfoValue(IKeyword key, IAttributeValue value) {
+    /** The reason value (null if there is none) is not a valid value for the standard set-info
+     *  attribute key, or null if it is valid or key is not a standard set-info attribute */
+    static public /*@Nullable*/ String invalidSetInfoValue(IKeyword key, /*@Nullable*/ IAttributeValue value) {
         String k = key.value();
         boolean ok;
         String expected;
@@ -601,21 +644,9 @@ public class Utils {
         this.smtConfig = smtConfig;
         {
             // Initializing all the standard smtConfig keywords
-            boolOptions.add(PRINT_SUCCESS);
-            boolOptions.add(EXPAND_DEFINITIONS); // SMT-LIB 2.0 only (optionUntil)
-            boolOptions.add(INTERACTIVE_MODE);
-            boolOptions.add(PRODUCE_ASSERTIONS);
-            boolOptions.add(GLOBAL_DECLARATIONS);
-            boolOptions.add(PRODUCE_PROOFS);
-            boolOptions.add(PRODUCE_UNSAT_CORES);
-            boolOptions.add(PRODUCE_UNSAT_ASSUMPTIONS);
-            boolOptions.add(PRODUCE_MODELS);
-            boolOptions.add(PRODUCE_ASSIGNMENTS);
-            numericOptions.add(RANDOM_SEED);
-            numericOptions.add(REPRODUCIBLE_RESOURCE_LIMIT);
-            numericOptions.add(VERBOSITY);
-            stringOptions.add(REGULAR_OUTPUT_CHANNEL);
-            stringOptions.add(DIAGNOSTIC_OUTPUT_CHANNEL);
+            boolOptions.addAll(BOOL_OPTIONS); // :expand-definitions is SMT-LIB 2.0 only (optionUntil)
+            numericOptions.addAll(NUMERIC_OPTIONS);
+            stringOptions.addAll(STRING_OPTIONS);
             defaults.put(PRINT_SUCCESS, TRUE);
             defaults.put(EXPAND_DEFINITIONS, FALSE); 
             defaults.put(INTERACTIVE_MODE, FALSE);
@@ -636,8 +667,14 @@ public class Utils {
         }
     }
 
+    /** An open logic or theory file, and whether it came from the logic path (supplied by the user)
+     *  rather than from jSMTLIB's own definitions on the classpath */
+    private record LogicFile(InputStream input, boolean userSupplied) implements AutoCloseable {
+        @Override public void close() throws IOException { input.close(); }
+    }
+
     /**
-     * Opens an InputStream for a named logic or theory file.
+     * Opens a named logic or theory file.
      * Searches the configured logicPath directories first, then falls back to the
      * system classpath -- trying a versioned subfolder first whenever the configured
      * SMT-LIB version is older than the latest, whether or not logicPath is set.
@@ -646,7 +683,7 @@ public class Utils {
      * @param pos  source position for error messages, or null
      * @throws SMTLIBException if the file cannot be found or opened
      */
-    private InputStream openLogicStream(String name, IPos pos) throws SMTLIBException {
+    private LogicFile openLogicStream(String name, IPos pos) throws SMTLIBException {
         String filename = name + SUFFIX;
         String path = smtConfig.logicPath;
         try {
@@ -663,7 +700,7 @@ public class Utils {
                 }
                 for (String d : path.split(File.pathSeparator)) {
                     File f = new File(d + File.separator + filename);
-                    if (f.exists()) return new FileInputStream(f);
+                    if (f.exists()) return new LogicFile(new FileInputStream(f), true);
                 }
                 // Not overridden on this (valid) path: an explicit logic path may deliberately
                 // supply only some logics/theories and rely on the built-in definitions for
@@ -681,7 +718,7 @@ public class Utils {
             candidates.add(filename);
             for (String candidate : candidates) {
                 URL url = ClassLoader.getSystemResource(candidate);
-                if (url != null) return url.openStream();
+                if (url != null) return new LogicFile(url.openStream(), false);
             }
             throw new SMTLIBException(smtConfig.responseFactory.error(pos,
                     path == null ? "No logic file found for " + name
@@ -701,7 +738,16 @@ public class Utils {
      * @throws SMTLIBException if the file cannot be found, parsed, or validated
      */
     public ILogic findLogic(String name, IPos pos) throws SMTLIBException {
-        try (InputStream input = openLogicStream(name, pos)){
+        return findLogicFile(name, pos).logic();
+    }
+
+    /** A logic, and whether its file came from the logic path (supplied by the user) */
+    private record FoundLogic(ILogic logic, boolean userSupplied) {}
+
+    /** findLogic, also saying where the logic's file came from */
+    private FoundLogic findLogicFile(String name, IPos pos) throws SMTLIBException {
+        try (LogicFile file = openLogicStream(name, pos)){
+            InputStream input = file.input();
             SMT.Configuration config = smtConfig.clone();
             config.interactive = false;
             // The file's text (e.g. non-ASCII names in descriptions) follows the current standard,
@@ -717,16 +763,15 @@ public class Utils {
             }
             IResponse.IError verErr = checkVersion("Logic", name, logic.value(SMTLIB_VERSION));
             if (verErr != null) throw new SMTLIBException(verErr);
-            return logic;
+            return new FoundLogic(logic, file.userSupplied());
         } catch (IParser.ParserException e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
-                    e.pos(), "Failed to parse the logic file for " + name + ": " + e));
+                    e.pos(), "Failed to parse the logic file for " + name + ": " + e.getMessage()));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
                     null, "Failed to read the logic file for " + name + ": " + e));
-        } finally {
         }
     }
 
@@ -764,15 +809,13 @@ public class Utils {
      *
      * @param name
      *            the name of the theory
-     * @param path
-     *            the directory path in which theory files are stored
      * @return the parsed ITheory
      * @throws SMTLIBException if an error occurs
      */
-    // FIXME Fix the use of path here - it actually is used only for error messages and should not be null
-    public ITheory findTheory(String name, /* @Nullable */ String path) throws SMTLIBException {
+    public ITheory findTheory(String name) throws SMTLIBException {
         ISource source;
-        try (var input = openLogicStream(name, null)) {
+        try (LogicFile file = openLogicStream(name, null)) {
+            InputStream input = file.input();
             SMT.Configuration config = smtConfig.clone();
             config.interactive = false;
             // The file's text (e.g. non-ASCII names in descriptions) follows the current standard,
@@ -790,16 +833,13 @@ public class Utils {
             if (verErr != null) throw new SMTLIBException(verErr);
             return th;
         } catch (IParser.ParserException e) {
-            throw new SMTLIBException(smtConfig.log.logError(smtConfig.responseFactory.error(
-                    e.pos(), "Failed to parse the theory file " + name + " in " + path
-                            + ": " + e)));
+            throw new SMTLIBException(smtConfig.responseFactory.error(
+                    e.pos(), "Failed to parse the theory file " + name + ": " + e.getMessage()));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {
-            throw new SMTLIBException(smtConfig.log.logError(smtConfig.responseFactory.error(
-                    null, "Failed to read the theory file " + name + " in " + path
-                            + ": " + e)));
-        } finally {
+            throw new SMTLIBException(smtConfig.responseFactory.error(
+                    null, "Failed to read the theory file " + name + ": " + e));
         }
     }
 
@@ -816,7 +856,16 @@ public class Utils {
             SymbolTable symTable, /* @Nullable */IPos pos) {
         ILogic sx;
         try {
-            sx = findLogic(logicName, pos);
+            FoundLogic found = findLogicFile(logicName, pos);
+            sx = found.logic();
+            if (!(sx instanceof org.smtlib.logic.Logic) && (sx.value(LANGUAGE) != null || sx.value(EXTENSIONS) != null)) {
+                // Informal restrictions (:language, :extensions) are checked only by a class
+                // org.smtlib.logic.<name>; without one: an error for a logic jSMTLIB supplies, a
+                // warning for one from the logic path. A logic of signatures alone needs no class.
+                String msg = "The logic " + logicName + " cannot be checked: there is no implementation class org.smtlib.logic." + logicName;
+                if (!found.userSupplied()) return smtConfig.responseFactory.error(pos, msg);
+                smtConfig.log.logWarning(pos, msg + "; its restrictions are not checked");
+            }
         } catch (SMTLIBException e) {
             return e.errorResponse;
         }
@@ -837,7 +886,7 @@ public class Utils {
             SymbolTable symTable) {
         ITheory th = null;
         try {
-            th = findTheory(theoryName, smtConfig.logicPath);
+            th = findTheory(theoryName);
         } catch (SMTLIBException e) {
             return e.errorResponse;
         }
@@ -887,7 +936,7 @@ public class Utils {
                 smtConfig.relax = true;
                 ITheory th;
                 try {
-                    th = findTheory(theoryName.value(), smtConfig.logicPath);
+                    th = findTheory(theoryName.value());
                 } catch (SMTLIBException e) {
                     return e.errorResponse;
                 } finally {
@@ -980,7 +1029,6 @@ public class Utils {
      * iterator (or null if there is no attribute tail at all). Shared by loadTheory's sort
      * declarations and loadFuns' function declarations, since both end with the same
      * attribute* grammar production. */
-    // FIXME - this needs a bit of explanatory documentation
     private List<IExpr.IAttribute<?>> parseAttributeTail(Iterator<ISexpr> iter2, /*@Nullable*/ ISexpr firstKey) {
         List<IExpr.IAttribute<?>> attrs = new LinkedList<IExpr.IAttribute<?>>();
         ISexpr key = firstKey;
@@ -991,7 +1039,8 @@ public class Utils {
                     attrs.add(setPos(smtConfig.exprFactory.attribute((IExpr.IKeyword) key, null), key.pos()));
                     key = key2;
                 } else {
-                    attrs.add(setPos(smtConfig.exprFactory.attribute((IExpr.IKeyword) key, key2),
+                    // Not a keyword, so a list, symbol or literal: an attribute value
+                    attrs.add(setPos(smtConfig.exprFactory.attribute((IExpr.IKeyword) key, (IAttributeValue) key2),
                             new Pos(key.pos().charStart(), key2.pos().charEnd(), key.pos().source())));
                     if (!iter2.hasNext()) break;
                     // keyword-with-value followed by more attributes (e.g. ":weight 3 :chainable");

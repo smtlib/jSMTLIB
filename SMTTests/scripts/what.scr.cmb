@@ -2,11 +2,10 @@ success
 success
 success
 success
-U : U
+"U : U
 f : (-> U U)
 c : U
-g : -no entry- 
-success
+g : -no entry-"
 success
 (set-logic QF_UF)(what U
                  ^^^^^^^^

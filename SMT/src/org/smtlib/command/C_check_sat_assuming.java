@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.List;
@@ -22,7 +23,7 @@ import org.smtlib.sexpr.Parser;
 public class C_check_sat_assuming extends Command implements Icheck_sat_assuming {
     /** Creates a check-sat-assuming command with the given assumption terms. */
     public C_check_sat_assuming(List<IExpr> terms) {
-        this.terms = terms;
+        this.terms = Require.elements(terms, "the assumptions");
     }
 
     /** Parses the arguments of the command, producing a new command instance */

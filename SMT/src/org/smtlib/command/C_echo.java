@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -30,7 +31,7 @@ public class C_echo extends Command implements Iecho {
 
     /** Constructs an instance of the command */
     public C_echo(IStringLiteral arg) {
-        this.arg = arg;
+        this.arg = Require.nonNull(arg, "the string");
     }
 
     /** Parses the arguments of the command, producing a new command instance */

@@ -43,11 +43,7 @@ import org.smtlib.sexpr.Sexpr;
  * are solver-side results, built via {@code IResponse.IFactory} in Java code (e.g. a
  * {@code get-value} command execution), never parsed from command/logic/theory text - so
  * they need direct construction too.
- * <li>{@code Sexpr.Token} (in {@code org.smtlib.sexpr.Sexpr}) is never
- * constructed by the parser either - the parser builds the real typed leaf AST classes
- * directly instead of going through {@code ISexpr.IToken} (see issue #84, which removed
- * {@code ISexpr.IFactory} on this basis but kept {@code Sexpr.Token} itself as legitimate
- * directly-constructible public API).
+ * <li>An API-built {@code Sexpr.Seq}, whose leaves are the factory's typed nodes (#172).
  * <li>{@link Printer.WithLines} has no callers anywhere in the codebase, so it needs its
  * own direct test to confirm the line-numbering behavior it adds actually works.
  * </ul>
@@ -304,10 +300,18 @@ public class PrinterCoverageTest {
         Assert.assertEquals("(:status sat)", r.toString());
     }
 
+    /** An API-built list's leaves are the factory's nodes (#172) */
     @Test
-    public void sexprToken() throws Exception {
-        Sexpr.Token<String> token = new Sexpr.Token<>("hello");
-        Assert.assertEquals("hello", token.toString());
+    public void sexprSeq() throws Exception {
+        Sexpr.Seq seq = new Sexpr.Seq(List.of(config.exprFactory.symbol("hello"), config.exprFactory.keyword(":k")));
+        Assert.assertEquals("(hello :k)", seq.toString());
+    }
+
+    /** A string containing a bar is printed quoted, as in a term */
+    @Test
+    public void sexprStringWithBar() throws Exception {
+        Sexpr.Seq seq = new Sexpr.Seq(List.of(config.exprFactory.unquotedString("a|b")));
+        Assert.assertEquals("(\"a|b\")", seq.toString());
     }
 
     /** {@link Printer.WithLines} has no callers anywhere in the codebase; this confirms it
@@ -348,5 +352,8 @@ public class PrinterCoverageTest {
         Printer.WithLines fresh = seed.newPrinter(sw2);
         fresh.print(script);
         Assert.assertEquals(expected.toString(), sw2.toString());
+
+        // toString() prints with a printer of the receiver's type (#207)
+        Assert.assertEquals(expected.toString(), seed.toString(script));
     }
 }

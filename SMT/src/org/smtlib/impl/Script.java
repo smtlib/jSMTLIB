@@ -51,7 +51,7 @@ public class Script extends Pos.Printable implements IScript {
     //@ requires (filename != null) != (list != null);
     public Script(/*@Nullable*/IStringLiteral filename, /*@Nullable*/List<ICommand> list) {
         this.filename = filename;
-        this.commands = list;
+        this.commands = list == null ? null : Require.elements(list, "the commands");
     }
 
     /** Adds a command to the end of the script */
@@ -62,7 +62,6 @@ public class Script extends Pos.Printable implements IScript {
     }
 
     /** Executes the current list */
-    // FIXME _ should we have an incremental read and execute option?
     @Override
     public IResponse execute(ISolver solver) {
         SMT.Configuration smtConfig = solver.smt();
@@ -94,12 +93,9 @@ public class Script extends Pos.Printable implements IScript {
         ICommand s;
         while (iter.hasNext() && !response.isError()) {
             s = iter.next();
-            // TODO: should we typecheck the entire script before executing it?
             solver.setSourceLine(Utils.sourceLine(s));
             IResponse r = solver.execute(s);
             if (!(s instanceof ICommand.Icomment)) response = r;
-            // TODO: If we include this output, we need a way to control it via the API so OpenJML can control it
-            //if (!r.isOK()) smtConfig.log.logDiag(smtConfig.defaultPrinter.toString(r));
         }
         return response;
     }

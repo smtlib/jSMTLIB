@@ -32,16 +32,6 @@ public class Printer extends org.smtlib.sexpr.Printer {
         return new Printer(smtConfig, w);
     }
 
-    @Override
-    public <T extends INode> String toString(T expr) {
-        try {
-            StringWriter sw = new StringWriter();
-            expr.accept(new Printer(smtConfig, sw));
-            return sw.toString();
-        } catch (IVisitor.VisitorException e) {
-            return "<<ERROR: " + e.getMessage() + ">>";
-        }
-    }
 
     /** Writes the given expression and outputs as a String, following the given
      *  Configuration's rules. */
@@ -51,7 +41,7 @@ public class Printer extends org.smtlib.sexpr.Printer {
             e.accept(new Printer(smtConfig, w));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return org.smtlib.sexpr.Printer.errorText(smtConfig, ex);
         }
     }
 

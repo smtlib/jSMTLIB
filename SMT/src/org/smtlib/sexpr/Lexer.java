@@ -153,11 +153,9 @@ public class Lexer implements ILexer {
         public String kind() {
             return EOD_KIND;
         }
-        /** The end-of-input character (control-D) if the input has one here, else empty */
         @Override
         public String sourceText() {
-            if (pos().source() == null) return null;
-            return charIs(pos().charStart(), '\004') ? "\004" : EMPTY;
+            return pos().source() == null ? null : EMPTY;
         }
     }
 
@@ -230,7 +228,7 @@ public class Lexer implements ILexer {
     /** Pattern regular expression for SMT-LIB sequence of non-white space */
     private final static String rgxAnyNonWS = "[\\S&&[^;\\(\\)]][\\S&&[^;\\(\\)]]*"; // Any sequence of non-whitespace, not beginning with ( ) ;
     /** Pattern regular expression for detecting the end of input */
-    private final static String rgxEndOfInput = "\\z|\\004";
+    private final static String rgxEndOfInput = "\\z";
     /** Pattern regular expression for checking that a sequence of digits is not followed by other non-white space, non-comment, non-parenthesis characters */
     private final static String trailer = "(?:[\\s\\(\\);]|$)";
 
@@ -283,49 +281,36 @@ public class Lexer implements ILexer {
     // It works fine with one drawback: within the lexer we are directly allocating (with 'new') instances
     // of these tokens (as well as the punctuation tokens), rather than using a factory; we cannot readily
     // substitute a different set of Parser token classes.
-    // TODO: Devise a new lexer factory for this purpose.
 
-    private static class LexSymbol extends Symbol implements ILexToken, ISexpr.IToken<String> {
-        public LexSymbol(String n) { super(n); }
-        @Override public String kind() { return "symbol"; }
+    private static class LexSymbol extends Symbol implements ILexToken {
+        public LexSymbol(String n) { super(n, false); }
     }
 
-    private static class LexNumeral extends Numeral implements ILexToken, ISexpr.IToken<BigInteger> {
+    private static class LexNumeral extends Numeral implements ILexToken {
         public LexNumeral(BigInteger n) { super(n); }
-        @Override public String kind() { return "numeral"; }
     }
 
-    private static class LexDecimal extends Decimal implements ILexToken, ISexpr.IToken<BigDecimal> {
+    private static class LexDecimal extends Decimal implements ILexToken {
         public LexDecimal(BigDecimal n) { super(n); }
-        @Override public String kind() { return "decimal"; }
     }
 
-    private static class LexStringLiteral extends StringLiteral implements ILexToken, ISexpr.IToken<String> {
-        public LexStringLiteral(SMT.Configuration smtConfig, String n, boolean quoted) { super(smtConfig,n,quoted); }
-        @Override public String kind() { return "string-literal"; }
+    private static class LexStringLiteral extends StringLiteral implements ILexToken {
+        public LexStringLiteral(SMT.Configuration smtConfig, String n, boolean quoted) { super(smtConfig,n,quoted,false); }
     }
 
-    private static class LexBinaryLiteral extends BinaryLiteral implements ILexToken, ISexpr.IToken<String> {
+    private static class LexBinaryLiteral extends BinaryLiteral implements ILexToken {
         public LexBinaryLiteral(String n) { super(n); }
-        @Override public String kind() { return "binary"; }
     }
 
-    private static class LexHexLiteral extends HexLiteral implements ILexToken, ISexpr.IToken<String> {
+    private static class LexHexLiteral extends HexLiteral implements ILexToken {
         public LexHexLiteral(String n) { super(n); }
-        @Override public String kind() { return "hex-literal"; }
     }
 
-    private static class LexKeyword extends Keyword implements ILexToken, ISexpr.IToken<String> {
-        public LexKeyword(String n) { super(n); }
-
-        @Override
-        public boolean isOK() { return false; }
-
-        @Override
-        public boolean isError() { return false; }
+    private static class LexKeyword extends Keyword implements ILexToken {
+        public LexKeyword(String n) { super(n, false); }
     }
 
-    private class LexError extends org.smtlib.impl.SMTExpr.Error implements ILexToken, ISexpr.IToken<String> {
+    private class LexError extends org.smtlib.impl.SMTExpr.Error implements ILexToken {
         /** Where the error is, if a character within the token; else null */
         private final /*@Nullable*/ IPos errorPos;
 
@@ -619,13 +604,56 @@ public class Lexer implements ILexer {
 
     /** Scans the next token, without consuming it */
     private ILexToken scanToken() throws ParserException, IOException {
+        if (commandBoundary != null) return commandBoundary;
         try {
             lineDone = false;
             scanStart = matcher.regionStart();
-            return getNextToken();
+            ILexToken t = getNextToken();
+            if (t.isLP() && startsCommand(t)) {
+                commandBoundary = new CommandBoundary(t.pos().charStart(), scanStart);
+                return commandBoundary;
+            }
+            return t;
         } catch (RuntimeException e) {
             throw readFailure(e);
         }
+    }
+
+    /** Whether the given left parenthesis, inside a command, starts another one, so that it ends the input
+     *  of the command being parsed (#263); never, here */
+    protected boolean startsCommand(ILexToken lp) throws ParserException, IOException {
+        return false;
+    }
+
+    /** The end of the input of the command being parsed, at a left parenthesis that starts another
+     *  command (#263): an end of input, until endAtCommandBoundary() */
+    private class CommandBoundary extends EOD {
+        /** Where the left parenthesis's leading white space and comments begin */
+        final int rescanFrom;
+
+        CommandBoundary(int cpos, int rescanFrom) {
+            super(cpos);
+            this.rescanFrom = rescanFrom;
+        }
+    }
+
+    /** The end of the input of the command being parsed, if a command boundary ended it; else null */
+    private /*@Nullable*/ CommandBoundary commandBoundary;
+
+    /** Whether a command boundary ended the input of the command being parsed (#263) */
+    protected boolean atCommandBoundary() {
+        return commandBoundary != null;
+    }
+
+    /** Resumes scanning at the left parenthesis of the command boundary, with its leading trivia (less what
+     *  the ended command took as trailing trivia) */
+    protected void endAtCommandBoundary() {
+        if (commandBoundary == null) return;
+        int from = commandBoundary.rescanFrom;
+        if (commandBoundary.pos() instanceof TokenPos tp) from = Math.max(from, tp.triviaStart);
+        matcher.region(from, csr.length());
+        commandBoundary = null;
+        nextToken = null;
     }
 
     /** The number of left parentheses consumed less the number of right parentheses */

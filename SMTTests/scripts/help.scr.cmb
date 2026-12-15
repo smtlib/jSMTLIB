@@ -3,7 +3,7 @@ The main routine of this Java executable is org.smtlib.SMT,
     using the command: java -jar jSMTLIB.jar 
 The command-line arguments are typical options and files.
 If no files are present, commands are read from standard input
-    until a control-D is read, indicating end of input.
+    until the end of input (control-D in a Unix terminal).
 If files are listed on the command-line they are processed
     after all options are read and in the order the files are listed.
 A file named - is standard input, read as a file: no prompts, and pipelined

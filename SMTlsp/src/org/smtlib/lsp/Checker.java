@@ -52,6 +52,8 @@ public final class Checker {
         c.print = null;
         c.echo = false;
         c.verbose = 0;
+        // a failed declaration is read from the nodes its ErrorCommand keeps (FailedDeclarations)
+        c.sourceTokens = true;
         c.text = text;
         c.files = new ArrayList<>(List.of(uri));
         try {
@@ -61,7 +63,7 @@ public final class Checker {
             collector.add("jSMTLIB internal error while checking: " + e, DiagnosticSeverity.Error, null);
         }
         SymbolIndex index = smt.checker == null || smt.checker.index == null ? SymbolIndex.empty() : smt.checker.index;
-        if (smt.checker != null) index.addTheorySymbols(smt.checker.symTable);
+        if (smt.checker != null) index.addTheorySymbols(smt.checker.symbolTable());
         return new Checked(collector.diagnostics, index);
     }
 
@@ -78,6 +80,11 @@ public final class Checker {
                 return null;
             }
             return checker;
+        }
+
+        @Override
+        protected void commandFailed(ICommand failed) {
+            if (checker != null) checker.declareHeader(failed);
         }
     }
 
@@ -98,13 +105,25 @@ public final class Checker {
             current = cmd;
             try {
                 IResponse r = super.execute(cmd);
-                if (cmd.pos() != null) {
+                if (r.isError()) {
+                    declareHeader(cmd);
+                } else if (cmd.pos() != null) {
                     if (index == null) index = new SymbolIndex(cmd.pos().source());
                     index.add(cmd);
                 }
                 return r;
             } finally {
                 current = null;
+            }
+        }
+
+        /** A failed declaration declares as much of it as is understood (#262) */
+        void declareHeader(ICommand failed) {
+            for (ICommand declared : FailedDeclarations.declare(this, isGlobal(), failed)) {
+                if (failed.pos() != null) {
+                    if (index == null) index = new SymbolIndex(failed.pos().source());
+                    index.add(declared);
+                }
             }
         }
 

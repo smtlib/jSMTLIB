@@ -27,14 +27,11 @@ public interface IParser extends ILexer {
     SMT.Configuration smt();
 
     /** Returns the most recent error, or null */
-    IResponse.IError lastError(); // FIXME - is this used?
+    IResponse.IError lastError();
 
     /** Returns true if the command most recently returned by parseCommand() had a syntax error
      *  that parsing recovered from; such a command is not sent to a solver */
     boolean commandHasError();
-
-    /** Returns true if one of the errors commandHasError() reports was an invalid character */
-    boolean commandHasLexicalError();
 
     /** Parse an attribute (keyword with optional value), returning null with error messages
      * if an error occurs.

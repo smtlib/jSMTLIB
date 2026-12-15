@@ -23,7 +23,6 @@ import org.smtlib.impl.SMTExpr.*;
 import org.smtlib.impl.Sort.*;
 import org.smtlib.sexpr.Utils;
 
-// FIXME - separate out the concrete syntax?
 
 /** Implements a factory for SMT-LIB expressions using the standard concrete syntax.
  * Instances of these IExpr objects have an IPos element. 
@@ -156,7 +155,13 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public INumeral numeral(String v) {
-        return new Numeral(new BigInteger(v));
+        BigInteger i;
+        try {
+            i = new BigInteger(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Not a numeral: " + v);
+        }
+        return new Numeral(i);
     }
 
     @Override
@@ -166,7 +171,13 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public IDecimal decimal(String v) {
-        return new Decimal(new BigDecimal(v));
+        BigDecimal d;
+        try {
+            d = new BigDecimal(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Not a decimal: " + v);
+        }
+        return new Decimal(d);
     }
 
     @Override
@@ -304,11 +315,11 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public IForall forall(List<IDeclaration> params, IExpr e, List<IExpr> patterns) {
-        if (patterns != null) {
+        if (patterns != null && !patterns.isEmpty()) {
             List<IAttribute<?>> attributes = new LinkedList<>();
             for (IExpr p: patterns) {
                 // A :pattern value is a list of terms, so a single-term pattern is written (p)
-                attributes.add(attribute(keyword(":pattern"),patternTerms(Collections.singletonList(p))));
+                attributes.add(attribute(keyword(Utils.PATTERN),patternTerms(Collections.singletonList(p))));
             }
             e = attributedExpr(e, attributes);
         }
@@ -322,11 +333,11 @@ public class Factory implements IExpr.IFactory, ISort.IFactory, ICommand.IFactor
 
     @Override
     public IExists exists(List<IDeclaration> params, IExpr e, List<IExpr> patterns) {
-        if (patterns != null) {
+        if (patterns != null && !patterns.isEmpty()) {
             List<IAttribute<?>> attributes = new LinkedList<>();
             for (IExpr p: patterns) {
                 // A :pattern value is a list of terms, so a single-term pattern is written (p)
-                attributes.add(attribute(keyword(":pattern"),patternTerms(Collections.singletonList(p))));
+                attributes.add(attribute(keyword(Utils.PATTERN),patternTerms(Collections.singletonList(p))));
             }
             e = attributedExpr(e, attributes);
         }

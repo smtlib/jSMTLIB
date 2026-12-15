@@ -249,6 +249,7 @@ public class Solver_z3_recent extends AbstractSolver implements ISolver {
     /** z3 answers get-value in assert mode after a check */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         IResponse err = requireNoChangeSinceCheck("get-value", answeredAfter());
         return err != null ? err : super.get_value(terms);
     }

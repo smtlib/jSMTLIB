@@ -153,8 +153,7 @@ public interface ICommand extends INode, IPos.IPosable {
         Iset_option set_option(IKeyword option, IAttributeValue value);
     }
 
-    /** Interface to be implemented by all objects representing SMT-LIB scripts. A script may consist of a file or an explicit list of commands. */ // FIXME - Or both?
-    // FIXME - move to org.smtlib?
+    /** Interface to be implemented by all objects representing SMT-LIB scripts. A script may consist of a file or an explicit list of commands. */
     static public interface IScript extends INode {
         /** The file the script is read from, or null if it is an explicit list of commands. */
         /*@Nullable*/ IStringLiteral filename();
@@ -316,8 +315,8 @@ public interface ICommand extends INode, IPos.IPosable {
      *  itself, but modeled as a real, typed {@link ICommand} (see issue #115) so that
      *  every dispatch path -- execution, typed-visitor traversal, and printing -- treats
      *  it uniformly with every other command, rather than falling back on {@code
-     *  IVisitor}'s generic {@code visit(ICommand)} handling (a reflection-based lookup in
-     *  {@link org.smtlib.sexpr.Printer}'s case). See {@link org.smtlib.command.C_comment}. */
+     *  IVisitor}'s generic {@code visit(ICommand)} handling (in
+     *  {@link org.smtlib.sexpr.Printer}'s case, the command's own {@code write} method). See {@link org.smtlib.command.C_comment}. */
     static public interface Icomment extends ICommand {
         /** Returns the raw comment text (as captured from source, or as supplied directly
          *  via the public API), not yet split into per-line {@code ;}-prefixed form -- see

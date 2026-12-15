@@ -21,30 +21,6 @@ public class LRA extends Logic {
         super(smtConfig,name,attributes);
     }
 
-    /** Whether expr is a coefficient as the LRA logics' :extensions define it: m, (- m), d, (- d), or
-     *  (/ c n) with c an integer coefficient and n a nonzero numeral. (- (/ 1 2)) is not one (#186). */
-    public boolean isConst(IExpr expr) {
-        if (expr instanceof IExpr.INumeral) return true;
-        if (expr instanceof IExpr.IDecimal) return true;
-        if (!(expr instanceof IExpr.IFcnExpr)) return false;
-        IExpr.IFcnExpr f = (IExpr.IFcnExpr)expr;
-        if (Content.is(f.head(), Utils.MINUS) && f.args().size() == 1) {
-            IExpr arg = f.args().get(0);
-            return arg instanceof IExpr.INumeral || arg instanceof IExpr.IDecimal;
-        }
-        if (Content.is(f.head(), Utils.SLASH) && f.args().size() == 2) {
-            expr = f.args().get(0);
-            if (!isInteger(expr)) return false;
-            expr = f.args().get(1);
-            if (expr instanceof IExpr.INumeral) {
-                if (((IExpr.INumeral)expr).intValue() == 0) return false;
-                return true;
-            }
-            return false;
-        }
-        return false;
-    }
-
     @Override
     public void validExpression(IExpr expression) throws IVisitor.VisitorException {
         IVisitor<Void> visitor = new IVisitor.TreeVisitor<Void>() {
@@ -52,11 +28,11 @@ public class LRA extends Logic {
             public Void visit(IExpr.IFcnExpr e) throws IVisitor.VisitorException {
                 IQualifiedIdentifier fcn = e.head();
                 if (Content.is(fcn, Utils.MULT)) {
-                    List<IExpr> factors = nonCoefficients(e, LRA.this::isConst);
+                    List<IExpr> factors = nonCoefficients(e, LRA.this::isRealConst);
                     if (factors.size() > 1) throw restrictionError(e, "The expression must be linear");
                     for (IExpr f : factors) f.accept(this);
                 } else if (Content.is(fcn, Utils.SLASH)) {
-                    if (!nonCoefficients(e, LRA.this::isConst).isEmpty()) {
+                    if (!nonCoefficients(e, LRA.this::isRealConst).isEmpty()) {
                         throw restrictionError(e, "The expression must be linear");
                     }
                 } else {

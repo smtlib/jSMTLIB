@@ -15,8 +15,14 @@ import org.smtlib.sexpr.ISexpr;
 /** This interface represents responses that can be received from SMT-LIB commands. */
 public interface IResponse extends INode {
 
-    /** Returns true if the response is a SUCCESS response */
+    /** Returns true if the response is the success response or the empty response */
     boolean isOK();
+
+    /** Returns true if the response is the success response */
+    default boolean isSuccess() { return false; }
+
+    /** Returns true if the response is the empty response, which prints as nothing */
+    default boolean isEmpty() { return false; }
 
     /** Returns true if the response is an error response */
     //@ ensures \result <==> (this instanceof IResponse.IError);
@@ -71,7 +77,7 @@ public interface IResponse extends INode {
         /** The {@code incomplete} value (of {@code :reason-unknown}). */
         IResponse incomplete();
         /** Returns a constant response with the given canonical name */
-        ISymbol constant(String id); // FIXME - use abstract keyword?
+        ISymbol constant(String id);
         /** The argument has no SMT-LIB escapes and no enclosing quotes */
         IResponse stringLiteral(String value);
         /** A response holding the given non-negative numeral. */
