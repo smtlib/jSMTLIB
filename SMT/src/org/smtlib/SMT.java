@@ -976,12 +976,6 @@ public class SMT {
         boolean haltOnError = !atStart;
         boolean abortMode = smtConfig.abort || haltOnError;
         int retcode = 0;
-        // :smt-lib-version may only be set as the first command of a script, or immediately
-        // after a reset (which conceptually returns to the state right after start, though
-        // the standard does not explicitly address this case) -- tracked here rather than in
-        // the solver itself, since this is about script structure, not solver state, and
-        // applies uniformly regardless of which solver backend is in use.
-        boolean smtlibVersionAllowed = atStart;
         boolean scriptExited = false;
         // With --pipeline, the solver that sends commands without waiting; their responses are
         // printed, in order, as they are read (see Log.hold)
@@ -1051,47 +1045,36 @@ public class SMT {
                         if (command instanceof ICommand.Icomment) echoed = echoed.stripTrailing();
                         smtConfig.log.logDiag(smtConfig.echo ? echoed : "#Command to execute: " + echoed);
                     }
-                    boolean isSmtlibVersionInfo = command instanceof ICommand.Iset_info
-                            && Content.same(Utils.SMTLIB_VERSION, ((ICommand.Iset_info) command).infoflag());
-                    if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
+                    // The solver checks that set-info :smt-lib-version is the first command since start or
+                    // reset (AbstractSolver.versionAllowedAfter); it is not pipelined, so that later commands
+                    // are read with the version it sets
+                    boolean isSmtlibVersionInfo = AbstractSolver.isSmtlibVersionInfo(command);
+                    try {
+                        solver.setSourceLine(Utils.sourceLine(command));
+                        IResponse.IError refused = typecheckShadow == null ? null : typecheckShadow.check(command);
+                        if (refused != null) {
+                            result = refused;
+                        } else if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
+                            result = pipeliner.sendPipelined(command);
+                        } else {
+                            // A comment has no response; anything else may depend on earlier ones
+                            if (pipeliner != null && !(command instanceof ICommand.Icomment)) {
+                                if (readPipelined(pipeliner, true)) break;
+                                if (pipelineFailed) retcode = 1;
+                            }
+                            executing = solver;
+                            try {
+                                result = solver.execute(command);
+                            } finally {
+                                executing = null;
+                            }
+                        }
+                    } catch (UnsupportedOperationException e) {
                         result = smtConfig.responseFactory.error(
                             command.pos(),
-                            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command");
-                    } else {
-                        try {
-                            solver.setSourceLine(Utils.sourceLine(command));
-                            IResponse.IError refused = typecheckShadow == null ? null : typecheckShadow.check(command);
-                            if (refused != null) {
-                                result = refused;
-                            } else if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
-                                result = pipeliner.sendPipelined(command);
-                            } else {
-                                // A comment has no response; anything else may depend on earlier ones
-                                if (pipeliner != null && !(command instanceof ICommand.Icomment)) {
-                                    if (readPipelined(pipeliner, true)) break;
-                                    if (pipelineFailed) retcode = 1;
-                                }
-                                executing = solver;
-                                try {
-                                    result = solver.execute(command);
-                                } finally {
-                                    executing = null;
-                                }
-                            }
-                        } catch (UnsupportedOperationException e) {
-                            result = smtConfig.responseFactory.error(
-                                command.pos(),
-                                "The " + smtConfig.solvername + " solver does not support this operation: " + e.getMessage());
-                        }
+                            "The " + smtConfig.solvername + " solver does not support this operation: " + e.getMessage());
                     }
-                    // A leading comment must not count as "using up" the first-command slot --
-                    // it's not a real script command, just carried along so it can be
-                    // forwarded to the solver (see issue #42).
                     // result is not null here or below: no ICommand.execute() returns null.
-                    if (!(command instanceof ICommand.Icomment)) {
-                        smtlibVersionAllowed = (command instanceof ICommand.Ireset)
-                                || (isSmtlibVersionInfo && !result.isError());
-                    }
                     if (result instanceof AbstractSolver.Pending pending) {
                         holdResponse(command, pending);
                         if (readPipelined(pipeliner, false)) break;
