@@ -1,0 +1,8 @@
+(assert (and x u))
+        ^^^^^^^^^
+(assert y)
+        ^
+(check-sat-assuming (u))
+                     ^
+(get-value ((and x u)))
+            ^^^^^^^^^

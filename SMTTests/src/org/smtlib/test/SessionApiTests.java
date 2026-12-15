@@ -356,6 +356,43 @@ public class SessionApiTests {
         }
     }
 
+    /** A real solver gets commands unchecked unless --typecheck is given; the test solver always checks (#264) */
+    @Test
+    public void typecheckOptionGovernsRealSolvers() throws Exception {
+        Assume.assumeFalse("shell scripts", WINDOWS);
+        File echo = script("echoing", "while read line; do echo success; done");
+        String text = "(set-info :smt-lib-version 2.6)(define-const c Int 0)";
+        try (SmtSession s = SmtSession.open("--solver", "quiet-1.0", "--exec", echo.getPath());
+                SolverHandle h = s.start(null)) {
+            RunResult r = h.run(text, null, false, null);
+            Assert.assertTrue(r.errors().toString(), r.errors().isEmpty());
+        }
+        try (SmtSession s = SmtSession.open("--solver", "quiet-1.0", "--exec", echo.getPath(), "--typecheck");
+                SolverHandle h = s.start(null)) {
+            assertNeeds27(h.run(text, null, false, null));
+        }
+        // sorts too, through run and the typed methods
+        String sorts = "(set-logic QF_UF)(declare-const x Bool)(assert (and x x x))(assert (not x x))";
+        for (String typecheck : new String[] { "--no-typecheck", "--typecheck" }) {
+            try (SmtSession s = SmtSession.open("--solver", "quiet-1.0", "--exec", echo.getPath(), typecheck);
+                    SolverHandle h = s.start(null)) {
+                RunResult r = h.run(sorts, null, false, null);
+                IExpr.IFactory f = s.exprs();
+                IResponse a = h.assertExpr(f.fcn(f.symbol("and"), f.symbol("y")));
+                if (typecheck.equals("--typecheck")) {
+                    Assert.assertEquals(r.errors().toString(), 1, r.errors().size());
+                    Assert.assertTrue(a.isError());
+                } else {
+                    Assert.assertTrue(r.errors().toString(), r.errors().isEmpty());
+                    Assert.assertFalse(a.isError());
+                }
+            }
+        }
+        try (SmtSession s = SmtSession.open("--no-typecheck"); SolverHandle h = s.start("test")) {
+            assertNeeds27(h.run(text, null, false, null));
+        }
+    }
+
     /** A solver with no jsmtlib.properties entry runs when its adapter and executable are named */
     @Test
     public void newSolverRunsByNamingItsAdapterAndExecutable() throws Exception {

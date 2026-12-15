@@ -18,6 +18,8 @@ Usage: java org.smtlib.SMT [args] [file]
        --abort
        --pipeline
        --no-pipeline
+       --typecheck
+       --no-typecheck
        --noshow
        --nosuccess [-q]
        --relax [-r]

@@ -74,6 +74,7 @@ configuration. An error on the server's own command line stops the server, with 
 | `--timeout`, `-t`; `--timeout-total`, `-T` | Limits for runs. |
 | `--seed` | Passed to the solver for runs. |
 | `--pipeline`, `--no-pipeline` | How runs send commands to the solver. |
+| `--typecheck`, `--no-typecheck` | Whether runs with a real solver check each command as the test solver does, sending only the commands that pass. |
 | `--nosuccess`, `-q` | Omits `success` responses from a run's transcript. |
 | `--echo`, `--verbose`, `-v` | Add the echoed commands or diagnostic detail to a run's transcript. |
 | `--print` | Runs print each command instead of using a solver, as on the command line: canonically (`pretty`), exactly as in the source (`all`), or laid out with or without comments (`comments`, `notrivia`, with optional `width=N`, `indent=N`). |

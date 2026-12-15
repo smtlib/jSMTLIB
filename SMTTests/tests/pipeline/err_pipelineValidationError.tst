@@ -1,4 +1,4 @@
-; OPTIONS: --pipeline
+; OPTIONS: --typecheck --pipeline
 ; An error found before sending (a repeated parameter name) among commands sent without waiting:
 ; it is printed after the earlier responses and before the later ones.
 (set-logic QF_LIA)
