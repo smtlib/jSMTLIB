@@ -268,6 +268,16 @@ public class SMT {
          *  (AbstractSolver.executePipelined) */
         public boolean pipeline = false;
 
+        /** If true, each command is checked as the test solver checks it -- TypeChecker.validate, then a
+         *  test solver run alongside (TypecheckShadow) -- before it goes to a real solver (--typecheck);
+         *  the test solver's commands are always checked (#264) */
+        public boolean typecheck = false;
+
+        /** Whether commands for the given solver are checked by TypeChecker.validate before they are sent */
+        public boolean validates(ISolver solver) {
+            return typecheck || solver instanceof org.smtlib.solvers.Solver_test;
+        }
+
         /** The solver to use */
         /*@Nullable*/ public String solvername = null;
 
@@ -822,6 +832,9 @@ public class SMT {
     /** The solver currently in use, or null if none. */
     protected /*@Nullable*/ ISolver solver = null;
 
+    /** With --typecheck and a real solver, the test solver that checks each command first */
+    private /*@Nullable*/ TypecheckShadow typecheckShadow = null;
+
     /** Forcibly stops the active solver, if any. Safe to call when no solver is running. */
     public void cleanup() {
         if (solver != null) {
@@ -952,6 +965,7 @@ public class SMT {
         }
         solver = startSolver(smtConfig, smtConfig.solvername, smtConfig.executable);
         if (solver == null) return 1;
+        typecheckShadow = TypecheckShadow.forSolver(smtConfig, solver);
         return runCommands(new ParsedCommands(p), true);
     }
 
@@ -1012,7 +1026,8 @@ public class SMT {
                     }
 
                     {
-                        java.util.List<IResponse> validationErrors = TypeChecker.validate(smtConfig, command);
+                        java.util.List<IResponse> validationErrors = smtConfig.validates(solver)
+                            ? TypeChecker.validate(smtConfig, command) : java.util.List.of();
                         if (!validationErrors.isEmpty()) {
                             retcode = 1;
                             IResponse.IError eresult = (IResponse.IError)validationErrors.get(0);
@@ -1045,7 +1060,10 @@ public class SMT {
                     } else {
                         try {
                             solver.setSourceLine(Utils.sourceLine(command));
-                            if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
+                            IResponse.IError refused = typecheckShadow == null ? null : typecheckShadow.check(command);
+                            if (refused != null) {
+                                result = refused;
+                            } else if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
                                 result = pipeliner.sendPipelined(command);
                             } else {
                                 // A comment has no response; anything else may depend on earlier ones
@@ -1379,6 +1397,10 @@ public class SMT {
                 options.pipeline = true;
             } else if ("--no-pipeline".equals(s)) {
                 options.pipeline = false;
+            } else if ("--typecheck".equals(s)) {
+                options.typecheck = true;
+            } else if ("--no-typecheck".equals(s)) {
+                options.typecheck = false;
             } else if ("--relax".equals(s) || "-r".equals(s)) {
                 options.relax = true;
             } else if ("--testing".equals(s)) {
@@ -1785,6 +1807,11 @@ public class SMT {
                 "waiting for each response where possible; the output is the same")),
         new Option("--no-pipeline", null, OptionKind.FLAG, false, null, c -> !c.pipeline,
                 List.of("each command waits for its response before the next is sent (the default)")),
+        new Option("--typecheck", null, OptionKind.FLAG, false, null, c -> c.typecheck,
+                List.of("if enabled, jSMTLIB checks each command as the test solver does (well-formedness for the chosen",
+                "SMT-LIB version, and sorts) before a real solver gets it; a command it rejects is reported and not sent")),
+        new Option("--no-typecheck", null, OptionKind.FLAG, false, null, c -> !c.typecheck,
+                List.of("commands go to a real solver unchecked, and it reports their errors (the default)")),
         new Option("--noshow", null, OptionKind.FLAG, false, null, c -> c.noshow,
                 List.of("if enabled, the location of an error or warning is not shown")),
         new Option("--nosuccess", "-q", OptionKind.FLAG, false, null, c -> c.nosuccess,

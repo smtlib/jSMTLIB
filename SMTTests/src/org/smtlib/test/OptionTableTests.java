@@ -124,7 +124,7 @@ public class OptionTableTests {
         Assert.assertEquals(0, smt.processCommandLine(new String[0], smt.smtConfig));
         for (SMT.Option o : SMT.options()) {
             if (o.kind() != SMT.OptionKind.FLAG || o.valueIn(smt.smtConfig) == null) continue;
-            Assert.assertEquals(o.name(), !o.name().equals("--no-pipeline"), !(Boolean) o.valueIn(smt.smtConfig));
+            Assert.assertEquals(o.name(), !o.name().startsWith("--no-"), !(Boolean) o.valueIn(smt.smtConfig));
         }
     }
 

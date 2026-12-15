@@ -46,6 +46,9 @@ The recognized options are these:
     --pipeline : if enabled, commands in file (including -) or --text input are sent to the solver without
         waiting for each response where possible; the output is the same
     --no-pipeline : each command waits for its response before the next is sent (the default)
+    --typecheck : if enabled, jSMTLIB checks each command as the test solver does (well-formedness for the chosen
+        SMT-LIB version, and sorts) before a real solver gets it; a command it rejects is reported and not sent
+    --no-typecheck : commands go to a real solver unchecked, and it reports their errors (the default)
     --noshow : if enabled, the location of an error or warning is not shown
     -q, --nosuccess : if enabled, 'success' responses are suppressed
     -r, --relax : if enabled, extensions to strict SMT-LIB are permitted

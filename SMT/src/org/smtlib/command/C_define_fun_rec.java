@@ -32,8 +32,8 @@ public class C_define_fun_rec extends C_define_fun implements Idefine_fun_rec {
 
     // TypeChecker.checkFcnRec() already checks the body's sort against resultSort -- called
     // from Solver_test.define_fun_rec()/Solver_simplify's override, not centralized in
-    // TypeChecker.validate() (the universal pre-dispatch pass every solver adapter goes
-    // through). That's deliberate: real solver adapters intentionally don't duplicate a
+    // TypeChecker.validate() (the pre-dispatch pass, run for the test solver and, with
+    // --typecheck, real solvers). That's deliberate: real solver adapters intentionally don't duplicate a
     // semantic check the real solver already performs and reports itself (see #46/#53),
     // so this check staying test/simplify-only, rather than moving into validate(), matches
     // that pattern instead of being a gap. See issue #40.

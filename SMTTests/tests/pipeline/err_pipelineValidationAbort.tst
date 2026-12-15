@@ -1,4 +1,4 @@
-; OPTIONS: --pipeline --abort
+; OPTIONS: --typecheck --pipeline --abort
 ; As err_pipelineValidationError, but the run stops at the error, after the earlier responses.
 (set-logic QF_LIA)
 (declare-fun x () Int)
