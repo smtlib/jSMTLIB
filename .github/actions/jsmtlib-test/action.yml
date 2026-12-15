@@ -196,7 +196,9 @@ runs:
     ## a ScriptTests failure had to be reconstructed from junit-logs text alone until
     ## this was widened) -- and the timestamped junit-logs/*.log that records every
     ## test's PASS/FAIL/RUNNING as it happened, for correlating ordering and timing
-    ## across a run. if-no-files-found is set to 'warn' (not 'error') since a failure
+    ## across a run. solver-logs/ holds the solver transcripts of failed FileTests, and
+    ## current.log, that of the test running when the run ended (#161).
+    ## if-no-files-found is set to 'warn' (not 'error') since a failure
     ## can also come from something before any test ran (e.g. a compile error), in
     ## which case there may be nothing to collect here.
     ##
@@ -217,6 +219,7 @@ runs:
           jSMTLIB/SMTTests/tests/**/*.actual
           jSMTLIB/SMTTests/scripts/**/*.actual
           jSMTLIB/SMTTests/junit-logs/
+          jSMTLIB/SMTTests/solver-logs/
         if-no-files-found: warn
         retention-days: 14
 

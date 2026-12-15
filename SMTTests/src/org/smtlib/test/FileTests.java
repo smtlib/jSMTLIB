@@ -2,6 +2,7 @@ package org.smtlib.test;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -145,6 +146,12 @@ public class FileTests extends LogicTests {
         // be test plumbing wearing a flag's clothing.
         smt.smtConfig.testing = true;
 
+        // The solver's transcript goes to one file, cleared for each test and kept (in
+        // solver-logs/) only if the test fails (#161). No CLI flag sets the log file.
+        SOLVER_LOGS.mkdirs();
+        CURRENT_LOG.delete();
+        smt.smtConfig.logfile = CURRENT_LOG.getPath();
+
         // Built as a real command-line argument vector and run through the actual
         // SMT.exec(String[]) / processCommandLine() parser -- every .tst test now exercises
         // the same entry point and flag-parsing a genuine CLI invocation would, not a
@@ -186,7 +193,28 @@ public class FileTests extends LogicTests {
         } catch (AssertionError e) {
             if (failure == null) failure = e;
         }
-        if (failure != null) throw failure;
+        File kept = keptLog();
+        if (failure == null) {
+            kept.delete();
+            return;
+        }
+        if (CURRENT_LOG.exists()) {
+            kept.getParentFile().mkdirs();
+            try {
+                Files.copy(CURRENT_LOG.toPath(), kept.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException ignored) {}
+        }
+        throw failure;
+    }
+
+    /** solver-logs/, beside tests/: the current test's solver transcript and those of failed tests */
+    private static final File SOLVER_LOGS = new File(findTestsFolder().getParentFile(), "solver-logs");
+    private static final File CURRENT_LOG = new File(SOLVER_LOGS, "current.log");
+
+    /** Where a failed test's transcript is kept: its path under tests/, plus the solver name */
+    private File keptLog() {
+        String rel = findTestsFolder().toPath().relativize(tstFile.getAbsoluteFile().toPath()).toString();
+        return new File(SOLVER_LOGS, rel + "." + solvername + ".log");
     }
 
     /** A leading "; OPTIONS: &lt;flags&gt;" line (an ordinary SMT-LIB comment, so the parser
