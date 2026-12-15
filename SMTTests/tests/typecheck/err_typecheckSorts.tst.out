@@ -1,0 +1,13 @@
+success
+success
+success
+success
+success
+(error "Argument 2 of and has sort U, expected Bool")
+success
+success
+success
+(error "Unknown constant symbol y")
+(error "Expected an expression with Bool sort, not U")
+sat
+(error "Argument 2 of and has sort U, expected Bool")

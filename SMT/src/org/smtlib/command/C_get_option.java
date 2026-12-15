@@ -4,6 +4,7 @@
  * Created August 2010
  */package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -36,12 +37,12 @@ public class C_get_option extends Command implements Iget_option {
     /** Constructs a command instance for the given keyword */
     public C_get_option(IKeyword keyword) { 
         super();
-        this.option = keyword;
+        this.option = Require.nonNull(keyword, "the keyword");
     }
 
     /** Creates a command instance by parsing the concrete S-expression syntax */
     static public C_get_option parse(Parser p) throws IOException, ParserException {
-        IKeyword key = p.parseKeyword();
+        IKeyword key = p.keyword();
         return new C_get_option(key);
     }
 

@@ -1,3 +1,5 @@
+(set-option :global-declarations 1)
+                                 ^
 (assert p)
         ^
 (set-option :global-declarations 1)

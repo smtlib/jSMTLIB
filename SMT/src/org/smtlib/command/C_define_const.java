@@ -38,7 +38,7 @@ public class C_define_const extends C_define_fun implements Idefine_const {
     static public C_define_const parse(Parser p) throws IOException, ParserException {
         ISymbol symbol = p.parseSymbol();
         ISort resultSort = p.parseSort(null);
-        IExpr expr = p.parseExpr();
+        IExpr expr = p.expr();
         return new C_define_const(symbol, resultSort, expr);
     }
 

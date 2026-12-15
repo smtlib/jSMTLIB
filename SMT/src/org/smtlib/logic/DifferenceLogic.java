@@ -3,6 +3,7 @@ package org.smtlib.logic;
 import org.smtlib.Content;
 
 import java.util.Collection;
+import java.util.List;
 
 import org.smtlib.IExpr;
 import org.smtlib.ISort;
@@ -16,7 +17,8 @@ import org.smtlib.IExpr.ISymbol;
 /** Common base for the difference logics QF_IDL and QF_RDL. Their :language allows closed
  *  quantifier-free formulas built with the Core connectives over Bool atoms and restricted
  *  arithmetic atoms (op a b), where op is &lt;, &lt;=, &gt;, &gt;=, = or distinct. A subclass checks
- *  the shape of each arithmetic atom. */
+ *  the shape of each arithmetic atom. An n-ary distinct, which abbreviates its pairwise atoms, is allowed
+ *  when every pair is an atom; the logics' text does not settle this (#270). */
 public abstract class DifferenceLogic extends Logic {
 
     /** Creates the logic with the given name and the attributes of its definition. */
@@ -48,6 +50,13 @@ public abstract class DifferenceLogic extends Logic {
                 if (e.args().size() == 2 && (eq || Content.is(fcn, Utils.GE) || Content.is(fcn, Utils.GT)
                         || Content.is(fcn, Utils.LT) || Content.is(fcn, Utils.LE))) {
                     checkAtom(e, e.args().get(0), e.args().get(1));
+                    return null;
+                }
+                if (e.args().size() > 2 && Content.is(fcn, Utils.DISTINCT)) {
+                    List<IExpr> args = e.args();
+                    for (int i = 0; i < args.size(); i++) {
+                        for (int j = i + 1; j < args.size(); j++) checkAtom(e, args.get(i), args.get(j));
+                    }
                     return null;
                 }
                 throw restrictionError(e, "Invalid operation in " + kind() + " logic");

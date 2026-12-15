@@ -6,20 +6,19 @@ import java.util.List;
 
 import org.junit.Assert;
 import org.junit.Test;
-import org.smtlib.ICommand;
-import org.smtlib.IExpr;
 import org.smtlib.IResponse;
 import org.smtlib.ISolver;
 import org.smtlib.SMT;
 import org.smtlib.SolverProcess;
+import org.smtlib.solvers.Solver_cvc5;
 import org.smtlib.solvers.Solver_simplify;
 import org.smtlib.solvers.Solver_test;
 import org.smtlib.solvers.Solver_z3_4_3;
 
-/** A negative push/pop count can only come from the API (the parser reads numerals as
- *  non-negative). It is an illegal command, so it must produce an error response, never an
- *  exception (#177 item 6d). The local solvers report it themselves; z3-4.3, like the other
- *  process adapters, forwards it and returns the solver's own answer. */
+/** A negative push/pop count can only come from the API: SMT-LIB has no negative numerals, so
+ *  no INumeral is negative (LiteralLegalityApiTests) and only ISolver.push(int)/pop(int) can
+ *  receive one. Every solver answers it with an error response, without sending it to a solver
+ *  process (#174; #177 item 6d forwarded it). */
 public class NegativePushPopApiTests {
 
     private static void assertNegativeError(IResponse r) {
@@ -28,13 +27,9 @@ public class NegativePushPopApiTests {
     }
 
     private static void checkLocal(SMT.Configuration config, ISolver solver) {
-        IExpr.IFactory f = config.exprFactory;
-        ICommand.IFactory cf = config.commandFactory;
         Assert.assertTrue(solver.set_logic(null, "QF_UF").isOK());
         assertNegativeError(solver.push(-1));
         assertNegativeError(solver.pop(-1));
-        assertNegativeError(cf.push(f.numeral(-1)).execute(solver));
-        assertNegativeError(cf.pop(f.numeral(-1)).execute(solver));
     }
 
     @Test
@@ -58,20 +53,27 @@ public class NegativePushPopApiTests {
     }
 
     @Test
-    public void z3_4_3ForwardsToTheSolver() {
+    public void z3_4_3() {
         SMT.Configuration config = new SMT.Configuration();
         FakeSolverProcess fake = new FakeSolverProcess();
-        Solver_z3_4_3 solver = new Solver_z3_4_3(config, "z3") {
+        checkProcess(config, fake, new Solver_z3_4_3(config, "z3") {
             { solverProcess = fake; }
-        };
-        fake.reply = "success\n";
-        Assert.assertTrue(solver.set_logic(null, "QF_UF").isOK());
-        for (String cmd : new String[]{"push", "pop"}) {
-            fake.reply = "(error \"line 2 column 5: invalid " + cmd + " command\")\n";
-            IResponse r = cmd.equals("push") ? solver.push(-1) : solver.pop(-1);
-            Assert.assertTrue(r.isError());
-            Assert.assertTrue(fake.sent.get(fake.sent.size() - 1).startsWith("(" + cmd + " -1)"));
-        }
+        });
+    }
+
+    /** cvc5 stands for the adapters whose push/pop are AbstractSolver's */
+    @Test
+    public void cvc5() {
+        SMT.Configuration config = new SMT.Configuration();
+        FakeSolverProcess fake = new FakeSolverProcess();
+        checkProcess(config, fake, new Solver_cvc5(config, "cvc5") {
+            { solverProcess = fake; }
+        });
+    }
+
+    private static void checkProcess(SMT.Configuration config, FakeSolverProcess fake, ISolver solver) {
+        checkLocal(config, solver);
+        for (String c : fake.sent) Assert.assertFalse(c, c.startsWith("(push") || c.startsWith("(pop"));
     }
 
     /** Records each command and answers with the current canned reply, without a real process. */

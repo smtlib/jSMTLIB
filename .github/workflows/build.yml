@@ -263,6 +263,21 @@ jobs:
       run: |
         echo "### ⚠️ Tests failed on ${{ matrix.label }}" >> $GITHUB_STEP_SUMMARY
         echo "Review the **Test jSMTLIB** step above." >> $GITHUB_STEP_SUMMARY
+        # The failed tests, from the FAIL lines of junit-logs (#161)
+        logs=$(ls jSMTLIB/SMTTests/junit-logs/*.log 2>/dev/null || true)
+        if [ -n "$logs" ] && grep -q '^FAIL ' $logs; then
+          {
+            echo
+            echo "| Test | Failure |"
+            echo "|---|---|"
+            grep -h '^FAIL ' $logs | sed -e 's#^FAIL ##' -e 's#"[^"]*[/\\]SMTTests[/\\]#"#' | awk -v max=100 '
+              { i = index($0, "): "); t = substr($0, 1, i); m = substr($0, i + 3)
+                if (length(m) > 120) m = substr(m, 1, 120) "..."
+                gsub(/\|/, "\\|", t); gsub(/\|/, "\\|", m)
+                if (++n <= max) print "| `" t "` | " m " |" }
+              END { if (n > max) print "| ... | " n - max " more |" }'
+          } >> $GITHUB_STEP_SUMMARY
+        fi
         echo "::error::Tests failed on ${{ matrix.label }} — job is marked failed"
         exit 1
 

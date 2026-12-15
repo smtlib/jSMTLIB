@@ -76,7 +76,10 @@ public interface ISolver extends ISolverCommands {
      *  given as lines of that source */
     default void setSourceLine(int line) {}
 
-    /** Executes the command on this solver */
+    /** Executes the command on this solver. The solvers of jSMTLIB answer an error to a set-info
+     *  :smt-lib-version that is not the first command executed since the solver started or was reset
+     *  (comments aside), as the command line does for a script; a direct call of {@link #set_info} is not
+     *  checked. */
     default IResponse execute(ICommand command) {
         return command.execute(this);
     }

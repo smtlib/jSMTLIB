@@ -31,6 +31,13 @@ public class Pos implements IPos {
         this.source = s;
     }
 
+    /** The range from the start of first through the end of last, in first's source (its charEnd, like every
+     *  IPos's, is one past the last character); null if either is null */
+    public static /*@Nullable*/ IPos span(/*@Nullable*/ IPos first, /*@Nullable*/ IPos last) {
+        if (first == null || last == null) return null;
+        return new Pos(first.charStart(), last.charEnd(), first.source());
+    }
+
     /** The starting character, beginning from 0 */
     @Override
     public int charStart() { return charStart; }
@@ -53,12 +60,19 @@ public class Pos implements IPos {
         @Override
         public void setPos(IPos pos) { this.pos = pos; }
 
-        /** The node's own tokens and child nodes, in source order (see IPosable.sourceElements) */
-        protected /*@Nullable*/ java.util.List<Object> sourceElements;
+        /** The node's own tokens, in source order (see IPosable.sourceTokens) */
+        protected /*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> sourceTokens;
         @Override
-        public /*@Nullable*/ java.util.List<Object> sourceElements() { return sourceElements; }
+        public /*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> sourceTokens() { return sourceTokens; }
         @Override
-        public void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) { sourceElements = elements; }
+        public void setSourceTokens(/*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> tokens) { sourceTokens = tokens; }
+
+        /** See IPosable.givenTrivia */
+        protected /*@Nullable*/ String givenTrivia;
+        @Override
+        public /*@Nullable*/ String givenTrivia() { return givenTrivia; }
+        @Override
+        public void setGivenTrivia(/*@Nullable*/ String trivia) { givenTrivia = trivia; }
 
         /* Node equality is identity (#187), and these are final so that every node keeps it. Content equality
          * would need choices that differ by use: whether position, tokens and trivia count, whether |a| is a,

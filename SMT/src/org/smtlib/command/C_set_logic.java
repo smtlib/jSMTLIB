@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import org.smtlib.ICommand.Iset_logic;
@@ -35,7 +36,7 @@ public class C_set_logic extends Command implements Iset_logic {
     /** Constructs a command instance for the given logic name. */
     public C_set_logic(ISymbol logic) {
         super();
-        this.logicName = logic;
+        this.logicName = Require.nonNull(logic, "the logic");
     }
 
     /** Creates a command instance by parsing the S-expression concrete syntax */

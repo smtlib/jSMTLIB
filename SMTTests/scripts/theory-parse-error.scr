@@ -1,0 +1,9 @@
+##EXITCODE 1
+# A theory file that does not parse is reported by theory name; the message no longer names the
+# --logics directory, where the file may not have been found (#207).
+_tmpdir=$(mktemp -d)
+trap 'rm -rf "$_tmpdir"' EXIT
+printf '(logic QF_UNPARSED\n :smt-lib-version 2.6\n :theories (Unparsed)\n)\n' > "$_tmpdir/QF_UNPARSED.smt2"
+printf '(theory Unparsed\n :smt-lib-version 2.6\n :sorts ((Bool 0)\n' > "$_tmpdir/Unparsed.smt2"
+$SMT_CMD -L "$_tmpdir" --solver test --text "(set-logic QF_UNPARSED)" 2>&1 | sed "s|$_tmpdir|TMPDIR|g"
+exit ${PIPESTATUS[0]}

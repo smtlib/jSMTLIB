@@ -101,9 +101,9 @@ public class HandleRunTests {
             h.run("(set-logic QF_UF)", null, false, null);
             IExpr.IFactory f = session.exprs();
             ICommand.IFactory cf = session.commands();
-            RunResult r = h.run(List.of(cf.push(f.numeral(-1))), true, null);
+            RunResult r = h.run(List.of(cf.pop(f.numeral(5))), true, null);
             Assert.assertEquals(1, r.exitCode());
-            Assert.assertTrue(errors(r), errors(r).contains("A numeral may not be negative: -1"));
+            Assert.assertTrue(errors(r), errors(r).contains("The argument to a pop command is too large: 5"));
             r = h.run(List.of(cf.assertCommand(f.symbol("q"))), true, null);
             Assert.assertTrue(errors(r), errors(r).contains("Unknown constant symbol q"));
             java.util.ArrayList<ICommand> withNull = new java.util.ArrayList<>();

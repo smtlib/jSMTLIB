@@ -1,5 +1,2 @@
 success
-Input aborted
-success
-Input aborted
-success
+(error "Invalid token: (ASCII char 24 (decimal))")

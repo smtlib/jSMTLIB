@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -41,7 +42,7 @@ public class C_push extends Command implements Ipush {
     /** Constructs a command instance */
     //@ requires n.value().compareTo(BigInteger.ZERO) > 0;
     public C_push(INumeral n) {
-        numeral = n;
+        numeral = Require.nonNull(n, "the count");
         number = n.intValue(); 
     }
 

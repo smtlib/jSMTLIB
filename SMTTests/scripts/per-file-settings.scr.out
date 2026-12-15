@@ -1,0 +1,13 @@
+== two files
+success
+"f2"
+success
+success
+true
+"stdout"
+== f1.txt
+== -q: f2 starts with print-success false
+"f2"
+false
+"stdout"
+== f1.txt

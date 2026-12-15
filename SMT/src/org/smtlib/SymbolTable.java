@@ -108,7 +108,7 @@ public final class SymbolTable {
 
         /** The identifier */
         public IIdentifier name;
-        /** The Sort of the identifier */ // FIXME _ what about parameter names ?
+        /** The Sort of the identifier */
         public ISort.IFcnSort sort;
         /** Any attributes (null if none), e.g. :left-assoc */
         public /*@Nullable*/ List<IExpr.IAttribute<?>> attributes;
@@ -364,7 +364,6 @@ public final class SymbolTable {
             if (s != null) return s;
         }
 
-        // FIXME _ improve so this is not hard coded
         if (name instanceof IParameterizedIdentifier) {
             IParameterizedIdentifier pf = (IParameterizedIdentifier)name;
             if (bitVectorTheorySet && Content.same(Utils.BITVEC_SYM, pf.head())) {

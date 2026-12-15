@@ -19,38 +19,46 @@ import org.smtlib.sexpr.Parser;
 /** This is the interface to a parser for SMT-LIB.  The interface is independent
  * of the concrete syntax being used; a specific implementation of this interface
  * will implement a specific concrete syntax for the SMT-LIB abstract syntax.
+ *
+ * <p>Errors are handled in one of two ways, as in an SMT-LIB solver, which answers an error and goes on:
+ * <ul>
+ * <li>The <b>entry points</b> -- {@link #parseCommand()}, {@link #parseScript()}, {@link #parseExpr()},
+ * {@link #parseKeyword()}, {@link #parseAttributeValue()}, {@link #parseLogic()}, {@link #parseTheory()} and
+ * {@link #parseResponse(String)} -- never throw a ParserException. A parse error is reported once, through
+ * the configuration's log, and recorded as {@link #lastError()}; the method then returns null (an error
+ * command, for parseCommand, and an error response, for parseResponse).</li>
+ * <li>The other parse methods, and the lexical methods of ILexer, are <b>building blocks</b>, used by the
+ * parser itself and by a command's parse method (see the User Guide on adding a command). They throw a
+ * ParserException, which the entry point that called them reports.</li>
+ * </ul>
+ * An IOException, a failure to read the input, is not a parse error: every method passes it on.
  */
 public interface IParser extends ILexer {
-    // FIXME - where are errors logged? or are they in the ParserException
 
     /** Returns the configuration with which the parser was instantiated. */
     SMT.Configuration smt();
 
     /** Returns the most recent error, or null */
-    IResponse.IError lastError(); // FIXME - is this used?
+    IResponse.IError lastError();
 
     /** Returns true if the command most recently returned by parseCommand() had a syntax error
      *  that parsing recovered from; such a command is not sent to a solver */
     boolean commandHasError();
 
-    /** Returns true if one of the errors commandHasError() reports was an invalid character */
-    boolean commandHasLexicalError();
-
-    /** Parse an attribute (keyword with optional value), returning null with error messages
-     * if an error occurs.
-     */
+    /** Parses an attribute (keyword with optional value); a building block, which throws a ParserException
+     * if an error occurs */
     /*@Nullable*/IExpr.IAttribute<?> parseAttribute() throws IOException, ParserException;
 
-    /** Parses a value for an attribute, returning null with error messages if an error occurs */
-    /*@Nullable*/IAttributeValue parseAttributeValue() throws IOException, ParserException;
+    /** Parses a value for an attribute; an entry point, which reports an error and returns null */
+    /*@Nullable*/IAttributeValue parseAttributeValue() throws IOException;
 
-    /** Parses an SMT-LIB command, if the parser is looking at text representing
-     * a valid SMT-LIB command; returns null and logs errors if the text is not a
-     * valid command.
-     * @return the command or null
+    /** Parses the next SMT-LIB command. Input that is not a valid command is reported and returned as
+     * an ICommand.Ierror, which reprints the input but cannot be executed or
+     * canonically printed; a command that follows that input is returned by the next call.
+     * @return the command, an ErrorCommand, or null at the end of input
      * @throws java.io.IOException if an IO problem happened during parsing
      */
-    /*@Nullable*/ ICommand parseCommand() throws IOException, ParserException;
+    /*@Nullable*/ ICommand parseCommand() throws IOException;
 
     /** Parses an SMT-LIB command script.  The result is either a string literal or a 
      * parenthesized list of commands (which are parenthesized themselves); the string literal
@@ -61,59 +69,68 @@ public interface IParser extends ILexer {
      * and null is returned, with the parser advancing through a matching right parenthesis.
      * @return the parsed script
      * @throws java.io.IOException if an IO error occurs in reading input
-     * @throws ParserException if an unrecoverable error occurs in parsing tokens
      */
-    /*@Nullable*/ ICommand.IScript parseScript() throws IOException, ParserException;
+    /*@Nullable*/ ICommand.IScript parseScript() throws IOException;
 
-    /** Parses a term or formula; return null and log an error response if there is no term or formula */
-    /*@Nullable*/ IExpr parseExpr()  throws IOException, ParserException;
+    /** Parses a term or formula; an entry point, which reports an error and returns null if there is no
+     *  term or formula */
+    /*@Nullable*/ IExpr parseExpr()  throws IOException;
 
-    /** Parse an SMT-LIB symbol; return null and log an error response if there is no symbol */
+    /** Converts the text of a solver's reply into a response; text that is not SMT-LIB becomes an error
+     *  response. The solver adapters read every reply with the parser of the configured factory
+     *  ({@code smtConfig.smtFactory}), so a factory's parser must read SMT-LIB responses whatever concrete
+     *  syntax it reads for commands. */
+    IResponse parseResponse(String response) throws IOException;
+
+    /** Parses an SMT-LIB symbol; throws a ParserException if there is no symbol */
     /*@Nullable*/ IExpr.ISymbol parseSymbol()  throws IOException, ParserException;
 
-    /** Parse an SMT-LIB literal of any kind; return null and log an error response if there is no literal */
+    /** Parses an SMT-LIB literal of any kind; throws a ParserException if there is no literal */
     /*@Nullable*/ IExpr.ILiteral parseLiteral()  throws IOException, ParserException;
 
-    /** Parse an SMT-LIB numeral; return null and log an error response if there is no numeral */
+    /** Parses an SMT-LIB numeral; throws a ParserException if there is no numeral */
     /*@Nullable*/ IExpr.INumeral parseNumeral()  throws IOException, ParserException;
 
-    /** Parse an SMT-LIB decimal literal; return null and log an error response if there is no numeral */
+    /** Parses an SMT-LIB decimal literal; throws a ParserException if there is no decimal literal */
     /*@Nullable*/ IExpr.IDecimal parseDecimal()  throws IOException, ParserException;
 
-    /** Parse an SMT-LIB binary literal; return null and log an error response if there is no numeral */
+    /** Parses an SMT-LIB binary literal; throws a ParserException if there is no binary literal */
     /*@Nullable*/ IExpr.IBinaryLiteral parseBinary()  throws IOException, ParserException;
 
-    /** Parse an SMT-LIB hex literal; return null and log an error response if there is no numeral */
+    /** Parses an SMT-LIB hex literal; throws a ParserException if there is no hex literal */
     /*@Nullable*/ IExpr.IHexLiteral parseHex()  throws IOException, ParserException;
 
-    /** Parse an SMT-LIB string literal; return null and log an error response if there is no valid string literal */
+    /** Parses an SMT-LIB string literal; throws a ParserException if there is no valid string literal */
     /*@Nullable*/ IExpr.IStringLiteral parseStringLiteral()  throws IOException, ParserException;
 
-    /** Parse an SMT-LIB keyword; return null and log an error response if there is no valid keyword */
-    /*@Nullable*/ IExpr.IKeyword parseKeyword()  throws IOException, ParserException;
+    /** Parses an SMT-LIB keyword; an entry point, which reports an error and returns null if there is no
+     *  valid keyword (the token is then not consumed) */
+    /*@Nullable*/ IExpr.IKeyword parseKeyword()  throws IOException;
 
     /** Parses a qualified identifier (either a symbol, a parameterized identifier, or an as identifier)
-     * from the token stream, returning null (with logged error messages) if there is not one.
+     * from the token stream, throwing a ParserException if there is not one.
      */
     /*@Nullable*/ IQualifiedIdentifier parseQualifiedIdentifier() throws IOException, ParserException;
 
     /** Parses an identifier (either a symbol or a parameterized identifier)
-     * from the token stream, returning null (with logged error messages) if there is not one.
+     * from the token stream, throwing a ParserException if there is not one.
      */
     /*@Nullable*/ IIdentifier parseIdentifier() throws IOException, ParserException;
 
-    /** Parses a sort, returning null with error messages if a valid sort is not in the 
+    /** Parses a sort, throwing a ParserException if a valid sort is not in the 
      * next parser tokens.
      */
     /*@Nullable*/ ISort parseSort(List<ISort.IParameter> parameters) throws IOException, ParserException;
 
-    /** Parse an SMT-LIB logic; return null and log an error response if there is no valid logic definition */
-    /*@Nullable*/ ILogic parseLogic() throws IOException, ParserException;
+    /** Parses an SMT-LIB logic definition; an entry point, which reports an error and returns null if there is
+     *  no valid logic definition */
+    /*@Nullable*/ ILogic parseLogic() throws IOException;
 
-    /** Parse an SMT-LIB theory; return null and log an error response if there is no valid theory definition */
-    /*@Nullable*/ ITheory parseTheory() throws IOException, ParserException;
+    /** Parses an SMT-LIB theory definition; an entry point, which reports an error and returns null if there is
+     *  no valid theory definition */
+    /*@Nullable*/ ITheory parseTheory() throws IOException;
 
-    /** Parses a binding "(id expression)", returning null with error messages if an error occurs */
+    /** Parses a binding "(id expression)", throwing a ParserException if an error occurs */
     /*@Nullable*/ IBinding parseBinding() throws IOException, ParserException;
 
     /** Parses a datatype declaration */
@@ -128,13 +145,13 @@ public interface IParser extends ILexer {
     /** Parses a function declaration "(symbol (sorted_var*) sort)" used in define-funs-rec */
     /*@Nullable*/ IExpr.IFunctionDeclaration parseFunctionDeclaration() throws IOException, ParserException;
 
-    /** Parses a declaration "(id sort)", returning null with error messages if an error occurs */
+    /** Parses a declaration "(id sort)", throwing a ParserException if an error occurs */
     /*@Nullable*/ IDeclaration parseDeclaration() throws IOException, ParserException;
 
-    /** Parses a parenthesized sequence of let-bindings, returning null with error messages if an error occurs */
+    /** Parses a parenthesized sequence of let-bindings, throwing a ParserException if an error occurs */
     /*@Nullable*/ List<IBinding> parseBindings() throws IOException, ParserException;
 
-    /** Parses a parenthesized sequence of IDeclaration items, returning null with error messages if an error occurs */
+    /** Parses a parenthesized sequence of IDeclaration items, throwing a ParserException if an error occurs */
     /*@Nullable*/ List<IDeclaration> parseDeclarations() throws IOException, ParserException;
 
     /** The interface for the parser/printer factory */
@@ -184,7 +201,8 @@ public interface IParser extends ILexer {
     }
 
     /** An exception to be thrown if parsing is to be intentionally aborted (and restarted, ignoring
-     * any tokens since the last successful call to the parser. */
+     * any tokens since the last successful call to the parser). Nothing throws it at present: whether to
+     * delete it or provide an abort mechanism is #268. */
     public static class AbortInputException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
@@ -201,7 +219,7 @@ public interface IParser extends ILexer {
 
     /** Parses a parenthesized list of terms from the given parser. */
     public default List<IExpr> parseListTerms(Parser p) throws IOException, ParserException {
-        return p.parseList(p::parseExpr, "term", false);
+        return p.parseList(p::expr, "term", false);
     }
 
 }

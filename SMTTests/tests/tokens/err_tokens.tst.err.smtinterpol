@@ -34,7 +34,3 @@
 ^^^^^^^^^^^^^
 (assert , ) ; FIXME - in general change 'Invalid characters' erro rmessage to 'Invalid token'
         ^
-(declare-fun .123 () Bool)
-             ^^^^
-(declare-fun @asd () Bool)
-             ^^^^

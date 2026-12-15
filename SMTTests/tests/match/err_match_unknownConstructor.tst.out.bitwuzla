@@ -1,5 +1,0 @@
-success
-unsupported
-(error "Unexpected (non-SMT-LIB) response from bitwuzla: [error] <stdin>:4:19: invalid sort 'Color'
-")
-(error "The solver process has exited")

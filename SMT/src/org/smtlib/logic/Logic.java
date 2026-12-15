@@ -254,15 +254,16 @@ public abstract class Logic extends SMTExpr.Logic implements ILanguage {
         }
     }
 
-    /** True if the expression is a real constant: a numeral, a decimal, a negated real constant, or an
-     *  integer divided by a nonzero numeral. */
+    /** Whether expr is a coefficient as the real linear logics' :extensions define it: m, (- m), d, (- d), or
+     *  (/ c n) with c an integer coefficient and n a nonzero numeral. (- (/ 1 2)) is not one (#186). */
     public boolean isRealConst(IExpr expr) {
         if (expr instanceof IExpr.INumeral) return true;
         if (expr instanceof IExpr.IDecimal) return true;
         if (!(expr instanceof IExpr.IFcnExpr)) return false;
         IExpr.IFcnExpr f = (IExpr.IFcnExpr)expr;
         if (Content.is(f.head(), Utils.MINUS) && f.args().size() == 1) {
-            return isRealConst(f.args().get(0));
+            IExpr arg = f.args().get(0);
+            return arg instanceof IExpr.INumeral || arg instanceof IExpr.IDecimal;
         }
         if (Content.is(f.head(), Utils.SLASH) && f.args().size() == 2) {
             return isInteger(f.args().get(0)) && (f.args().get(1) instanceof IExpr.INumeral)

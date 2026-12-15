@@ -12,6 +12,7 @@ import java.util.List;
 import org.smtlib.IExpr.IDeclaration;
 import org.smtlib.IExpr.ISymbol;
 import org.smtlib.IPos.IPosable;
+import org.smtlib.sexpr.ISexpr;
 
 /** This interface represents the functionality for any class implementing an SMT-LIB term or formula.
  *  <p>
@@ -29,14 +30,16 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
 
 
     /** The interface defining the factory type for producing objects of various subtypes of IExpr;
-     * the IPos argument is an optional argument giving information about the textual position of an expression. */
+     * the IPos argument is an optional argument giving information about the textual position of an expression.
+     *  A value that no SMT-LIB literal can denote is not constructible: the literal methods throw
+     *  IllegalArgumentException for it (#174). */
     static public interface IFactory {
         /** Creates an INumeral object; the argument must be a string of digits. */
         INumeral numeral(String v);
         /** Creates an INumeral object; the argument must be non-negative. */
         //@ requires v >= 0;
         INumeral numeral(long v);
-        /** Creates an IDecimal object; the argument must be a string of digits with just one decimal point. */
+        /** Creates an IDecimal object from a non-negative java.math.BigDecimal string (e.g. 1.5, 5, 5E3); it prints with a decimal point. */
         IDecimal decimal(String v);
         /** Creates an IStringLiteral from a pure character string with no SMT-LIB escapes or enclosing quotes. */
         IStringLiteral unquotedString(String v);
@@ -135,7 +138,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents non-negative integers of arbitrary size. */
-    static public interface INumeral extends ILiteral, IIndex {
+    static public interface INumeral extends ILiteral, IIndex, ISexpr.IToken<BigInteger> {
         //@ ensures compareTo(BigInteger.ZERO) >= 0;
         /*@ pure */
         /** The numeral's value. */
@@ -153,7 +156,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     /** This interface represents non-negative decimal numbers of arbitrary size
      * (i.e. an arbitrary non-negative integer divided by an arbitrary non-negative power of ten).
      */
-    static public interface IDecimal extends ILiteral {
+    static public interface IDecimal extends ILiteral, ISexpr.IToken<BigDecimal> {
         //@ pure
         /** The decimal's value. */
         BigDecimal value();
@@ -162,7 +165,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     /** This interface represents SMT-LIB symbols; symbols that are the same name (e.g. {@code |a|} and
      *  {@code a}) have equal value() (see {@link Content#same(ISymbol, ISymbol)}).
      */
-    static public interface ISymbol extends IAttributeValue, IIdentifier, IIndex {
+    static public interface ISymbol extends IAttributeValue, IIdentifier, IIndex, ISexpr.IToken<String> {
         /** A String giving the canonical value of symbol. */
         //@ pure
         String value();
@@ -204,7 +207,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB attribute and infoflag names. */
-    static public interface IKeyword extends INode, IPosable {
+    static public interface IKeyword extends ISexpr.IToken<String> {
         /** A canonical representation of keyword key */
         //@ pure
         String value();
@@ -220,7 +223,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB binary literals */
-    static public interface IBinaryLiteral extends ILiteral, IIndex {
+    static public interface IBinaryLiteral extends ILiteral, IIndex, ISexpr.IToken<String> {
         /** Returns a canonical value of the binary literal: 0 and 1 digits from MSB to LSB */
         String value();
 
@@ -232,7 +235,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB hex literals */
-    static public interface IHexLiteral extends ILiteral, IIndex {
+    static public interface IHexLiteral extends ILiteral, IIndex, ISexpr.IToken<String> {
         /** Returns the hex digits as written, from most-significant to least-significant */
         String value(); 
 
@@ -244,7 +247,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
     }
 
     /** This interface represents SMT-LIB string literals */
-    static public interface IStringLiteral extends ILiteral {
+    static public interface IStringLiteral extends ILiteral, ISexpr.IToken<String> {
         /** Returns the value without enclosing quotes and without any escape sequences; there may be explicit new line (and other white space characters) */
         //@ pure
         String value();
@@ -429,7 +432,7 @@ public interface IExpr extends INode, IPosable, IAttributeValue {
 
     /** This interface represents an error, e.g. a parsing error that is part of a larger
      * expression.  Using an error expression as a sub-expression allows further error
-     * checking to be performed.
+     * checking to be performed. It is an error to type-check, print or execute one (#116).
      */
     static public interface IError extends IExpr {
         /** Returns an informational message about the error */

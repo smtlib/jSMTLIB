@@ -11,21 +11,10 @@ import java.util.*;
 
 import org.smtlib.ICommand.*;
 import org.smtlib.*;
-import org.smtlib.IResponse.IAssertionsResponse;
-import org.smtlib.IResponse.IAssignmentResponse;
-import org.smtlib.IResponse.IAttributeList;
-import org.smtlib.IResponse.IProofResponse;
-import org.smtlib.IResponse.IUnsatCoreResponse;
-import org.smtlib.IResponse.IValueResponse;
-import org.smtlib.ISort.IAbbreviation;
 import org.smtlib.ISort.IApplication;
-import org.smtlib.sexpr.ISexpr;
-import org.smtlib.ISort.IFamily;
 import org.smtlib.ISort.IFcnSort;
-import org.smtlib.ISort.IParameter;
 import org.smtlib.IExpr.*;
 import org.smtlib.IVisitor.VisitorException;
-import org.smtlib.SMT.Configuration.SMTLIB;
 
 // Note - simplify appears to have problems if the set of assertions pushed
 // via BG_PUSH are not consistent.  At least, it does not produce counterexample
@@ -150,7 +139,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse exit() {
         solverProcess.exit();
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Ended simplify ");
-        //process = null;
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#exit " + solverName());
         // Later commands answer that the process has exited (AbstractSolver.execute)
         return smtConfig.responseFactory.success();
@@ -164,6 +152,12 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     @Override
     public IResponse echo(IStringLiteral arg) {
         return arg;
+    }
+
+    /** Simplify does not read SMT-LIB text */
+    @Override
+    public IResponse raw(org.smtlib.ext.Iraw cmd) {
+        return smtConfig.responseFactory.unsupported();
     }
 
     /** Never pipelined: commands are executed here, not sent to a process */
@@ -199,8 +193,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 if (isGlobal()) globalAxioms = globalAxioms + " \n" + d;
                 else conjunction = conjunction + " \n" + d;
             }
-            //String s = solverProcess.sendAndListen("(BG_PUSH ",translatedSexpr," )\r\n");
-            //System.out.println("HEARD: " + s);
         } catch (VisitorException e) {
             return smtConfig.responseFactory.error(e.pos,e.getMessage());
         }
@@ -374,12 +366,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
         IResponse res;
         try {
-//            String s = solverProcess.sendAndListen("(BG_PUSH (EQ 0 0))\r\n");
-//            s = solverProcess.sendAndListen("(EQ 0 1)\r\n");
-//            if (s.contains("Valid.")) res = smtConfig.responseFactory.unsat();
-//            else if (s.contains("Invalid.")) res = smtConfig.responseFactory.sat();
-//            else res = smtConfig.responseFactory.unknown();
-
             String msg = "(NOT (AND TRUE " + globalAxioms + conjunction + "\n))\n";
             String s = solverProcess.sendAndListen(msg);
             // Simplify's two real error shapes, confirmed empirically against a live
@@ -409,8 +395,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             }
             else res = smtConfig.responseFactory.unknown();
             checkSatStatus = res;
-//            s = solverProcess.sendAndListen("(BG_POP)\r\n");
-
         } catch (IOException e) {
             res = sendFailure(e, smtConfig.responseFactory.error("Failed to check-sat"));
         }
@@ -548,8 +532,11 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (option.value().equals(Utils.PRODUCE_MODELS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_PROOFS)) return smtConfig.responseFactory.unsupported();
         if (option.value().equals(Utils.PRODUCE_UNSAT_CORES)) return smtConfig.responseFactory.unsupported();
-        // an option the configured version removed (e.g. :expand-definitions from 2.5) is unknown
-        if (smtConfig.utils.isRemovedOption(option.value())) return smtConfig.responseFactory.unsupported();
+        // an option that is not standard in the configured version (e.g. :expand-definitions from 2.5)
+        // is unsupported and changes nothing
+        if (!smtConfig.utils.defaults.containsKey(option.value()) || !smtConfig.utils.isOption(option.value())) {
+            return smtConfig.responseFactory.unsupported();
+        }
 
         return setOptionLocal(option,value);
     }
@@ -557,8 +544,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** Simplify has no get-option; answered from the values kept by set_option */
     @Override
     public IResponse get_option(IKeyword key) {
-        String option = key.value();
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
+        String option = Utils.currentOptionName(smtConfig, key.value());
         if (Utils.PRINT_SUCCESS.equals(option)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
         IAttributeValue value = Solver_test.optionValue(options, smtConfig.utils, option);
         if (value == null) return smtConfig.responseFactory.unsupported();
@@ -628,6 +614,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** See {@link Solver_test#get_value(IExpr...)}. */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         for (IExpr term: terms) {
             List<IResponse> errs = TypeChecker.checkTerm(symTable, term);
             if (!errs.isEmpty()) return errs.get(0);
@@ -854,7 +841,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a pop command is issued");
         }
-        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
+        if (number < 0) return negativeCount(number);
         if (assertionSetStack.size() <= number) {
             return smtConfig.responseFactory.error("The argument to a pop command is too large: " + number + " vs. a maximum of " + (assertionSetStack.size()-1));
         } else {
@@ -880,7 +867,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         if (logicSet == null) {
             return smtConfig.responseFactory.error("The logic must be set before a push command is issued");
         }
-        if (number < 0) return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
+        if (number < 0) return negativeCount(number);
         int n = number;
         while (--n >= 0) {
             assertionSetStack.add(0,new LinkedList<IExpr>());
@@ -910,13 +897,9 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     /** See {@link Solver_test#set_option(IKeyword,IAttributeValue)}. */
     private IResponse setOptionLocal(IKeyword key, IAttributeValue value) {
         String option = key.value();
-        if (Utils.PRINT_SUCCESS.equals(option)) {
-            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
-                return smtConfig.responseFactory.error(value.pos(), "The value of the " + option + " option must be 'true' or 'false'");
-            } else {
-                smtConfig.nosuccess = Content.is(value, Utils.FALSE);
-            }
-        }
+        String invalid = Utils.invalidOptionValue(key, value);
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        if (Utils.PRINT_SUCCESS.equals(option)) smtConfig.nosuccess = Content.is(value, Utils.FALSE);
         if (logicSet != null && !smtConfig.relax && Utils.startModeOptions.contains(option) && smtConfig.utils.isOption(option)) {
             return smtConfig.responseFactory.error("The value of the " + option + " option must be set before the set-logic command");
         }
@@ -936,8 +919,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the regular output " + e.getMessage());
             }
         }
-        if (Utils.INTERACTIVE_MODE.equals(option) && !smtConfig.isVersion(SMTLIB.V20)) option = Utils.PRODUCE_ASSERTIONS;
-        options.put(option,value);
+        options.put(Utils.currentOptionName(smtConfig, option),value);
         return smtConfig.responseFactory.success();
     }
 
@@ -946,11 +928,9 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     public IResponse set_info(IKeyword key, IAttributeValue value) {
         // set-info takes any attribute and does not affect get-info
         String invalid = Utils.invalidSetInfoValue(key, value);
-        if (invalid != null) return smtConfig.responseFactory.error(value.pos(), invalid);
-        if (!Utils.setInfoKeywords.contains(key.value())) {
-            smtConfig.log.logWarning(key.pos(), smtConfig.defaultPrinter.toString(key) + " is not a standard set-info attribute");
-        }
-        // nothing reads set-info values here; they are not options (#233)
+        if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
+        // nothing else reads set-info values here; they are not options (#233)
+        smtConfig.noteSetInfo(key, value);
         return smtConfig.responseFactory.success();
     }
 
@@ -1023,7 +1003,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     static final Set<String> reservedWords;
     static final Set<String> nonchainables;
     static {
-        // FIXME - this builds in the theories - we should abstract both the naming and the mappings for arbitrary arguments
         // Translations of SMT-LIB standard concrete names to Simplify names
         // Anything not here is considered to be uninterpreted and the
         // SMT-LIB name will be encoded into a unique Simplify name
@@ -1078,7 +1057,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
     static final Set<String> unsupportedIntOps = new HashSet<String>(Arrays.asList("div","mod","abs","**"));
 
     /** Translates SMT-LIB expressions into Simplify's syntax. */
-    static public class Translator implements IVisitor<String> {
+    static public class Translator implements IVisitor.IExprVisitor<String> {
         boolean isFormula = true;
         final private SMT.Configuration smtConfig;
         /** Under ALL, rejects what Simplify cannot decide (other logics already exclude it) */
@@ -1633,17 +1612,8 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
 
         @Override 
         public String visit(IBinding e) throws IVisitor.VisitorException {
-//            StringBuilder sb = new StringBuilder();
-//            sb.append(e.parameter().accept(this));
-//            return sb.toString();
             // Unreached: visit(ILet) translates its bindings' values itself
-            throw new VisitorException(e.pos(),"INTERNAL ERROR: a let binding translated outside its let");
-        }
-
-        @Override
-        public String visit(IAttribute<?> e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
+            throw IVisitor.internalError(e, "a let binding is translated only within its let");
         }
 
         @Override
@@ -1652,7 +1622,7 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             // as the name, defined in definitions. Other attributes (e.g. :pattern) are dropped.
             ISymbol name = null;
             for (IAttribute<?> a: e.attributes()) {
-                if (a.keyword().value().equals(":named")) name = (ISymbol)a.attrValue();
+                if (a.keyword().value().equals(Utils.NAMED)) name = (ISymbol)a.attrValue();
             }
             if (name == null) return e.expr().accept(this);
             ISort sort = e.expr().sort();
@@ -1668,13 +1638,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
 
         @Override
-        public String visit(org.smtlib.IResponse.IError e)
-                throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
         public String visit(IAsIdentifier e) throws VisitorException {
             // Simplify is unsorted, so (as c S) is just c; S says whether c is Bool
             if (!(e.head() instanceof ISymbol)) {
@@ -1682,120 +1645,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
             }
             checkSort(e.qualifier(), e.pos());
             return constant(e.headSymbol(), e.qualifier());
-        }
-
-        @Override
-        public String visit(IScript e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ICommand e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IFamily s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAbbreviation s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IApplication s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IFcnSort s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IParameter s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ILogic s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ITheory s) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAssertionsResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAssignmentResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IProofResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IValueResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IUnsatCoreResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(IAttributeList e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ISexpr.ISeq e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
-        }
-
-        @Override
-        public String visit(ISexpr.IToken<?> e) throws VisitorException {
-            // TODO Auto-generated method stub
-            return null;
         }
 
         @Override
@@ -1817,18 +1666,6 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         public String visit(IExpr.IPattern e) throws VisitorException {
             throw unsupported(e.pos(), "datatypes");
         }
-
-
-//        @Override
-//        public String visit(IScript e) throws IVisitor.VisitorException {
-//            throw new VisitorException(e,"Did not expect a Script in an expression to be translated");
-//        }
-
-//        @Override
-//        public String visit(IResponse e) throws IVisitor.VisitorException {
-//            throw new VisitorException(e,"Did not expect a IResponse in an expression to be translated");
-//        }
-//        
     }
 
 

@@ -36,7 +36,7 @@ public class TreeVisitorCoverageTest {
         "; a leading comment -- trivia of the next token, not a command\n" +
         "(set-info :smt-lib-version 2.7)\n" +
         "(set-option :produce-models true)\n" +
-        "(set-info :custom-attr (a b c))\n" + // generic sexpr-valued attribute -> ISexpr.ISeq/IToken
+        "(set-info :custom-attr (a b c))\n" + // generic sexpr-valued attribute -> ISexpr.ISeq of typed leaves
         "(set-logic ALL)\n" +
 
         "(declare-sort S 0)\n" +

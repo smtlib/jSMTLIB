@@ -1,4 +1,4 @@
-; Ctrl-X discards the partial command before it (no crash, also between commands); the next command runs
+; Ctrl-X is an invalid character, like any other control character: a lexical error ends the run
 (set-logic QF_UF)
 (push
 

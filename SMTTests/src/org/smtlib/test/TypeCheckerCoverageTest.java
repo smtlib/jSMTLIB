@@ -55,6 +55,30 @@ public class TypeCheckerCoverageTest {
                 && ((IResponse.IError)r).errorMsg().equals("The expression contains an error node: bad"));
     }
 
+    /** An error node is an error (#116) */
+    @Test
+    public void errorNodeIsError() {
+        Assert.assertTrue(config.exprFactory.error("bad").isError());
+    }
+
+    /** An error node has no SMT-LIB text, so Printer (and the solver translators that extend it) refuse it
+     *  rather than write (error "...") to a solver (#116) */
+    @Test
+    public void errorNodeIsNotPrinted() {
+        IExpr eq = config.exprFactory.fcn(config.exprFactory.symbol("="),
+                config.exprFactory.error("bad"), config.exprFactory.numeral(1));
+        try {
+            org.smtlib.sexpr.Printer.write(config, new java.io.StringWriter(), eq);
+            Assert.fail("printed an error node");
+        } catch (org.smtlib.IVisitor.VisitorException e) {
+            Assert.assertEquals("An error node has no SMT-LIB text: bad", e.getMessage());
+        }
+        // As a String, the failure is still an S-expression
+        Assert.assertEquals("(:error \"An error node has no SMT-LIB text: bad\")", config.defaultPrinter.toString(eq));
+        Assert.assertEquals("(:error \"An error node has no SMT-LIB text: bad\")",
+                org.smtlib.solvers.Printer.write(config, eq));
+    }
+
     @Test
     public void fcnSortAsSort() throws Exception {
         ISort.IFcnSort fcnSort = config.sortFactory.createFcnSort(

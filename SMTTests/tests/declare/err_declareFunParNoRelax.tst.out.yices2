@@ -1,2 +1,2 @@
 success
-(error "at line 3, column 17: undefined sort: A")
+(error "at line 3, column 17: syntax error: <symbol> expected")

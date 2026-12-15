@@ -434,6 +434,7 @@ public class Solver_bitwuzla extends AbstractSolver implements ISolver {
      *  Bitwuzla also answers it in assert mode, after a declare or define following the check. */
     @Override
     public IResponse get_value(IExpr... terms) {
+        if (terms.length == 0) return noTerms();
         IResponse unchanged = requireNoChangeSinceCheck("get-value", ANSWERED_AFTER);
         if (unchanged != null) return unchanged;
         if (optionOn(Utils.PRODUCE_MODELS)) {

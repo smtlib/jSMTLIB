@@ -1,0 +1,11 @@
+== version from the script, forgotten at reset
+success
+success
+success
+success
+== version from the first command after the reset
+success
+success
+success
+success
+(error "The define-const command requires SMT-LIB V2.7 or later")

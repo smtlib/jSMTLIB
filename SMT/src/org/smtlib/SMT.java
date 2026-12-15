@@ -58,7 +58,7 @@ public class SMT {
      * settings); it also holds factory objects that are used to create objects for the particular
      * concrete syntax being used; it also holds a few internal state values
      */
-    static public class Configuration implements Cloneable, IConfiguration { // FIXME - make cloneable?
+    static public class Configuration implements Cloneable, IConfiguration {
         /* If you want to add an option to the configuration:
          * - add a field here
          * - edit the copy constructor
@@ -146,14 +146,7 @@ public class SMT {
          *  that is, letters, digits and the characters {@code ~!@$%^&*_-+=<>.?/}, not starting with a digit
          *  and not a reserved word. The standard's example :56 contradicts this (#185). */
         public boolean isOKKeyword(String value) {
-            if (value.length() < 2 || value.charAt(0) != ':') return false;
-            if (Character.isDigit(value.charAt(1)) || isReservedWord(value.substring(1))) return false;
-            for (int i = 1; i < value.length(); i++) {
-                char c = value.charAt(i);
-                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                        || "~!@$%^&*_-+=<>.?/".indexOf(c) >= 0)) return false;
-            }
-            return true;
+            return org.smtlib.impl.SMTExpr.Keyword.isSimpleKeyword(value) && !isReservedWord(value.substring(1));
         }
 
         /** True if the string, as the (unescaped) value of a string literal, is legal in the configured
@@ -189,6 +182,18 @@ public class SMT {
             @Override public String toString() { return id; }
             /** Returns the SMTLIB constant whose id equals the given string, or null if none matches. */
             public static SMTLIB find(String id) { for (SMTLIB e: SMTLIB.values()) { if (e.id.equals(id)) return e; } return null; }
+        }
+
+        /** After a solver accepts {@code (set-info :smt-lib-version v)}: makes v the configured version; an unknown
+         *  version is warned about and the newest is used. Other set-info attributes change nothing. */
+        public void noteSetInfo(IKeyword key, IAttributeValue value) {
+            if (!Content.same(Utils.SMTLIB_VERSION, key) || !(value instanceof IExpr.IDecimal)) return;
+            String v = value.toString();
+            smtlib = SMTLIB.find("V" + v);
+            if (smtlib == null) {
+                SMTLIB[] all = SMTLIB.values();
+                log.logWarning(value.pos(), "SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length-1]);
+            }
         }
 
         /** Returns the configured version, defaulting to the highest declared version when smtlib is null or unrecognized. */
@@ -236,15 +241,42 @@ public class SMT {
         /** True if the application is to echo commands as it executes them; only applies in interactiveMode mode */
         public boolean echo = false;
 
-        /** If true (--print), each command is parsed and type-checked, without a solver process, and printed
-         *  with the default printer in place of its response */
-        public boolean print = false;
+        /** How --print prints the input, which it parses and type-checks without a solver process,
+         *  printing each command in place of its response */
+        public enum PrintMode {
+            /** canonical, by the default printer: single spacing, one command per line, no comments */ PRETTY,
+            /** exactly as in the source: all white space and comments */ ALL,
+            /** from the source, single-spaced, with comments */ COMMENTS,
+            /** from the source, single-spaced, without comments */ NOTRIVIA;
+
+            /** The mode's command-line word */
+            public String word() { return name().toLowerCase(java.util.Locale.ROOT); }
+        }
+
+        /** The --print mode, or null if commands are executed */
+        public /*@Nullable*/ PrintMode print = null;
+
+        /** The line width for --print comments and notrivia; 0 means unlimited */
+        public int printWidth = org.smtlib.sexpr.SourcePrinter.DEFAULT_WIDTH;
+
+        /** The indentation step for --print comments and notrivia */
+        public int printIndent = org.smtlib.sexpr.SourcePrinter.DEFAULT_INDENT;
 
         /** If true, commands are sent to the solver without waiting for each response where that is
          *  possible (AbstractSolver.sendPipelined), and the responses are read as they arrive: by the
          *  command-line tool for file or --text input (--pipeline), and by IScript.execute
          *  (AbstractSolver.executePipelined) */
         public boolean pipeline = false;
+
+        /** If true, each command is checked as the test solver checks it -- TypeChecker.validate, then a
+         *  test solver run alongside (TypecheckShadow) -- before it goes to a real solver (--typecheck);
+         *  the test solver's commands are always checked (#264) */
+        public boolean typecheck = false;
+
+        /** Whether commands for the given solver are checked by TypeChecker.validate before they are sent */
+        public boolean validates(ISolver solver) {
+            return typecheck || solver instanceof org.smtlib.solvers.Solver_test;
+        }
 
         /** The solver to use */
         /*@Nullable*/ public String solvername = null;
@@ -259,7 +291,8 @@ public class SMT {
         /** The file to which to write the communication, for debugging or reference; null means default */
         /*@Nullable*/ public String logfile = null;
 
-        /** The files of SMT-LIB commands to process; if null or empty then the standard input is used */ // FIXME -- are these processed as if concateneated or with intervening reset
+        /** The files of SMT-LIB commands to process; if null or empty then the standard input is used.
+         *  Each file is processed separately, with its own solver, starting from the command-line settings. */
         /*@Nullable*/ public List<String> files = new LinkedList<String>();
 
         /** A string containing the SMT-LIB commands to use; if null the given file is used; if non-null
@@ -295,8 +328,6 @@ public class SMT {
             }
             return null;
         }
-
-        // FIXME - review the use of out/diag/log/stdout/stderr
 
         /** If non-null, the file name (or 'stdout'/'stderr') to use for regular output. */
         /*@Nullable*/ public String out = null;
@@ -380,16 +411,18 @@ public class SMT {
         /** Initial capacity in characters for the input reader's internal buffer. */
         public int initialInputBufferSize = 1000000;
 
-        /** Holds a mapping from command name to the class implementing the command */
+        /** Maps a command name to the class implementing the command: the commands a user of the
+         *  library registers (see the User Guide on adding a command), and those the default
+         *  commandFinder has already found. The default commandFinder consults it first, with or
+         *  without --relax. */
         public Map<String,Class<? extends ICommand>> commands = new HashMap<String,Class<? extends ICommand>>();
-        /** A class that implements ICommandFinder, whose one method returns the class 
-         * object of the class that implements a command with a given name; the algorithm to
-         * identify the command class first looks for an entry in the command map above and
-         * otherwise uses this default: replace each - in the command name by _, and append 
-         * the resulting string to the elements of 'commandExtensionPrefixes', looking for
-         * the first such class that exists;  if relax is false (strict SMT-LIB) then
-         * the commands map and all but the initial entry of commandExtensionPrefixes are 
-         * ignored. 
+        /** Returns the class implementing the command of a given name, or null if there is none.
+         * The default looks first in the commands map above; otherwise it replaces each - in the
+         * name by _ and appends the result to each element of commandExtensionPrefixes (with
+         * --relax) or of strictCommandExtensionPrefixes (without), using the first such class that
+         * exists, which it adds to the commands map. Because that map is kept, a command found
+         * with --relax is found later without it: a command meant only for --relax checks relax
+         * in its own parse method, as those of org.smtlib.ext do.
          */
         public /*@Nullable*/ ICommand.IFinder commandFinder = new ICommand.IFinder() {
             @Override
@@ -408,7 +441,7 @@ public class SMT {
                             log.logDiag("Command " + className + " is supposed to inherit from " + ICommand.class);
                             continue;
                         }
-                        @SuppressWarnings("unchecked") // FIXME - do better on checking typing
+                        @SuppressWarnings("unchecked")
                         Class<? extends ICommand> cl = (Class<? extends ICommand>)clazzz; // Check for this - implementation may be wrong
                         commands.put(name, cl);
                         return cl;
@@ -423,7 +456,6 @@ public class SMT {
 
         // These should not be set by the user - they hold internal state - they are public because
         // they need to be seen in other packages of this tool
-        // FIXME - can this internal state be removed from the configuration
 
 
         /** This variable records whether we are reading from standard input,
@@ -438,8 +470,14 @@ public class SMT {
 
         /** If true, the parser gives each node of a parsed command its own tokens and child nodes, and
          *  keeps input that does not parse in an ErrorCommand, so the input can be reprinted exactly
-         *  (sexpr.SourcePrinter, #92); each token's leading white space and comments are kept either way */
-        public boolean sourceTokens = true;
+         *  (sexpr.SourcePrinter, #92); each token's leading white space and comments are kept either way.
+         *  Off by default, as it costs memory; the command-line tool sets it for --print */
+        public boolean sourceTokens = false;
+
+        /** If true (the LSP sets it), a line inside a command that begins with '(' and a command name
+         *  starts a new command, and the unfinished command is reported as not closed (#263). Not
+         *  SMT-LIB's reading, in which (check-sat) is also a term, so off by default. */
+        public boolean recoverAtCommandStart = false;
 
         /** Reports a properties file that exists but could not be read; reading goes on without it */
         private void reportPropertiesError(String path, Exception e) {
@@ -644,11 +682,15 @@ public class SMT {
         return ret;
     }
 
+    /** The SMT-LIB version when exec() began, before any script set one; restored for each file and at each reset */
+    private /*@Nullable*/ SMT.Configuration.SMTLIB smtlibAtStart = null;
+
     /** The last check-sat status seen during execution; null if no check-sat has been executed yet. */
     public /*@Nullable*/ IResponse checkSatStatus = null;
 
     /** Executes, presuming all options (e.g. from the command-line) are set in the configuration object */
     public int exec() {
+        smtlibAtStart = smtConfig.smtlib;
         try {
             int retcode = 0;
             IParser p;
@@ -665,7 +707,7 @@ public class SMT {
                 // the name of the edited file, so that any error messages can be directed back
                 // to the correct editor.
                 src = smtConfig.smtFactory.createSource(new CharSequenceReader(rdr,100000,0,2),
-                        (smtConfig.files == null || smtConfig.files.isEmpty())? null : smtConfig.files.get(0)); // FIXME - use factory
+                        (smtConfig.files == null || smtConfig.files.isEmpty())? null : smtConfig.files.get(0));
                 p = smtConfig.smtFactory.createParser(smtConfig,src);
                 pipelineInput = true;
                 return doParser(p);
@@ -686,7 +728,13 @@ public class SMT {
                 // Otherwise, iterate over all the files
                 smtConfig.interactive = false;
                 boolean stdinRead = false;
+                // the settings a file's set-option or set-info may change, restored for each file
+                boolean nosuccess = smtConfig.nosuccess;
+                PrintStream out = smtConfig.log.getOut(), diag = smtConfig.log.getDiag();
                 for (String file: smtConfig.files) {
+                    smtConfig.nosuccess = nosuccess;
+                    smtConfig.log.setChannels(out, diag);
+                    smtConfig.smtlib = smtlibAtStart;
                     try {
                         // "-" reads standard input as a file (#138); only its first mention reads anything
                         boolean stdin = file.equals("-");
@@ -743,10 +791,10 @@ public class SMT {
     /** The handle on the solver in use, through which commands run (#255); null if none */
     private /*@Nullable*/ SolverHandleImpl handle = null;
 
-    /** Ctrl-X typed on standard input aborts the current command: one being read is discarded by
-     *  the lexer (so the character is passed on); one being executed is interrupted here, after
-     *  printing the main thread's stack (useful if something loops). Then the next command is read.
-     *  Returns standard input with the Ctrl-X watched for. */
+    /** Ctrl-X typed on standard input while a command is executing interrupts it, after printing the
+     *  main thread's stack (useful if something loops); then the next command is read. At other times
+     *  the character is passed on, and the lexer reports it as an invalid character. Returns standard
+     *  input with the Ctrl-X watched for. */
     private InputStream watchForCtrlX(InputStream in) {
         PipedInputStream pin = new PipedInputStream(1 << 16);
         PipedOutputStream pout;
@@ -802,6 +850,12 @@ public class SMT {
     /** The response from the most recently executed command; used to export results in interactive mode. */
     public IResponse lastResponse = null;
 
+    /** Called for a command that is not executed: one that did not parse (as the ErrorCommand holding
+     *  the input read for it), had a syntax error, or failed validation. Does nothing here; the language
+     *  server declares the name of a failed declaration from it (#262). */
+    protected void commandFailed(ICommand failed) {
+    }
+
     /** Executes the parser's commands with a newly started solver, which is ended before returning */
     protected int doParser(IParser p) {
         if (solver != null) {
@@ -810,7 +864,7 @@ public class SMT {
         }
         solver = startSolver(smtConfig, smtConfig.solvername, smtConfig.executable);
         if (solver == null) return 1;
-        return runCommands(new CommandSource.Parsed(smtConfig, p));
+        return runCommands(new CommandSource.Parsed(p));
     }
 
     /** Executes the commands on a newly started solver through the handle's command loop (#255), stopping at
@@ -822,21 +876,90 @@ public class SMT {
         }
         SolverHandle.CommandListener printer = new SolverHandle.CommandListener() {
             @Override public void executed(ICommand command, IResponse result) {
-                if (smtConfig.print && !result.isError()) {
-                    smtConfig.log.logOut(smtConfig.defaultPrinter.toString(command).stripTrailing());
-                } else {
-                    report(command, result);
+                if (smtConfig.print != null && !result.isError()) {
+                    printCommand(command);
+                } else if (report(command, result)) {
+                    if (smtConfig.print != null && smtConfig.print != Configuration.PrintMode.PRETTY) {
+                        sourcePrinter().skip(command);
+                    }
                 }
                 lastResponse = result;
             }
+            @Override public void rejected(/*@Nullable*/ ICommand command, IResponse.IError error) {
+                if (command == null) return;
+                // Input that did not parse: the parser has reported it; --print prints it
+                if (command instanceof ICommand.Ierror && smtConfig.print != null) printCommand(command);
+                commandFailed(command);
+            }
         };
         RunResult r = handle.run(p, smtConfig.abort, smtConfig.pipeline && pipelineInput, printer);
+        List<RunResult.Executed> ran = r.executed();
+        boolean scriptExited = !ran.isEmpty() && ran.get(ran.size() - 1).command() instanceof ICommand.Iexit;
+        if (smtConfig.print != null && !scriptExited) {
+            try {
+                printEnd(p.endText());
+            } catch (IOException | ParserException e) {
+                error("Exception reading the end of the input: " + e);
+            }
+        }
         checkSatStatus = solver.checkSatStatus();
         solver.forceExit();  // Just in case the solver was not explicitly exited
         solver = null;
         handle = null;
         if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Exiting program");
         return r.exitCode();
+    }
+
+    /** With --print, prints the command as the mode says: canonically, or from its source by one printer for the
+     *  whole script */
+    private void printCommand(ICommand command) {
+        if (smtConfig.print == Configuration.PrintMode.PRETTY) {
+            if (command instanceof ICommand.Icomment) return; // no comments
+            // input that did not parse has no canonical form: it is printed from its tokens, on one line
+            smtConfig.log.logOut(command instanceof ICommand.Ierror
+                    ? org.smtlib.sexpr.SourcePrinter.write(smtConfig, command, org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA, 0)
+                    : smtConfig.defaultPrinter.toString(command).stripTrailing());
+            return;
+        }
+        try {
+            sourcePrinter().print(command);
+        } catch (IVisitor.VisitorException e) {
+            throw new InternalException("Failed to print a command: " + e.getMessage());
+        }
+        flushPrinted();
+    }
+
+    /** With --print, prints the text after the last command as the mode keeps it */
+    private void printEnd(String text) {
+        if (smtConfig.print == Configuration.PrintMode.PRETTY) return;
+        try {
+            sourcePrinter().printEnd(text);
+        } catch (IVisitor.VisitorException e) {
+            throw new InternalException("Failed to print the end of the script: " + e.getMessage());
+        }
+        flushPrinted();
+    }
+
+    /** With --print from the source, the printer and what it has printed but not yet logged */
+    private /*@Nullable*/ org.smtlib.sexpr.SourcePrinter printer;
+    private final StringWriter printed = new StringWriter();
+
+    private org.smtlib.sexpr.SourcePrinter sourcePrinter() {
+        if (printer == null) {
+            org.smtlib.sexpr.SourcePrinter.Trivia trivia = switch (smtConfig.print) {
+                case ALL -> org.smtlib.sexpr.SourcePrinter.Trivia.ALL;
+                case COMMENTS -> org.smtlib.sexpr.SourcePrinter.Trivia.COMMENTS;
+                default -> org.smtlib.sexpr.SourcePrinter.Trivia.NOTRIVIA;
+            };
+            printer = new org.smtlib.sexpr.SourcePrinter(smtConfig, printed, true, trivia, smtConfig.printWidth,
+                    smtConfig.printIndent);
+        }
+        return printer;
+    }
+
+    private void flushPrinted() {
+        smtConfig.log.logOutNoln(printed.toString());
+        printed.getBuffer().setLength(0);
     }
 
     /** Prints a command's response: an error with its location, 'success' unless suppressed, or
@@ -854,9 +977,9 @@ public class SMT {
             }
             smtConfig.log.logError(eresult);
             return true;
-        } else if (result.toString().equals("success")) {  // FIXME need a better way to do this
+        } else if (result.isSuccess()) {
             if (!smtConfig.nosuccess) smtConfig.log.logOut(result);
-        } else if (!result.toString().isEmpty()) { // FIXME - is there a more abstract way to do this?
+        } else if (!result.isEmpty()) {
             smtConfig.log.logOut(result);
         }
         return false;
@@ -975,7 +1098,16 @@ public class SMT {
             } else if ("--echo".equals(s)) {
                 options.echo = true;
             } else if ("--print".equals(s)) {
-                options.print = true;
+                options.print = Configuration.PrintMode.PRETTY;
+                // the settings are optional, so a following argument is taken as them only if it looks like them
+                if (i < args.length && isPrintSettings(args[i])) {
+                    String msg = setPrintSettings(options, args[i++]);
+                    if (msg != null) {
+                        error(msg);
+                        usage();
+                        return 1;
+                    }
+                }
             } else if ("--nosuccess".equals(s) || "-q".equals(s)) {
                 options.nosuccess = true;
             } else if ("--abort".equals(s)) {
@@ -984,6 +1116,10 @@ public class SMT {
                 options.pipeline = true;
             } else if ("--no-pipeline".equals(s)) {
                 options.pipeline = false;
+            } else if ("--typecheck".equals(s)) {
+                options.typecheck = true;
+            } else if ("--no-typecheck".equals(s)) {
+                options.typecheck = false;
             } else if ("--relax".equals(s) || "-r".equals(s)) {
                 options.relax = true;
             } else if ("--testing".equals(s)) {
@@ -1113,7 +1249,8 @@ public class SMT {
             options.setOptions.add(so);
         }
 
-        if (options.print) {
+        if (options.print != null) {
+            options.sourceTokens = true;
             // type-checked by the test solver, which needs no process
             options.solvername = Utils.TEST_SOLVER;
             options.executable = null;
@@ -1319,7 +1456,8 @@ public class SMT {
         /** a file or directory */ PATH,
         /** a solver name */ SOLVER,
         /** an SMT-LIB option: a keyword and a value */ SMTLIB_OPTION,
-        /** a file name, or stdout or stderr */ CHANNEL
+        /** a file name, or stdout or stderr */ CHANNEL,
+        /** optional settings: comma-separated words and name=value items, as its argument lists */ SETTINGS
     }
 
     /**
@@ -1385,9 +1523,16 @@ public class SMT {
                 List.of("seed for the solver's random number generator, if it has one (0, the default, sets none)")),
         new Option("--echo", null, OptionKind.FLAG, false, null, c -> c.echo,
                 List.of("if enabled, commands are echoed to diagnostic output when successfully parsed")),
-        new Option("--print", null, OptionKind.FLAG, false, null, c -> c.print,
-                List.of("if enabled, each command is parsed, type-checked and printed with the default printer,",
-                "in place of its response; no solver is started (--solver, --exec and --pipeline are ignored)")),
+        new Option("--print", null, OptionKind.SETTINGS, false, "[pretty|all|comments|notrivia][,width=N][,indent=N]",
+                c -> c.print == null ? null : c.print.word() + (c.printWidth == org.smtlib.sexpr.SourcePrinter.DEFAULT_WIDTH ? "" : ",width=" + c.printWidth)
+                        + (c.printIndent == org.smtlib.sexpr.SourcePrinter.DEFAULT_INDENT ? "" : ",indent=" + c.printIndent),
+                List.of("if enabled, commands are printed, not executed:",
+                "each is type-checked and printed in place of its response, or reported if it has a type error;",
+                "input that does not parse is reported, then printed;",
+                "no solver is started (--solver, --exec and --pipeline are ignored);",
+                "pretty (the default): canonical, one command per line, no comments; all: exactly as in the source;",
+                "comments: from the source, single-spaced, with comments; notrivia: likewise, without comments;",
+                "width (default 120, 0 for unlimited) and indent (default 2) apply to comments and notrivia")),
         new Option("--abort", null, OptionKind.FLAG, false, null, c -> c.abort,
                 List.of("if enabled, an error causes immediate exit (on interactive standard input, the rest of its line is skipped)")),
         new Option("--pipeline", null, OptionKind.FLAG, false, null, c -> c.pipeline,
@@ -1395,6 +1540,11 @@ public class SMT {
                 "waiting for each response where possible; the output is the same")),
         new Option("--no-pipeline", null, OptionKind.FLAG, false, null, c -> !c.pipeline,
                 List.of("each command waits for its response before the next is sent (the default)")),
+        new Option("--typecheck", null, OptionKind.FLAG, false, null, c -> c.typecheck,
+                List.of("if enabled, jSMTLIB checks each command as the test solver does (well-formedness for the chosen",
+                "SMT-LIB version, and sorts) before a real solver gets it; a command it rejects is reported and not sent")),
+        new Option("--no-typecheck", null, OptionKind.FLAG, false, null, c -> !c.typecheck,
+                List.of("commands go to a real solver unchecked, and it reports their errors (the default)")),
         new Option("--noshow", null, OptionKind.FLAG, false, null, c -> c.noshow,
                 List.of("if enabled, the location of an error or warning is not shown")),
         new Option("--nosuccess", "-q", OptionKind.FLAG, false, null, c -> c.nosuccess,
@@ -1409,6 +1559,56 @@ public class SMT {
     /** The command-line options, in the order --help lists them */
     public static List<Option> options() {
         return OPTIONS;
+    }
+
+    /** Whether the argument is --print's settings: one of its items is a mode or a width or indent setting */
+    private static boolean isPrintSettings(String arg) {
+        for (String item : arg.split(",", -1)) {
+            if (item.startsWith("width=") || item.startsWith("indent=")) return true;
+            for (Configuration.PrintMode m : Configuration.PrintMode.values()) {
+                if (m.word().equals(item)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Sets the configuration from --print's settings; returns an error message, or null if they are valid */
+    private static /*@Nullable*/ String setPrintSettings(Configuration options, String arg) {
+        boolean mode = false;
+        boolean width = false;
+        boolean indent = false;
+        for (String item : arg.split(",", -1)) {
+            Configuration.PrintMode m = null;
+            for (Configuration.PrintMode pm : Configuration.PrintMode.values()) {
+                if (pm.word().equals(item)) m = pm;
+            }
+            if (m != null) {
+                if (mode) return "The --print option has more than one mode: " + arg;
+                mode = true;
+                options.print = m;
+            } else if (item.startsWith("width=") || item.startsWith("indent=")) {
+                boolean isWidth = item.startsWith("width=");
+                String name = isWidth ? "width" : "indent";
+                if (isWidth ? width : indent) return "The --print option sets " + name + " more than once: " + arg;
+                int n;
+                try {
+                    n = Integer.parseInt(item.substring(name.length() + 1));
+                } catch (NumberFormatException e) {
+                    n = -1;
+                }
+                if (n < 0) return "The --print " + name + " must be a non-negative integer: " + item;
+                if (isWidth) {
+                    width = true;
+                    options.printWidth = n;
+                } else {
+                    indent = true;
+                    options.printIndent = n;
+                }
+            } else {
+                return "Unknown --print setting '" + item + "' in " + arg;
+            }
+        }
+        return null;
     }
 
     /** Prints a summary of the command-line arguments */
@@ -1432,7 +1632,7 @@ public class SMT {
         out.println("    using the command: java -jar jSMTLIB.jar ");
         out.println("The command-line arguments are typical options and files.");
         out.println("If no files are present, commands are read from standard input");
-        out.println("    until a control-D is read, indicating end of input.");
+        out.println("    until the end of input (control-D in a Unix terminal).");
         out.println("If files are listed on the command-line they are processed");
         out.println("    after all options are read and in the order the files are listed.");
         out.println("A file named - is standard input, read as a file: no prompts, and pipelined");

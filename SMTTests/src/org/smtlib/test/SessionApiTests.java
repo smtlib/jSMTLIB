@@ -152,6 +152,55 @@ public class SessionApiTests {
         Assert.assertTrue(session.handles().isEmpty());
     }
 
+    // :smt-lib-version and settings (#207); define-const is new in 2.7
+
+    private static void assertNeeds27(RunResult r) {
+        Assert.assertEquals(r.errors().toString(), 1, r.errors().size());
+        Assert.assertTrue(r.errors().get(0).errorMsg(), r.errors().get(0).errorMsg().contains("requires SMT-LIB V2.7"));
+    }
+
+    @Test
+    public void setInfoVersionAppliesToLaterCommands() throws Exception {
+        try (SolverHandle h = session.newSolver("test")) {
+            RunResult r = h.run("(set-info :smt-lib-version 2.6)(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            assertNeeds27(r);
+        }
+        try (SolverHandle h = session.newSolver("test")) {
+            IExpr.IFactory f = session.exprs();
+            Assert.assertFalse(h.set_info(f.keyword(":smt-lib-version"), f.decimal("2.6")).isError());
+            RunResult r = h.run("(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            assertNeeds27(r);
+        }
+    }
+
+    @Test
+    public void resetForgetsTheVersion() throws Exception {
+        try (SolverHandle h = session.newSolver("test")) {
+            RunResult r = h.run("(set-info :smt-lib-version 2.6)(reset)(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            Assert.assertEquals(r.errors().toString(), 0, r.exitCode());
+        }
+        try (SolverHandle h = session.newSolver("test")) {
+            h.run("(set-info :smt-lib-version 2.6)", null, false, null);
+            Assert.assertFalse(h.reset().isError());
+            RunResult r = h.run("(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+            Assert.assertEquals(r.errors().toString(), 0, r.exitCode());
+        }
+    }
+
+    @Test
+    public void handlesDoNotShareScriptSettings() throws Exception {
+        IExpr.IFactory f = session.exprs();
+        try (SolverHandle h1 = session.newSolver("test")) {
+            RunResult r1 = h1.run("(set-info :smt-lib-version 2.6)(set-option :print-success false)", null, false, null);
+            Assert.assertEquals(r1.errors().toString(), 0, r1.exitCode());
+            try (SolverHandle h2 = session.newSolver("test")) {
+                Assert.assertEquals("true", session.printer().toString(h2.get_option(f.keyword(":print-success"))));
+                RunResult r2 = h2.run("(set-logic QF_LIA)(define-const c Int 0)", null, false, null);
+                Assert.assertEquals(r2.errors().toString(), 0, r2.exitCode());
+            }
+        }
+    }
+
     // Parsing
 
     @Test
@@ -304,6 +353,43 @@ public class SessionApiTests {
             try (SolverHandle h = s.newSolver(null)) {
                 Assert.assertEquals(echo.getPath(), h.info().executable());
             }
+        }
+    }
+
+    /** A real solver gets commands unchecked unless --typecheck is given; the test solver always checks (#264) */
+    @Test
+    public void typecheckOptionGovernsRealSolvers() throws Exception {
+        Assume.assumeFalse("shell scripts", WINDOWS);
+        File echo = script("echoing", "while read line; do echo success; done");
+        String text = "(set-info :smt-lib-version 2.6)(define-const c Int 0)";
+        try (SmtSession s = SmtSession.open("--solver", "quiet-1.0", "--exec", echo.getPath());
+                SolverHandle h = s.newSolver(null)) {
+            RunResult r = h.run(text, null, false, null);
+            Assert.assertTrue(r.errors().toString(), r.errors().isEmpty());
+        }
+        try (SmtSession s = SmtSession.open("--solver", "quiet-1.0", "--exec", echo.getPath(), "--typecheck");
+                SolverHandle h = s.newSolver(null)) {
+            assertNeeds27(h.run(text, null, false, null));
+        }
+        // sorts too, through run and the typed methods
+        String sorts = "(set-logic QF_UF)(declare-const x Bool)(assert (and x x x))(assert (not x x))";
+        for (String typecheck : new String[] { "--no-typecheck", "--typecheck" }) {
+            try (SmtSession s = SmtSession.open("--solver", "quiet-1.0", "--exec", echo.getPath(), typecheck);
+                    SolverHandle h = s.newSolver(null)) {
+                RunResult r = h.run(sorts, null, false, null);
+                IExpr.IFactory f = s.exprs();
+                IResponse a = h.assertExpr(f.fcn(f.symbol("and"), f.symbol("y")));
+                if (typecheck.equals("--typecheck")) {
+                    Assert.assertEquals(r.errors().toString(), 1, r.errors().size());
+                    Assert.assertTrue(a.isError());
+                } else {
+                    Assert.assertTrue(r.errors().toString(), r.errors().isEmpty());
+                    Assert.assertFalse(a.isError());
+                }
+            }
+        }
+        try (SmtSession s = SmtSession.open("--no-typecheck"); SolverHandle h = s.newSolver("test")) {
+            assertNeeds27(h.run(text, null, false, null));
         }
     }
 

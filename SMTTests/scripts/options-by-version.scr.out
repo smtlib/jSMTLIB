@@ -1,7 +1,7 @@
 success
-success
+(error "Expected true or false as the value of :global-declarations")
 unsupported
-success
+unsupported
 success
 success
 success

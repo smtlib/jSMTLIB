@@ -1,0 +1,10 @@
+(set-logic QF_LIA)
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a )")
+)
+(error "Expected a keyword (beginning with a colon) here, instead of a numeral")
+(declare-fun f (Int) Int 5)
+(declare-const x Int)
+(error "Unknown constant symbol y")
+(assert (> x 0))
+(error "The input ends with an unmatched left parenthesis")
+(check-sat

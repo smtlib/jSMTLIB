@@ -2154,7 +2154,7 @@ of the theory.
 
 Many of the attributes are descriptive.  The following are currently machine-interpretable:
 \begin{itemize} \nospace
-\item {\tt :smt-lib-version} -- whose value must currently be the SMT-LIB string {\tt "2.0"}
+\item {\tt :smt-lib-version} -- whose value is a \decimal\ naming the version of SMT-LIB that the theory is written for, such as {\tt 2.6} (jSMTLIB knows versions 2.0, 2.5, 2.6 and 2.7). The attribute is optional. jSMTLIB does not load a theory whose version is newer than the configured SMT-LIB version, unless {\tt -{}-relax} is given
 \item {\tt :sorts} -- whose value must be a list of sort definitions provided by the theory.  For example, 
 {\tt Core} has {\tt :sorts ((Bool 0))} and {\tt Reals\_Ints} has {\tt :sorts ((Int 0) (Reals 0))}.
 \item {\tt :funs} -- whose value is a list of function declarations, each one of which is a list
@@ -2302,7 +2302,7 @@ Other attributes are an informal part of the definition of the logic; they are n
 prescriptions must be built-in to a conforming tool.
 Two attributes are machine-interpretable and are important to solvers:
 \begin{itemize}
-\item {\tt :smt-lib-version} -- whose value must at present be the SMT-LIB string {\tt "2.0"}
+\item {\tt :smt-lib-version} -- whose value is a \decimal\ naming the version of SMT-LIB that the logic is written for, such as {\tt 2.6} (jSMTLIB knows versions 2.0, 2.5, 2.6 and 2.7). The attribute is optional. jSMTLIB does not load a logic whose version is newer than the configured SMT-LIB version, unless {\tt -{}-relax} is given
 \item {\tt :theories} -- whose value must be a parenthesized list of theory names. These are the theories that
 make up the logic. There must be exactly one {\tt :theories} attribute in the definition. For example, the value of
 {\tt :theories} for {\tt QF\_UF} is simply {\tt (Core)} and for {\tt AUFLIA} is {\tt (Ints ArraysEx)}.
@@ -2456,6 +2456,7 @@ Option & Short & Argument & Default\\
 \hyperref[opt:echo]{\tt -{}-echo} & & --- & off \\
 \hyperref[opt:abort]{\tt -{}-abort} & & --- & off \\
 \hyperref[opt:pipeline]{\tt -{}-pipeline}, {\tt -{}-no-pipeline} & & --- & {\tt -{}-no-pipeline} \\
+\hyperref[opt:typecheck]{\tt -{}-typecheck}, {\tt -{}-no-typecheck} & & --- & {\tt -{}-no-typecheck} \\
 \hyperref[opt:noshow]{\tt -{}-noshow} & & --- & off \\
 \hyperref[opt:nosuccess]{\tt -{}-nosuccess} & {\tt -q} & --- & off \\
 \hyperref[opt:relax]{\tt -{}-relax} & {\tt -r} & --- & off \\
@@ -2497,6 +2498,8 @@ By default jSMTLIB reads SMT-LIB commands from standard input (prompting for eac
 \paragraph{\tt -{}-abort}\label{opt:abort} --When enabled, jSMTLIB stops as soon as any command produces an error (a parsing error, a type-checking error, or an error response from the solver), rather than continuing on to the remaining commands. When reading from a file or from {\tt -{}-text}, this ends processing of that input entirely; when reading interactively from a terminal, only the remainder of the current input line is discarded, after which jSMTLIB resumes prompting for further commands. When this option is not given (the default), jSMTLIB reports each error but continues on to subsequent commands, in keeping with normal SMT-LIB semantics.
 
 \paragraph{\tt -{}-pipeline, -{}-no-pipeline}\label{opt:pipeline} --With {\tt -{}-pipeline}, commands read from a file or given with {\tt -{}-text} are sent to the solver without waiting for each one's response where possible: declarations, definitions, assertions, {\tt push}, {\tt pop}, {\tt check-sat}, {\tt set-logic}, {\tt set-info} and {\tt reset}. jSMTLIB reads the responses as they arrive and matches each to its command in order, so the output, including error messages and their source positions, is the same as without pipelining. Other commands, such as {\tt set-option} and the {\tt get-} commands, first wait for all earlier responses. For a long script of declarations and assertions this can make the run many times faster (ten to a hundred times, depending on the solver), since jSMTLIB no longer waits for a round trip to the solver after each command. With {\tt -{}-abort}, processing still stops at the first error, but the solver may already have received some of the commands that follow it. Input read interactively from a terminal or from {\tt -{}-port} is never pipelined. {\tt -{}-no-pipeline}, the default, sends each command only after the previous command's response has been read. A program using the jSMTLIB library gets the same behavior from {\tt IScript.execute} by setting the {\tt pipeline} field of its {\tt SMT.Configuration}.
+
+\paragraph{\tt -{}-typecheck, -{}-no-typecheck}\label{opt:typecheck} --The test solver checks each command against the chosen SMT-LIB version and the declarations so far: that the command exists in that version, that user-defined names are legal and parameter names distinct, and that every term is well-sorted. With {\tt -{}-typecheck}, a real solver's commands are checked the same way, by a test solver run alongside it: a command that fails is reported, with the test solver's error as its response, and is not sent to the real solver. So a script runs on the real solver only as far as jSMTLIB itself accepts it; a theory, logic or solver-specific feature that jSMTLIB does not support is rejected too. With {\tt -{}-no-typecheck}, the default, a real solver receives each command unchecked and reports its errors itself; in particular, the chosen SMT-LIB version does not limit which commands it accepts. The test solver always checks.
 
 \paragraph{\tt -{}-noshow}\label{opt:noshow} --When enabled, error messages are reported without the source-position (line and column) information that jSMTLIB would otherwise attach to them. This can be useful when comparing output across runs or across solvers where exact positions are not of interest, or where a difference of position would obscure some other, wanted, comparison.
 

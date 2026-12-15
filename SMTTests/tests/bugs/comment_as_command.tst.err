@@ -20,14 +20,11 @@
 ; The bare .out golden is real-solver output (a real solver can determine this trivial
 ; QF_UF problem is definitely sat); Solver_test's own less-informative "unknown" answers
 ; are captured separately in .out.test.
-
 (set-logic QF_UF)
 ; hello
-
 (check-sat)
 (assert true)
 ; line one
 ; line two
-
 (check-sat)
 (check-sat)

@@ -17,4 +17,6 @@ run "parse error on the second line of a command" '(assert\n #) (push 1)\n(push 
 run "parse error inside an unfinished command" '(assert (and # p\n(push 1)\n(push 1)\n'
 run "validation error" '(declare-fun @p () Bool) (push 1)\n(push 1)\n'
 run "execution error" '(pop 5) (push 1)\n(push 1)\n'
+run "execution error alone on its line: the next line is read" '(pop 5)\n(push 1)\n(push 1)\n'
+run "parse error alone on its line: the next line is read" '(push x)\n(push 1)\n(push 1)\n'
 run "standard input as a file" '(push 1) #\n(push 1)\n' -

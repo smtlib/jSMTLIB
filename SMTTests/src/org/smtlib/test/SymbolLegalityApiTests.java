@@ -21,7 +21,7 @@ import org.smtlib.impl.Sort;
 
 /** Legality checks that only API-built nodes can reach: text is rejected by the parser first.
  *  Covers SMT.Configuration.isReservedWord/isOKSymbol, the type checker's reports of illegal
- *  symbols and empty binder lists, and printing of the parenthesized forms the parser keeps. */
+ *  symbols, and printing of the parenthesized forms the parser keeps. */
 public class SymbolLegalityApiTests {
 
     SMT.Configuration config;
@@ -78,25 +78,19 @@ public class SymbolLegalityApiTests {
         Assert.assertFalse(config.isOKSymbol("é"));
     }
 
+    /** Reserved words and characters beyond ASCII depend on the version, so the type checker reports
+     *  them; characters no version allows are rejected by the constructor (ValueLegalityApiTests) */
     @Test
     public void illegalSymbolTerm() throws Exception {
-        Assert.assertEquals("Not a legal SMT-LIB symbol: \"a|b\"", soleError(check(f.symbol("a|b"))));
         Assert.assertEquals("A reserved word may not be used as a symbol here: let", soleError(check(f.symbol("let"))));
+        config.smtlib = SMTLIB.V20;
+        Assert.assertEquals("Not a legal SMT-LIB symbol: \"é\"", soleError(check(f.symbol("é"))));
     }
 
     @Test
     public void reservedAttributeValue() throws Exception {
         IExpr e = f.attributedExpr(f.symbol("true"), f.keyword(":named"), f.symbol("forall"));
         Assert.assertEquals("A reserved word may not be used as a symbol here: forall", soleError(check(e)));
-    }
-
-    @Test
-    public void emptyBinders() throws Exception {
-        List<IDeclaration> none = new LinkedList<>();
-        Assert.assertEquals("At least one variable must be bound by forall", soleError(check(f.forall(none, f.symbol("true")))));
-        Assert.assertEquals("At least one variable must be bound by exists", soleError(check(f.exists(none, f.symbol("true")))));
-        Assert.assertEquals("At least one variable must be bound by let",
-                soleError(check(f.let(new LinkedList<IExpr.IBinding>(), f.symbol("true")))));
     }
 
     @Test
@@ -111,12 +105,6 @@ public class SymbolLegalityApiTests {
     /** The first error; with no logic loaded, the literal's sort is reported as unknown too */
     private String firstError(List<IResponse> result) {
         return ((IResponse.IError) result.get(0)).errorMsg();
-    }
-
-    @Test
-    public void negativeLiterals() throws Exception {
-        Assert.assertEquals("A numeral may not be negative: -5", firstError(check(f.numeral("-5"))));
-        Assert.assertEquals("A decimal may not be negative: -1.5", firstError(check(f.decimal("-1.5"))));
     }
 
     @Test
@@ -137,26 +125,18 @@ public class SymbolLegalityApiTests {
 
     @Test
     public void illegalStringLiteral() throws Exception {
-        Assert.assertEquals("A string literal may not contain the character with code 7",
-                firstError(check(f.unquotedString("a\u0007b"))));
-    }
-
-    @Test
-    public void emptyAnnotation() throws Exception {
-        // p is undeclared (no logic), which is reported first
-        IExpr e = f.attributedExpr(f.symbol("p"), new LinkedList<IExpr.IAttribute<?>>());
-        List<IResponse> result = check(e);
-        Assert.assertEquals(2, result.size());
-        Assert.assertEquals("An annotated term must have at least one attribute", ((IResponse.IError) result.get(1)).errorMsg());
+        config.smtlib = SMTLIB.V20;
+        Assert.assertEquals("A string literal may not contain the character with code 233",
+                firstError(check(f.unquotedString("aéb"))));
     }
 
     @Test
     public void barsStrippedOnlyInPairs() throws Exception {
         Assert.assertEquals("ab", f.symbol("|ab|").value());
         Assert.assertEquals("", f.symbol("||").value());
-        Assert.assertEquals("|", f.symbol("|").value());
-        Assert.assertEquals("|ab", f.symbol("|ab").value());
-        Assert.assertEquals("Not a legal SMT-LIB symbol: \"|ab\"", soleError(check(f.symbol("|ab"))));
+        // an unmatched bar stays in the value, which no symbol may contain
+        Assert.assertThrows(IllegalArgumentException.class, () -> f.symbol("|"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> f.symbol("|ab"));
     }
 
     @Test
@@ -180,16 +160,16 @@ public class SymbolLegalityApiTests {
 
     @Test
     public void illegalKeywordInAnnotation() throws Exception {
-        IExpr e = f.attributedExpr(f.symbol("true"), f.keyword(":a b"), null);
-        Assert.assertEquals("Not a legal SMT-LIB keyword: \":a b\"", soleError(check(e)));
+        IExpr e = f.attributedExpr(f.symbol("true"), f.keyword(":assert"), null);
+        Assert.assertEquals("Not a legal SMT-LIB keyword: \":assert\"", soleError(check(e)));
     }
 
     @Test
     public void illegalKeywordInCommand() {
-        Assert.assertEquals("Not a legal SMT-LIB keyword: \"x\"", soleError(TypeChecker.validate(config,
-                new org.smtlib.command.C_set_option(f.keyword("x"), f.symbol("true")))));
-        Assert.assertEquals("Not a legal SMT-LIB keyword: \":\"", soleError(TypeChecker.validate(config,
-                new org.smtlib.command.C_get_info(f.keyword(":")))));
+        Assert.assertEquals("Not a legal SMT-LIB keyword: \":assert\"", soleError(TypeChecker.validate(config,
+                new org.smtlib.command.C_set_option(f.keyword(":assert"), f.symbol("true")))));
+        Assert.assertEquals("Not a legal SMT-LIB keyword: \":push\"", soleError(TypeChecker.validate(config,
+                new org.smtlib.command.C_get_info(f.keyword(":push")))));
     }
 
     /** Applications of the same family with different numbers of arguments are not the same sort (e.g.

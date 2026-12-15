@@ -153,13 +153,13 @@ public interface ICommand extends INode, IPos.IPosable {
         Iset_option set_option(IKeyword option, IAttributeValue value);
     }
 
-    /** Interface to be implemented by all objects representing SMT-LIB scripts. A script may consist of a file or an explicit list of commands. */ // FIXME - Or both?
-    // FIXME - move to org.smtlib?
+    /** Interface to be implemented by all objects representing SMT-LIB scripts. A script may consist of a file or an explicit list of commands. */
     static public interface IScript extends INode {
         /** The file the script is read from, or null if it is an explicit list of commands. */
         /*@Nullable*/ IStringLiteral filename();
-        /** The script's commands, or null if it is to be read from a file. */
-        /*@Nullable*/ List<ICommand> commands(); // FIXME - is the list mutable
+        /** The script's commands, or null if it is to be read from a file. The list is the script's own and
+         *  mutable: a change to it changes the script. */
+        /*@Nullable*/ List<ICommand> commands();
         /** Adds a command to the end of the script's command list. */
         void add(ICommand command);
         /** Executes the script's commands on the given solver, stopping at the first error; returns that
@@ -216,24 +216,14 @@ public interface ICommand extends INode, IPos.IPosable {
         List<ISort> argSorts();
         /** Returns the result sort. */
         ISort resultSort();
-        /** Returns any trailing attributes given after the result sort -- an experimental,
-         * non-standard extension (SMT-LIB's declare-fun has no attribute* production);
-         * accepting one at all is unconditional at parse time, but the command is rejected at
-         * type-checking time unless --relax is set. Never null; empty if none were given --
-         * unlike {@link #parameters()}, null-vs-empty has no real distinction to encode here
-         * (the concrete syntax has no way to write an explicit-but-empty attribute clause). */ // FIXME - still experimental?
+        // The two forms below, trailing attributes and "(declare-fun par (param+) (name sort+ attribute*))",
+        // are those of a theory's :funs declarations: valid in a theory, but not yet standard in a script. The
+        // parser always accepts them; the test solver and Simplify accept the command only under --relax.
+        // Other solvers are sent the command as written, not rewritten, and answer as they do.
+        /** Returns the trailing attributes after the result sort; never null, empty if none */
         default List<IExpr.IAttribute<?>> attributes() { return java.util.Collections.emptyList(); }
-        /** Returns the par-polymorphic type parameters, for the experimental, non-standard
-         * "(declare-fun par (param+) (name sort+ attribute*))" form -- mirrors exactly the
-         * par_fun_symbol_decl shape a theory's own :funs entry uses. Accepting this form at
-         * all is unconditional at parse time, but the command is rejected at type-checking
-         * time unless --relax is set. Null for an ordinary (non-par) declare-fun -- this is
-         * load-bearing, not just an empty-list stand-in: {@link
-         * org.smtlib.solvers.Solver_test#declare_fun} branches on null-vs-non-null directly to
-         * decide whether --relax is required, and a par-form's parameter list is never actually
-         * empty in practice (the grammar requires {@code param+}), so there is no "empty
-         * par-form" state this could be confused with. */
-        // FIXME - still needed, now that SMT-LIB 2.7's sort parameters give polymorphism (#178)?
+        /** Returns the type parameters of the par form; null for an ordinary declare-fun (the par form
+         *  always has at least one) */
         default List<ISort.IParameter> parameters() { return null; }
     }
 
@@ -304,6 +294,10 @@ public interface ICommand extends INode, IPos.IPosable {
         IStringLiteral arg();
     }
 
+    /** Input that did not parse as a command, as IParser.parseCommand returns it: it can be reprinted
+     *  from its source (org.smtlib.sexpr.SourcePrinter), but has no canonical form and does not execute */
+    static public interface Ierror extends ICommand {}
+
     /** Interface for the SMT-LIB {@code exit} command. */
     static public interface Iexit extends ICommand {
     }
@@ -312,8 +306,8 @@ public interface ICommand extends INode, IPos.IPosable {
      *  itself, but modeled as a real, typed {@link ICommand} (see issue #115) so that
      *  every dispatch path -- execution, typed-visitor traversal, and printing -- treats
      *  it uniformly with every other command, rather than falling back on {@code
-     *  IVisitor}'s generic {@code visit(ICommand)} handling (a reflection-based lookup in
-     *  {@link org.smtlib.sexpr.Printer}'s case). See {@link org.smtlib.command.C_comment}. */
+     *  IVisitor}'s generic {@code visit(ICommand)} handling (in
+     *  {@link org.smtlib.sexpr.Printer}'s case, the command's own {@code write} method). See {@link org.smtlib.command.C_comment}. */
     static public interface Icomment extends ICommand {
         /** Returns the raw comment text (as captured from source, or as supplied directly
          *  via the public API), not yet split into per-line {@code ;}-prefixed form -- see

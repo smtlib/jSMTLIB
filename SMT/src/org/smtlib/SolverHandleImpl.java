@@ -7,6 +7,7 @@ package org.smtlib;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.smtlib.ICommand.*;
@@ -20,6 +21,8 @@ final class SolverHandleImpl implements SolverHandle {
     private final SessionImpl session;
     private final ISolver solver;
     private final SMT.Configuration config;
+    /** With --typecheck and a real solver, the test solver that checks each command first */
+    private final /*@Nullable*/ TypecheckShadow shadow;
     private final SolverInfo info;
     private volatile boolean cancelled = false;
     private volatile boolean closed = false;
@@ -35,6 +38,7 @@ final class SolverHandleImpl implements SolverHandle {
         this.solver = solver;
         this.config = config;
         this.info = info;
+        this.shadow = TypecheckShadow.forSolver(config, solver);
     }
 
     // Process
@@ -210,11 +214,22 @@ final class SolverHandleImpl implements SolverHandle {
         }
     }
 
+    /** Runs an operation on the adapter, as call does, unless the --typecheck shadow rejects it first */
+    private IResponse gated(Function<ISolver,IResponse> op) {
+        return call(() -> {
+            IResponse.IError refused = shadow == null ? null : shadow.gate(op);
+            return refused != null ? refused : op.apply(solver);
+        });
+    }
+
     // Commands
 
     @Override
     public IResponse execute(ICommand command) {
-        if (!(command instanceof Iexit)) return call(() -> solver.execute(command));
+        if (!(command instanceof Iexit)) return call(() -> {
+            IResponse.IError refused = shadow == null ? null : shadow.check(command);
+            return refused != null ? refused : solver.execute(command);
+        });
         doomed = descendants(solver);
         Process p = process(solver);
         IResponse r = call(() -> solver.execute(command));
@@ -229,11 +244,11 @@ final class SolverHandleImpl implements SolverHandle {
     public IResponse execute(ICommand.IScript script) {
         List<ICommand> commands = script.commands();
         if (commands == null || commands.stream().noneMatch(c -> c instanceof Iexit)) {
-            return call(() -> script.execute(solver));
+            return call(() -> script.execute(shadow == null ? solver : shadow.gating(solver)));
         }
         doomed = descendants(solver);
         Process p = process(solver);
-        IResponse r = call(() -> script.execute(solver));
+        IResponse r = call(() -> script.execute(shadow == null ? solver : shadow.gating(solver)));
         // The script stops at its first error, which may come before its exit
         boolean exitRan = solver instanceof AbstractSolver a && p != null ? a.solverProcess == null : !r.isError();
         if (exitRan && !cancelled && !finished) {
@@ -253,7 +268,7 @@ final class SolverHandleImpl implements SolverHandle {
 
     @Override
     public RunResult run(IParser parser, boolean stopAtFirstError, /*@Nullable*/ CommandListener listener) {
-        return run(new CommandSource.Parsed(config, parser), stopAtFirstError, pipelines(), listener);
+        return run(new CommandSource.Parsed(parser), stopAtFirstError, pipelines(), listener);
     }
 
     @Override
@@ -268,9 +283,6 @@ final class SolverHandleImpl implements SolverHandle {
     private boolean pipelines() {
         return config.pipeline && !config.interactive;
     }
-
-    /** Whether :smt-lib-version may be set now: first, or right after a reset; kept across runs */
-    private boolean smtlibVersionAllowed = true;
 
     /** Whether a command is executing; the CLI's Ctrl-X interrupts it then */
     private volatile boolean executing = false;
@@ -296,7 +308,7 @@ final class SolverHandleImpl implements SolverHandle {
         try {
             IResponse result = null;
             ICommand command = null;
-            while (!(command instanceof Iexit) && !p.atEnd()) {
+            while (!(command instanceof Iexit)) {
                 if (cancelled || closed || exited) {
                     // input is left that the ended solver cannot run
                     run.rejected(null, config.responseFactory.error(cancelled ? "the solver was cancelled" : "the solver has ended"));
@@ -305,12 +317,10 @@ final class SolverHandleImpl implements SolverHandle {
                 }
                 try {
                     command = p.next();
-                    if (command == null || (p.hasError()
-                            && (p.hasLexicalError() || !(solver instanceof org.smtlib.solvers.Solver_test)))) {
-                        // A command with a (recovered) syntax error is not sent to a solver. The test solver,
-                        // which only type checks, still reports the type error that an empty parenthesized form
-                        // always has (so its state is unchanged); an invalid character draws no type error, so
-                        // that command is not run at all.
+                    if (command == null) break;
+                    // Input that did not parse (an ErrorCommand), or a command with a (recovered) syntax error,
+                    // is not run; the parser has reported it
+                    if (command instanceof Ierror || p.hasError()) {
                         IResponse.IError e = p.lastError();
                         run.rejected(command, e != null ? e : config.responseFactory.error("the command could not be parsed"));
                         if (run.stopHere(p, "a parsing error")) {
@@ -319,7 +329,7 @@ final class SolverHandleImpl implements SolverHandle {
                         }
                         continue;
                     }
-                    List<IResponse> validationErrors = TypeChecker.validate(config, command);
+                    List<IResponse> validationErrors = config.validates(solver) ? TypeChecker.validate(config, command) : List.of();
                     if (!validationErrors.isEmpty()) {
                         IResponse.IError e = (IResponse.IError) validationErrors.get(0);
                         config.log.logError(e);
@@ -331,47 +341,42 @@ final class SolverHandleImpl implements SolverHandle {
                         }
                         continue;
                     }
-                    if (config.echo) {
-                        config.log.logDiag(config.defaultPrinter.toString(command));
-                    } else if (config.verbose != 0) {
-                        config.log.logDiag("#Command to execute: " + command);
+                    if (config.echo || config.verbose != 0) {
+                        String echoed = config.echo ? config.defaultPrinter.toString(command) : command.toString();
+                        // a comment's text ends with its line break
+                        if (command instanceof Icomment) echoed = echoed.stripTrailing();
+                        config.log.logDiag(config.echo ? echoed : "#Command to execute: " + echoed);
                     }
-                    boolean isSmtlibVersionInfo = command instanceof Iset_info si
-                            && Content.same(Utils.SMTLIB_VERSION, si.infoflag());
-                    if (isSmtlibVersionInfo && !smtlibVersionAllowed) {
-                        result = config.responseFactory.error(command.pos(),
-                            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command");
-                    } else {
-                        try {
-                            solver.setSourceLine(Utils.sourceLine(command));
-                            if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
-                                result = pipeliner.sendPipelined(command);
-                            } else {
-                                // A comment has no response; anything else may depend on earlier ones
-                                if (pipeliner != null && !(command instanceof Icomment)) {
-                                    if (run.readPipelined(pipeliner, true)) {
-                                        stopped = true;
-                                        break;
-                                    }
-                                }
-                                executing = true;
-                                try {
-                                    result = execute(command);
-                                } finally {
-                                    executing = false;
+                    // The solver checks that set-info :smt-lib-version is the first command since start or reset
+                    // (AbstractSolver.versionAllowedAfter); it is not pipelined, so that later commands are read
+                    // with the version it sets
+                    boolean isSmtlibVersionInfo = AbstractSolver.isSmtlibVersionInfo(command);
+                    try {
+                        solver.setSourceLine(Utils.sourceLine(command));
+                        if (pipeliner != null && pipeliner.pipelines(command) && !isSmtlibVersionInfo) {
+                            // execute(command) applies the --typecheck shadow; a pipelined command is checked here
+                            IResponse.IError refused = shadow == null ? null : shadow.check(command);
+                            result = refused != null ? refused : pipeliner.sendPipelined(command);
+                        } else {
+                            // A comment has no response; anything else may depend on earlier ones
+                            if (pipeliner != null && !(command instanceof Icomment)) {
+                                if (run.readPipelined(pipeliner, true)) {
+                                    stopped = true;
+                                    break;
                                 }
                             }
-                        } catch (UnsupportedOperationException e) {
-                            result = config.responseFactory.error(command.pos(),
-                                "The " + info.name() + " solver does not support this operation: " + e.getMessage());
+                            executing = true;
+                            try {
+                                result = execute(command);
+                            } finally {
+                                executing = false;
+                            }
                         }
-                        if (!result.isError() && isSmtlibVersionInfo) setSmtlibVersion((Iset_info) command);
+                    } catch (UnsupportedOperationException e) {
+                        result = config.responseFactory.error(command.pos(),
+                            "The " + info.name() + " solver does not support this operation: " + e.getMessage());
                     }
-                    // A leading comment does not use up the first-command slot (#42). result is not null here:
-                    // no ICommand.execute() returns null.
-                    if (!(command instanceof Icomment)) {
-                        smtlibVersionAllowed = command instanceof Ireset || (isSmtlibVersionInfo && !result.isError());
-                    }
+                    // result is not null here: no ICommand.execute() returns null
                     if (result instanceof AbstractSolver.Pending pending) {
                         run.hold(command, pending);
                         if (run.readPipelined(pipeliner, false)) {
@@ -385,6 +390,8 @@ final class SolverHandleImpl implements SolverHandle {
                         break;
                     }
                 } catch (IParser.AbortInputException e) {
+                    // nothing throws it at present (#268)
+                    Utils.jacocoNeverExecuted();
                     config.topLevel = true;
                     if (run.stopHere(p, "a lexical error")) {
                         stopped = true;
@@ -407,19 +414,6 @@ final class SolverHandleImpl implements SolverHandle {
         run.finishPipelined(pipeliner);
         if (pipeliner != null && pipeliner.outOfStep()) run.code = Math.max(run.code, 1);
         return new RunResult(run.code, List.copyOf(run.executed), List.copyOf(run.errors), stopped, cancelled);
-    }
-
-    /** Records a valid :smt-lib-version in the configuration */
-    private void setSmtlibVersion(Iset_info si) {
-        if (si.value() instanceof IExpr.IDecimal) {
-            String v = si.value().toString();
-            config.smtlib = SMT.Configuration.SMTLIB.find("V" + v);
-            if (config.smtlib == null) {
-                SMT.Configuration.SMTLIB[] all = SMT.Configuration.SMTLIB.values();
-                config.log.logWarning(si.value().pos(),
-                        "SMT-LIB version " + v + " is not one jSMTLIB knows; using " + all[all.length - 1]);
-            }
-        }
     }
 
     /** The state of one run */
@@ -503,35 +497,44 @@ final class SolverHandleImpl implements SolverHandle {
         }
     }
 
-    @Override public IResponse reset() { return call(solver::reset); }
-    @Override public IResponse reset_assertions() { return call(solver::reset_assertions); }
+    @Override public IResponse reset() { return gated(ISolver::reset); }
+    @Override public IResponse reset_assertions() { return gated(ISolver::reset_assertions); }
     @Override public IResponse echo(IStringLiteral arg) { return call(() -> solver.echo(arg)); }
     @Override public void comment(String comment) { if (!(cancelled || closed || exited)) solver.comment(comment); }
-    @Override public IResponse set_logic(IPos pos, String logicName) { return call(() -> solver.set_logic(pos, logicName)); }
-    @Override public IResponse push(int number) { return call(() -> solver.push(number)); }
-    @Override public IResponse pop(int number) { return call(() -> solver.pop(number)); }
-    @Override public IResponse assertExpr(IExpr expr) { return call(() -> solver.assertExpr(expr)); }
+    @Override public IResponse set_logic(IPos pos, String logicName) { return gated(s -> s.set_logic(pos, logicName)); }
+    @Override public IResponse push(int number) { return gated(s -> s.push(number)); }
+    @Override public IResponse pop(int number) { return gated(s -> s.pop(number)); }
+    @Override public IResponse assertExpr(IExpr expr) { return gated(s -> s.assertExpr(expr)); }
     @Override public IResponse check_sat() { return call(solver::check_sat); }
-    @Override public IResponse check_sat_assuming(IExpr... exprs) { return call(() -> solver.check_sat_assuming(exprs)); }
-    @Override public IResponse declare_const(Ideclare_const cmd) { return call(() -> solver.declare_const(cmd)); }
-    @Override public IResponse declare_datatype(Ideclare_datatype cmd) { return call(() -> solver.declare_datatype(cmd)); }
-    @Override public IResponse declare_datatypes(Ideclare_datatypes cmd) { return call(() -> solver.declare_datatypes(cmd)); }
-    @Override public IResponse declare_fun(Ideclare_fun cmd) { return call(() -> solver.declare_fun(cmd)); }
-    @Override public IResponse declare_sort(Ideclare_sort cmd) { return call(() -> solver.declare_sort(cmd)); }
-    @Override public IResponse declare_sort_parameter(Ideclare_sort_parameter cmd) { return call(() -> solver.declare_sort_parameter(cmd)); }
-    @Override public IResponse define_const(Idefine_const cmd) { return call(() -> solver.define_const(cmd)); }
-    @Override public IResponse define_fun(Idefine_fun cmd) { return call(() -> solver.define_fun(cmd)); }
-    @Override public IResponse define_fun_rec(Idefine_fun_rec cmd) { return call(() -> solver.define_fun_rec(cmd)); }
-    @Override public IResponse define_funs_rec(Idefine_funs_rec cmd) { return call(() -> solver.define_funs_rec(cmd)); }
-    @Override public IResponse define_sort(Idefine_sort cmd) { return call(() -> solver.define_sort(cmd)); }
-    @Override public IResponse set_option(IKeyword option, IAttributeValue value) { return call(() -> solver.set_option(option, value)); }
+    @Override public IResponse check_sat_assuming(IExpr... exprs) { return call(() -> {
+        IResponse.IError refused = shadow == null ? null : shadow.literals(List.of(exprs));
+        return refused != null ? refused : solver.check_sat_assuming(exprs);
+    }); }
+    @Override public IResponse declare_const(Ideclare_const cmd) { return gated(s -> s.declare_const(cmd)); }
+    @Override public IResponse declare_datatype(Ideclare_datatype cmd) { return gated(s -> s.declare_datatype(cmd)); }
+    @Override public IResponse declare_datatypes(Ideclare_datatypes cmd) { return gated(s -> s.declare_datatypes(cmd)); }
+    @Override public IResponse declare_fun(Ideclare_fun cmd) { return gated(s -> s.declare_fun(cmd)); }
+    @Override public IResponse declare_sort(Ideclare_sort cmd) { return gated(s -> s.declare_sort(cmd)); }
+    @Override public IResponse declare_sort_parameter(Ideclare_sort_parameter cmd) { return gated(s -> s.declare_sort_parameter(cmd)); }
+    @Override public IResponse define_const(Idefine_const cmd) { return gated(s -> s.define_const(cmd)); }
+    @Override public IResponse define_fun(Idefine_fun cmd) { return gated(s -> s.define_fun(cmd)); }
+    @Override public IResponse define_fun_rec(Idefine_fun_rec cmd) { return gated(s -> s.define_fun_rec(cmd)); }
+    @Override public IResponse define_funs_rec(Idefine_funs_rec cmd) { return gated(s -> s.define_funs_rec(cmd)); }
+    @Override public IResponse define_sort(Idefine_sort cmd) { return gated(s -> s.define_sort(cmd)); }
+    @Override public IResponse set_option(IKeyword option, IAttributeValue value) { return call(() -> {
+        if (shadow != null && Utils.GLOBAL_DECLARATIONS.equals(option.value())) shadow.follow(s -> s.set_option(option, value));
+        return solver.set_option(option, value);
+    }); }
     @Override public IResponse set_info(IKeyword key, IAttributeValue value) { return call(() -> solver.set_info(key, value)); }
     @Override public IResponse get_assertions() { return call(solver::get_assertions); }
     @Override public IResponse get_proof() { return call(solver::get_proof); }
     @Override public IResponse get_model() { return call(solver::get_model); }
     @Override public IResponse get_unsat_assumptions() { return call(solver::get_unsat_assumptions); }
     @Override public IResponse get_unsat_core() { return call(solver::get_unsat_core); }
-    @Override public IResponse get_value(IExpr... terms) { return call(() -> solver.get_value(terms)); }
+    @Override public IResponse get_value(IExpr... terms) { return call(() -> {
+        IResponse.IError refused = shadow == null ? null : shadow.terms(List.of(terms));
+        return refused != null ? refused : solver.get_value(terms);
+    }); }
     @Override public IResponse get_assignment() { return call(solver::get_assignment); }
     @Override public IResponse get_option(IKeyword option) { return call(() -> solver.get_option(option)); }
     @Override public IResponse get_info(IKeyword option) { return call(() -> solver.get_info(option)); }

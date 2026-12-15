@@ -42,7 +42,7 @@ public class DocumentParser {
             IParser parser = smtConfig.smtFactory.createParser(smtConfig, source);
             while (!parser.isEOD()) {
                 ICommand cmd = parser.parseCommand();
-                if (cmd != null) commands.add(cmd);
+                if (cmd != null && !(cmd instanceof ICommand.Ierror)) commands.add(cmd);
             }
         } catch (IParser.ParserException e) {
             // unrecoverable: the commands so far are kept; Checker reports the error

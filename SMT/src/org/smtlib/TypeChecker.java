@@ -4,7 +4,6 @@
  * Created August 2010
  */
 package org.smtlib;
-// FIXME- NEEDS REVIEW; use an interface?
 
 import java.math.BigInteger;
 import java.util.*;
@@ -16,7 +15,7 @@ import org.smtlib.impl.SMTExpr;
 import org.smtlib.sexpr.ISexpr.ISeq;
 
 /** This class is a visitor that type-checks a formula */
-public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
+public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     // TypeChecker used to extend the now-deleted IVisitor.NullVisitor to get these 25
     // node-type overrides for free, each silently returning null; NullVisitor was removed
@@ -30,31 +29,15 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     // sort with no signal at all; this throws loudly instead, so the first thing that
     // actually reaches one of these node types fails immediately and points straight back
     // here, rather than surfacing later as a confusing downstream symptom.
-    @Override public ISort visit(IAttribute<?> e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IAttribute) reached: " + e); }
-    @Override public ISort visit(IBinding e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IBinding) reached: " + e); }
-    @Override public ISort visit(ISort.IDatatype e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ISort.IDatatype) reached: " + e); }
-    @Override public ISort visit(IExpr.ISortDeclaration e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IExpr.ISortDeclaration) reached: " + e); }
-    @Override public ISort visit(ISelector e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ISelector) reached: " + e); }
-    @Override public ISort visit(IConstructor e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IConstructor) reached: " + e); }
-    @Override public ISort visit(IDeclaration e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IDeclaration) reached: " + e); }
-    @Override public ISort visit(IFunctionDeclaration e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IFunctionDeclaration) reached: " + e); }
-    @Override public ISort visit(ICommand.IScript e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ICommand.IScript) reached: " + e); }
-    @Override public ISort visit(ICommand e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ICommand) reached: " + e); }
-    @Override public ISort visit(IExpr.IMatchCase e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IExpr.IMatchCase) reached: " + e); }
-    @Override public ISort visit(IExpr.IPattern e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IExpr.IPattern) reached: " + e); }
-    @Override public ISort visit(ILogic s) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ILogic) reached: " + s); }
-    @Override public ISort visit(ITheory s) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ITheory) reached: " + s); }
-    @Override public ISort visit(IResponse e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse) reached: " + e); }
-    @Override public ISort visit(IResponse.IError e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IError) reached: " + e); }
-    @Override public ISort visit(IResponse.IAssertionsResponse e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IAssertionsResponse) reached: " + e); }
-    @Override public ISort visit(IResponse.IAssignmentResponse e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IAssignmentResponse) reached: " + e); }
-    @Override public ISort visit(IResponse.IProofResponse e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IProofResponse) reached: " + e); }
-    @Override public ISort visit(IResponse.IValueResponse e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IValueResponse) reached: " + e); }
-    @Override public ISort visit(IResponse.IUnsatCoreResponse e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IUnsatCoreResponse) reached: " + e); }
-    @Override public ISort visit(IResponse.IUnsatAssumptionsResponse e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IUnsatAssumptionsResponse) reached: " + e); }
-    @Override public ISort visit(IResponse.IAttributeList e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(IResponse.IAttributeList) reached: " + e); }
-    @Override public ISort visit(org.smtlib.sexpr.ISexpr.ISeq e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ISexpr.ISeq) reached: " + e); }
-    @Override public ISort visit(org.smtlib.sexpr.ISexpr.IToken<?> e) throws VisitorException { throw new RuntimeException("TypeChecker.visit(ISexpr.IToken) reached: " + e); }
+    @Override public ISort visit(IBinding e) throws VisitorException { throw IVisitor.internalError(e, "a let binding is checked only within its enclosing expression"); }
+    @Override public ISort visit(ISort.IDatatype e) throws VisitorException { throw IVisitor.internalError(e, "a datatype is checked only within its enclosing expression"); }
+    @Override public ISort visit(IExpr.ISortDeclaration e) throws VisitorException { throw IVisitor.internalError(e, "a sort declaration is checked only within its enclosing expression"); }
+    @Override public ISort visit(ISelector e) throws VisitorException { throw IVisitor.internalError(e, "a selector is checked only within its enclosing expression"); }
+    @Override public ISort visit(IConstructor e) throws VisitorException { throw IVisitor.internalError(e, "a constructor is checked only within its enclosing expression"); }
+    @Override public ISort visit(IDeclaration e) throws VisitorException { throw IVisitor.internalError(e, "a sorted-variable declaration is checked only within its enclosing expression"); }
+    @Override public ISort visit(IFunctionDeclaration e) throws VisitorException { throw IVisitor.internalError(e, "a function declaration is checked only within its enclosing expression"); }
+    @Override public ISort visit(IExpr.IMatchCase e) throws VisitorException { throw IVisitor.internalError(e, "a match case is checked only within its enclosing expression"); }
+    @Override public ISort visit(IExpr.IPattern e) throws VisitorException { throw IVisitor.internalError(e, "a pattern is checked only within its enclosing expression"); }
 
     /** Compilation of errors */
     public List<IResponse> result = new LinkedList<IResponse>();
@@ -143,13 +126,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         return true;
     }
 
-    /** Reports a binder with no variables; returns true if the list is empty */
-    protected boolean noVariables(List<?> list, String binder, IPos pos) {
-        if (!list.isEmpty()) return false;
-        error(pos, "At least one variable must be bound by " + binder);
-        return true;
-    }
-
     /** Utility method for printing an expression, using the default printer */
     protected String pr(IExpr e) {
         return smtConfig.defaultPrinter.toString(e);
@@ -162,7 +138,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     /** Checks a define-sort; returns the errors found, empty if none. */
     public static List<IResponse> checkSortAbbreviation(SymbolTable symTable, IIdentifier id, List<ISort.IParameter> params, ISort expr) {
-        TypeChecker f = new TypeChecker(symTable); // FIXME - we should use a factory
+        TypeChecker f = new TypeChecker(symTable);
         symTable.push();
         boolean errors = false;
         try {
@@ -464,7 +440,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(INumeral e) {
-        if (e.value().signum() < 0) error(e.pos(), "A numeral may not be negative: " + e.value());
         IFcnSort sort = symTable.lookup(0,NUMERAL_SYM);
         if (sort == null) error(e.pos(),"No sort specified for numeral");
         return save(e,sort == null ? null : sort.resultSort());
@@ -543,10 +518,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             }
             if (mapSort != null) msg = "(" + name + " ...) is read as (@ " + name + " ...): " + msg;
             error(e.pos(),msg);
-            return null;
-        } else if (e.args().isEmpty()) {
-            // (c) for a constant c: an application must have at least one argument
-            error(e.pos(), "The function symbol " + name + " takes no arguments, so it is written without parentheses");
             return null;
         } else {
             return save(e,matchedResultSort);
@@ -688,7 +659,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     private ISort makeBitVec(int length) throws IVisitor.VisitorException {
         List<IExpr.IIndex> nums = new LinkedList<IExpr.IIndex>();
         nums.add(smtConfig.exprFactory.numeral(length));
-        // FIXME - use a pre-constructed symbol for BitVec when it does not have a position?
         IIdentifier id = smtConfig.exprFactory.id(smtConfig.exprFactory.symbol(Utils.BITVEC),nums);
         ISort s = smtConfig.sortFactory.createSortExpression(id, new ISort[0]);
         s.accept(this);
@@ -795,7 +765,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ISort visit(IDecimal e) {
-        if (e.value().signum() < 0) error(e.pos(), "A decimal may not be negative: " + e.value().toPlainString());
         IFcnSort sort = symTable.lookup(0,DECIMAL_SYM);
         if (sort == null) result.add(smtConfig.responseFactory.error(e.pos(),"No sort specified for decimal literal"));
         return save(e,sort == null ? null : sort.resultSort());
@@ -832,10 +801,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
     }
 
     @Override
-    public /*@Nullable*/ ISort visit(IKeyword e) {
-        // Should never be called
-        result.add(smtConfig.responseFactory.error(e.pos(),"INTERNAL ERROR: Did not expect to be type-checking a keyword"));
-        return null;
+    public /*@Nullable*/ ISort visit(IKeyword e) throws IVisitor.VisitorException {
+        throw IVisitor.internalError(e, "a keyword is not type-checked");
     }
 
     @Override
@@ -1117,10 +1084,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         namedFrames.addFirst(frame);
         try {
             resultSort = save(e,e.expr().accept(this));
-            if (e.attributes().isEmpty()) {
-                error(e.pos(), "An annotated term must have at least one attribute");
-                errors = true;
-            }
             for (IAttribute<?> a: e.attributes()) {
                 String name = a.keyword().value();
                 IResponse keyErr = keywordError(smtConfig, a.keyword());
@@ -1129,7 +1092,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                     errors = true;
                 } else if (a.attrValue() instanceof ISymbol && badSymbol((ISymbol)a.attrValue())) {
                     errors = true;
-                } else if (name.equals(":named")) { // FIXME - use a canonical representation
+                } else if (name.equals(Utils.NAMED)) {
                     IAttributeValue v = a.attrValue();
                     if (!(v instanceof ISymbol)) {
                         result.add(smtConfig.responseFactory.error(v==null?a.keyword().pos():v.pos(),"Expected a symbol after :named"));
@@ -1156,7 +1119,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                                 "The expression being named is not closed - this symbol is a let-bound variable: "
                                 + smtConfig.defaultPrinter.toString(frame.letBound));
                     }
-                } else if (name.equals(":pattern")) {
+                } else if (name.equals(Utils.PATTERN)) {
                     IAttributeValue v = a.attrValue();
                     if (!isQuantifierBody) {
                         result.add(smtConfig.responseFactory.error(a.keyword().pos(),"A :pattern may only annotate the body of a forall or exists"));
@@ -1188,7 +1151,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(IForall e) throws IVisitor.VisitorException {
-        if (noVariables(e.parameters(), "forall", e.pos())) return null;
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
@@ -1218,7 +1180,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(IExists e) throws IVisitor.VisitorException {
-        if (noVariables(e.parameters(), "exists", e.pos())) return null;
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
@@ -1289,7 +1250,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
             error(e.pos(), "The lambda expression requires SMT-LIB " + SMTLIB.V27 + " or later");
             return null;
         }
-        if (noVariables(e.parameters(), "lambda", e.pos())) return null;
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
         parameters.add(0,saved);
@@ -1326,7 +1286,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ILet e) throws IVisitor.VisitorException {
-        if (noVariables(e.bindings(), "let", e.pos())) return null;
         Map<String,Variable> newdecls = new HashMap<String,Variable>();
         Map<String,Variable> saved = new HashMap<String,Variable>();
         saved.putAll(currentScope);
@@ -1378,11 +1337,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         if (allCtors == null) {
             error(e.expr().pos(), "The scrutinee of a match expression must be of a datatype sort, but has sort "
                     + pr(scrutineeSort));
-            return null;
-        }
-
-        if (e.cases().isEmpty()) {
-            error(e.pos(), "A match expression must have at least one case");
             return null;
         }
 
@@ -1571,8 +1525,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ISort.IFamily s) throws IVisitor.VisitorException {
-        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IFamily " + s);
-        return null;
+        throw IVisitor.internalError(s, "a sort family is not type-checked");
     }
 
     @Override
@@ -1582,7 +1535,7 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ISort.IAbbreviation s) throws IVisitor.VisitorException {
-        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IAbbreviation " + s);// FIXME - check sort
+        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IAbbreviation " + s);
         return null;
     }
 
@@ -1629,10 +1582,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         } else if (cmd instanceof ICommand.Idefine_funs_rec) {
             requireVersion(smtConfig, SMT.Configuration.SMTLIB.V25, "define-funs-rec", errors);
             ICommand.Idefine_funs_rec c = (ICommand.Idefine_funs_rec)cmd;
-            if (c.declarations().size() != c.bodies().size())
-                errors.add(smtConfig.responseFactory.error(
-                    null, "The number of function declarations (" + c.declarations().size() +
-                    ") must equal the number of bodies (" + c.bodies().size() + ")"));
             for (IExpr.IFunctionDeclaration d : c.declarations()) {
                 if (!errors.isEmpty()) break;
                 validateUniqueDeclarations(smtConfig, d.parameters(), errors);
@@ -1653,21 +1602,12 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         } else if (cmd instanceof ICommand.Ideclare_datatypes) {
             requireVersion(smtConfig, SMT.Configuration.SMTLIB.V26, "declare-datatypes", errors);
             ICommand.Ideclare_datatypes c = (ICommand.Ideclare_datatypes)cmd;
-            if (c.sortDeclarations().isEmpty()) {
-                errors.add(smtConfig.responseFactory.error(
-                    null, "Expected at least one sort declaration in declare-datatypes"));
-            } else if (c.sortDeclarations().size() != c.datatypes().size()) {
-                errors.add(smtConfig.responseFactory.error(
-                    null, "Number of sort declarations (" + c.sortDeclarations().size() +
-                    ") does not match number of datatype declarations (" + c.datatypes().size() + ")"));
-            } else {
-                for (IExpr.ISortDeclaration sd : c.sortDeclarations()) {
-                    validateUserId(smtConfig, sd.symbol(), errors);
-                    if (!errors.isEmpty()) break;
-                }
-                if (errors.isEmpty())
-                    validateDatatypeGroup(smtConfig, c.sortDeclarations(), c.datatypes(), errors);
+            for (IExpr.ISortDeclaration sd : c.sortDeclarations()) {
+                validateUserId(smtConfig, sd.symbol(), errors);
+                if (!errors.isEmpty()) break;
             }
+            if (errors.isEmpty())
+                validateDatatypeGroup(smtConfig, c.sortDeclarations(), c.datatypes(), errors);
         } else if (cmd instanceof ICommand.Idefine_sort) {
             ICommand.Idefine_sort c = (ICommand.Idefine_sort)cmd;
             validateUserId(smtConfig, c.sortSymbol(), errors);
@@ -1772,22 +1712,8 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
         for (IExpr.ISortDeclaration sd : sortDecls) deltaNames.add(sd.symbol().value());
 
         for (int i = 0; i < sortDecls.size(); i++) {
-            IExpr.ISortDeclaration sd = sortDecls.get(i);
             ISort.IDatatype dt = datatypes.get(i);
-            String name = sd.symbol().value();
-
-            // Arity-par consistency
-            int k = sd.arity().intValue();
             List<IExpr.ISymbol> params = dt.symbols();
-            int actualParams = (params == null) ? 0 : params.size();
-            if (k != actualParams) {
-                errors.add(smtConfig.responseFactory.error(
-                    sd.symbol().pos(),
-                    "Arity " + k + " of sort " + name +
-                    " does not match the number of sort parameters (" + actualParams + ")"));
-                return;
-            }
-
             // Distinct sort parameters in par clause
             if (params != null) {
                 Set<String> seen = new HashSet<>();
@@ -1800,14 +1726,6 @@ public class TypeChecker implements IVisitor</*@Nullable*/ ISort> {
                         return;
                     }
                 }
-            }
-
-            // At least one constructor
-            if (dt.constructors().isEmpty()) {
-                errors.add(smtConfig.responseFactory.error(
-                    sd.symbol().pos(),
-                    "Datatype " + name + " must have at least one constructor"));
-                return;
             }
 
             // No δi nested below top symbol in selector sorts

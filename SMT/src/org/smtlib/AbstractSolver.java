@@ -289,15 +289,9 @@ public class AbstractSolver implements ISolver {
     /** Answers a set-option of :print-success locally (it is never sent), else returns null */
     public IResponse checkPrintSuccess(SMT.Configuration smtConfig,IKeyword key, IAttributeValue value) {
         if (Content.same(key, printSuccess)) {
-            // C_set_option.parse() already rejects this eagerly for any text-driven
-            // script -- but this method is also reachable directly via
-            // smtConfig.commandFactory.set_option(key,value), which bypasses that
-            // parse-time check entirely (see issue #41), so a value that isn't literally
-            // true/false can't just be assumed to be "false" the way the previous
-            // !value.toString().equals("true") check silently did.
-            if (!(Content.is(value, Utils.TRUE) || Content.is(value, Utils.FALSE))) {
-                return smtConfig.responseFactory.error(value.pos(), "The value of the " + key.value() + " option must be 'true' or 'false'");
-            }
+            // a C_set_option can't hold a wrongly typed value, but ISolver.set_option can be given one (#41, #174)
+            String invalid = Utils.invalidOptionValue(key, value);
+            if (invalid != null) return smtConfig.responseFactory.error(value == null ? null : value.pos(), invalid);
             smtConfig.nosuccess = Content.is(value, Utils.FALSE);
             return successOrEmpty(smtConfig);
         }
@@ -316,6 +310,11 @@ public class AbstractSolver implements ISolver {
         return text;
     }
 
+    /** The text sent for cmd: a raw command's own text (#173), otherwise its translation */
+    protected final String textToSend(ICommand cmd) throws IVisitor.VisitorException {
+        return cmd instanceof org.smtlib.ext.Iraw r ? r.text() : translate(cmd);
+    }
+
     /** Whether the solver has define-const (SMT-LIB 2.7); if not, translate sends the define-fun it
      *  abbreviates */
     protected boolean hasDefineConst() {
@@ -331,6 +330,11 @@ public class AbstractSolver implements ISolver {
         return "(define-fun  " + symbol + "()" + printed.substring(prefix.length());
     }
 
+    /** A parser of the configured factory ({@code smtConfig.smtFactory}) that reads the given solver reply */
+    protected IParser responseParser(String response) {
+        return smtConfig.smtFactory.createParser(smtConfig, smtConfig.smtFactory.createSource(response, null));
+    }
+
     /** Parses the solver's raw response text. The base behavior assumes the response is
      *  exactly standard SMT-LIB concrete syntax: success/sat/unsat/unknown/unsupported/
      *  true/false, an {@code (error "...")} s-expression, a bare value (get-option), or a
@@ -342,9 +346,9 @@ public class AbstractSolver implements ISolver {
     protected IResponse parseResponse(String response) {
         if (response.contains("(error")) response = withSourceLines(response);
         try {
-            return new Parser(smtConfig, new org.smtlib.impl.Pos.Source(response, null)).parseResponse(response);
-        } catch (IParser.ParserException | java.io.IOException e) {
-            return smtConfig.responseFactory.error("ParserException while parsing response: " + response + " " + e);
+            return responseParser(response).parseResponse(response);
+        } catch (java.io.IOException e) {
+            return smtConfig.responseFactory.error("Failed to read the response: " + response + " " + e);
         }
     }
 
@@ -487,14 +491,46 @@ public class AbstractSolver implements ISolver {
     }
 
     /** Once the solver process has exited, every command but exit (and a comment, which has no response) answers
-     *  {@link #exitedResponse()}, including those an adapter answers itself or checks with its own queries */
+     *  {@link #exitedResponse()}, including those an adapter answers itself or checks with its own queries.
+     *  A set-info :smt-lib-version that is not the first command since start or reset is an error (#207). */
     @Override
     public IResponse execute(ICommand cmd) {
         if (!(cmd instanceof Iexit) && !(cmd instanceof Icomment)) {
             IResponse exited = exitedResponse();
             if (exited != null) return exited;
         }
-        return cmd.execute(this);
+        IResponse misplaced = misplacedVersion(smtConfig, cmd, smtlibVersionAllowed);
+        IResponse r = misplaced != null ? misplaced : cmd.execute(this);
+        smtlibVersionAllowed = versionAllowedAfter(cmd, r, smtlibVersionAllowed);
+        return r;
+    }
+
+    /** Whether a set-info :smt-lib-version may be executed next (see {@link #versionAllowedAfter}) */
+    private boolean smtlibVersionAllowed = true;
+
+    /** The message for a set-info :smt-lib-version that is not the first command since start or reset */
+    public static final String MISPLACED_VERSION =
+            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command";
+
+    /** Whether cmd is a set-info :smt-lib-version */
+    public static boolean isSmtlibVersionInfo(ICommand cmd) {
+        return cmd instanceof Iset_info si && Content.same(Utils.SMTLIB_VERSION, si.infoflag());
+    }
+
+    /** The error for cmd if it is a set-info :smt-lib-version that may not be executed now (allowed is
+     *  false), else null */
+    public static /*@Nullable*/ IResponse.IError misplacedVersion(SMT.Configuration config, ICommand cmd, boolean allowed) {
+        return !allowed && isSmtlibVersionInfo(cmd) ? config.responseFactory.error(cmd.pos(), MISPLACED_VERSION) : null;
+    }
+
+    /** Whether a set-info :smt-lib-version may follow cmd, whose response is r. It must be the first command
+     *  since the solver started or was reset (the standard does not say so for reset, which returns to the
+     *  starting state), so it may follow a reset, or an accepted set-info :smt-lib-version, but no other
+     *  command; a comment, which is not a command of the script, changes nothing. allowed is whether it
+     *  could precede cmd. */
+    public static boolean versionAllowedAfter(ICommand cmd, IResponse r, boolean allowed) {
+        if (cmd instanceof Icomment) return allowed;
+        return cmd instanceof Ireset || (isSmtlibVersionInfo(cmd) && !r.isError());
     }
 
     /** The solver's raw response to cmd (sent by sendCommand and waited for), corrected where the solver departs
@@ -510,7 +546,7 @@ public class AbstractSolver implements ISolver {
         String translatedCmd = null;
         try {
             if (!capturing) readPipelined(true);
-            translatedCmd = translate(cmd);
+            translatedCmd = textToSend(cmd);
             if (capturing) return sendWithoutWaiting(translatedCmd, shapeOf(cmd), null);
             if (!solverPrintsSuccess() && !tolerateSilentExit) {
                 // A solver that writes nothing for success: sent as when pipelining, and read up to the barrier
@@ -642,6 +678,11 @@ public class AbstractSolver implements ISolver {
         // as in execute: once the solver has exited, the adapter's own checks are not reached
         IResponse exited = exitedResponse();
         if (exited != null) return exited;
+        IResponse misplaced = misplacedVersion(smtConfig, cmd, smtlibVersionAllowed);
+        if (misplaced != null) {
+            smtlibVersionAllowed = false;
+            return misplaced;
+        }
         IResponse response;
         capturing = true;
         try {
@@ -649,6 +690,8 @@ public class AbstractSolver implements ISolver {
         } finally {
             capturing = false;
         }
+        // a response not yet read counts as accepted
+        smtlibVersionAllowed = versionAllowedAfter(cmd, response, smtlibVersionAllowed);
         // Answered without being sent (e.g. unsupported): as when not pipelining, an earlier
         // command's response may show that the solver has exited
         if (!(response instanceof Pending) && hasPending()) {
@@ -917,7 +960,8 @@ public class AbstractSolver implements ISolver {
 
     /** Matches one response when the solver writes nothing for a successful command: a barrier's
      *  echo answers, with success, every command before it still without a response; sat, unsat or
-     *  unknown answers the next check-sat (the commands before it having succeeded); an error or
+     *  unknown answers the oldest command without a response if that has a value of any shape (echo,
+     *  get-option, raw), else the next check-sat (the commands before it having succeeded); an error or
      *  unsupported answers the oldest command without a response, though which command it belongs
      *  to cannot be known for certain, as does anything else if that command has a value (a get-
      *  command or echo); anything else is out of step */
@@ -934,7 +978,12 @@ public class AbstractSolver implements ISolver {
         }
         IResponse parsed = smtConfig.log.unheld(() -> parseResponse(text));
         if (parsed instanceof ISymbol sym && CHECK_SAT_RESPONSES.contains(sym.value())) {
-            Pending p;
+            Pending p = pending.peek();
+            // e.g. a raw (check-sat), which is sent with only its barrier after it
+            if (p != null && p.marker == null && p.shape == Shape.ANY) {
+                resolve(pending.poll(), toResponse(p, text));
+                return true;
+            }
             while ((p = pending.peek()) != null && p.shape != Shape.CHECK_SAT && p.marker == null) {
                 resolve(pending.poll(), successOrEmpty(smtConfig));
             }
@@ -994,7 +1043,7 @@ public class AbstractSolver implements ISolver {
     /** The kind of response cmd has */
     protected static Shape shapeOf(ICommand cmd) {
         if (cmd instanceof Icheck_sat || cmd instanceof Icheck_sat_assuming) return Shape.CHECK_SAT;
-        if (cmd instanceof Iget_option || cmd instanceof Iecho) return Shape.ANY;
+        if (cmd instanceof Iget_option || cmd instanceof Iecho || cmd instanceof org.smtlib.ext.Iraw) return Shape.ANY;
         if (cmd instanceof Iget_assertions || cmd instanceof Iget_assignment || cmd instanceof Iget_info
                 || cmd instanceof Iget_model || cmd instanceof Iget_proof || cmd instanceof Iget_unsat_assumptions
                 || cmd instanceof Iget_unsat_core || cmd instanceof Iget_value) return Shape.VALUE;
@@ -1210,6 +1259,7 @@ public class AbstractSolver implements ISolver {
      *  (--out, --diag) as they are when the solver starts */
     protected void recordStartupSettings() {
         nosuccessAtStart = smtConfig.nosuccess;
+        smtlibAtStart = smtConfig.smtlib;
         outAtStart = smtConfig.log.getOut();
         diagAtStart = smtConfig.log.getDiag();
         regularChannelAtStart = options.get(Utils.REGULAR_OUTPUT_CHANNEL);
@@ -1224,6 +1274,7 @@ public class AbstractSolver implements ISolver {
      *  error if the solver rejects a setting, else null. */
     protected /*@Nullable*/ IResponse applyStartupSettings() throws IOException {
         smtConfig.nosuccess = nosuccessAtStart;
+        smtConfig.smtlib = smtlibAtStart;
         smtConfig.log.setChannels(outAtStart, diagAtStart);
         restoreOption(Utils.REGULAR_OUTPUT_CHANNEL, regularChannelAtStart);
         restoreOption(Utils.DIAGNOSTIC_OUTPUT_CHANNEL, diagnosticChannelAtStart);
@@ -1239,6 +1290,9 @@ public class AbstractSolver implements ISolver {
 
     /** The value of {@code smtConfig.nosuccess} when the solver started */
     protected boolean nosuccessAtStart;
+
+    /** The SMT-LIB version when the solver started: a (reset) forgets a script's :smt-lib-version */
+    protected SMT.Configuration./*@Nullable*/ SMTLIB smtlibAtStart;
 
     /** The output channels when the solver started */
     protected java.io.PrintStream outAtStart, diagAtStart;
@@ -1347,13 +1401,25 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#push(int) */
     @Override
     public IResponse push(int number) {
+        if (number < 0) return negativeCount(number);
         return sendChange(StackChange.PUSH, smtConfig.commandFactory.push(smtConfig.exprFactory.numeral(number)));
     }
 
     /** @see org.smtlib.ISolver#pop(int) */
     @Override
     public IResponse pop(int number) {
+        if (number < 0) return negativeCount(number);
         return sendChange(StackChange.POP, smtConfig.commandFactory.pop(smtConfig.exprFactory.numeral(number)));
+    }
+
+    /** The error for a negative push or pop count, which only the API can give (#174) */
+    protected IResponse negativeCount(int number) {
+        return smtConfig.responseFactory.error("A numeral may not be negative: " + number);
+    }
+
+    /** The error for get_value() with no terms, which only the API can give (#174) */
+    protected IResponse noTerms() {
+        return smtConfig.responseFactory.error(org.smtlib.command.C_get_value.NO_TERMS);
     }
 
     /** @see org.smtlib.ISolver#assertExpr(IExpr) */
@@ -1484,7 +1550,9 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#set_info(IExpr.IKeyword, IExpr.IAttributeValue)  */
     @Override
     public IResponse set_info(IKeyword key, IAttributeValue value){
-        return sendCommand(smtConfig.commandFactory.set_info(key, value));
+        IResponse r = sendCommand(smtConfig.commandFactory.set_info(key, value));
+        if (!r.isError()) smtConfig.noteSetInfo(key, value);
+        return r;
     }
 
     // The get- commands are sent without checking their preconditions: a conforming solver reports
@@ -1691,6 +1759,12 @@ public class AbstractSolver implements ISolver {
         }
     }
 
+    /** Sends the raw command's text unchanged, without translation or checking, and returns the parsed
+     *  reply (#173). Overridden to answer unsupported by an adapter whose solver does not read SMT-LIB. */
+    public IResponse raw(org.smtlib.ext.Iraw cmd) {
+        return sendCommand(cmd);
+    }
+
     /** @see org.smtlib.ISolver#get_proof()*/
     @Override
     public IResponse get_proof(){
@@ -1788,6 +1862,7 @@ public class AbstractSolver implements ISolver {
     /** @see org.smtlib.ISolver#get_value(IExpr... )*/
     @Override
     public IResponse get_value(IExpr... terms){
+        if (terms.length == 0) return noTerms();
         if (endedByTimeLimit) return smtConfig.responseFactory.timeout();
         String response = null;
         try {

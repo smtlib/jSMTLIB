@@ -3,7 +3,6 @@
 ; From Morgan Deters, 3/15/2014
 (set-info :smt-lib-version 2.0)
 (set-logic QF_LIA)
-(set-info :category "unknown")
 (set-info :status unknown)
 (declare-sort S1 0)
 (declare-fun f1 () S1)

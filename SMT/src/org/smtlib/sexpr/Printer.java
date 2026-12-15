@@ -6,11 +6,10 @@
 package org.smtlib.sexpr;
 
 import java.io.*;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.List;
 
 import org.smtlib.*;
+import org.smtlib.impl.Command;
 import org.smtlib.ICommand.IScript;
 import org.smtlib.IExpr.*;
 import org.smtlib.IResponse.IAssertionsResponse;
@@ -58,6 +57,21 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         try { w.append(s); } catch (IOException ex) { throw new IVisitor.VisitorException(ex); }
     }
 
+    // The structure of what is printed, for a subclass that lays it out (SourcePrinter); here each
+    // writes its text
+
+    /** Begins a list */
+    protected void open() throws IVisitor.VisitorException { append("("); }
+
+    /** Ends a list */
+    protected void close() throws IVisitor.VisitorException { append(")"); }
+
+    /** Separates two elements of a list */
+    protected void space() throws IVisitor.VisitorException { append(" "); }
+
+    /** Prints an atom: a symbol, keyword, literal or other token */
+    protected void atom(String s) throws IVisitor.VisitorException { append(s); }
+
     /** Flushes the writer, converting any IOException to VisitorException. */
     protected void flush() throws IVisitor.VisitorException {
         try { w.flush(); } catch (IOException ex) { throw new IVisitor.VisitorException(ex); }
@@ -81,11 +95,17 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public <T extends INode> String toString(T expr) {
         try {
             StringWriter sw = new StringWriter();
-            expr.accept(new Printer(smtConfig, sw)); // FIXME = should be same type as receiver
+            expr.accept(newPrinter(sw));
             return sw.toString();
         } catch (IVisitor.VisitorException e) {
-            return "<<ERROR: " + e.getMessage() + ">>";
+            return errorText(smtConfig, e);
         }
+    }
+
+    /** The text for a node that cannot be printed: (:error "message"), an S-expression that is neither a
+     *  term nor a command, so no solver accepts it (#116) */
+    static public String errorText(SMT.Configuration smtConfig, IVisitor.VisitorException e) {
+        return "(:error " + smtConfig.utils.quote(String.valueOf(e.getMessage())) + ")";
     }
 
     /** Writes the given expression and outputs as a String, following the given
@@ -96,7 +116,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             e.accept(new Printer(smtConfig, w));
             return w.toString();
         } catch (IVisitor.VisitorException ex) {
-            return "<<ERROR: " + ex.getMessage() + ">>";
+            return errorText(smtConfig, ex);
         }
     }
 
@@ -120,7 +140,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /*@Nullable*/
     @Override
     public Void visit(INumeral e) throws IVisitor.VisitorException {
-        append(e.value().toString());
+        atom(e.value().toString());
         return null;
     }
 
@@ -137,11 +157,9 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         // output.
         String orig = e.toString();
         if (org.smtlib.impl.SMTExpr.Symbol.isBarQuoted(orig) || !needsBarQuoting(e.value())) {
-            append(orig);
+            atom(orig);
         } else {
-            append("|");
-            append(e.value());
-            append("|");
+            atom("|" + e.value() + "|");
         }
         return null;
     }
@@ -169,139 +187,135 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(IDecimal e) throws IVisitor.VisitorException {
         // A decimal always has a '.', even when built from an integral value
         String v = e.value().toPlainString();
-        append(v.indexOf('.') < 0 ? v + ".0" : v);
+        atom(v.indexOf('.') < 0 ? v + ".0" : v);
         return null;
     }
 
     @Override
     public Void visit(IBinaryLiteral e) throws IVisitor.VisitorException {
-        append("#b");
-        append(e.value());
+        atom("#b" + e.value());
         return null;
     }
 
     @Override
     public Void visit(IHexLiteral e) throws IVisitor.VisitorException {
-        append("#x");
-        append(e.value());
+        atom("#x" + e.value());
         return null;
     }
 
     /*@Nullable*/
     @Override
     public Void visit(IStringLiteral e) throws IVisitor.VisitorException {
-        append(smtConfig.utils.quote(e.value()));
+        atom(smtConfig.utils.quote(e.value()));
         return null;
     }
 
     /*@Nullable*/
     @Override
     public Void visit(IKeyword e) throws IVisitor.VisitorException {
-        append(e.value());
+        atom(e.value());
         return null;
     }
 
     /*@Nullable*/
     @Override
     public Void visit(org.smtlib.IExpr.IError e) throws IVisitor.VisitorException {
-        append("(error ");
-        append(smtConfig.utils.quote(e.value()));
-        append(")");
-        return null;
+        // no SMT-LIB text: printing one would send it to a solver (#116)
+        throw new VisitorException(e.pos(), "An error node has no SMT-LIB text: " + e.value());
     }
 
     @Override
     public Void visit(IParameterizedIdentifier e) throws IVisitor.VisitorException {
-        append("(" + Utils.PARAM + " ");
+        open(); atom(Utils.PARAM); space();
         e.headSymbol().accept(this);
         for (IExpr.IIndex idx: e.indices()) {
-            append(" ");
+            space();
             idx.accept(this);
         }
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IAsIdentifier e) throws IVisitor.VisitorException {
-        append("(" + Utils.AS + " ");
+        open(); atom(Utils.AS); space();
         e.head().accept(this);
-        append(" ");
+        space();
         e.qualifier().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IFcnExpr e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.head().accept(this);
         for (IExpr a: e.args()) {
-            append(" ");
+            space();
             if (a != null) a.accept(this);
-            else append("???");
+            else atom("???");
         }
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IForall e) throws IVisitor.VisitorException {
-        append("(" + Utils.FORALL + " ");
+        open(); atom(Utils.FORALL); space();
         list(e.parameters(), a -> a.accept(this));
-        append(" ");
+        space();
         e.expr().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IExists e) throws IVisitor.VisitorException {
-        append("(" + Utils.EXISTS + " ");
+        open(); atom(Utils.EXISTS); space();
         list(e.parameters(), a -> a.accept(this));
-        append(" ");
+        space();
         e.expr().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(ILambda e) throws IVisitor.VisitorException {
-        append("(" + Utils.LAMBDA + " ");
+        open(); atom(Utils.LAMBDA); space();
         list(e.parameters(), a -> a.accept(this));
-        append(" ");
+        space();
         e.expr().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(ILet e) throws IVisitor.VisitorException {
-        append("(" + Utils.LET + " ");
+        open(); atom(Utils.LET); space();
         list(e.bindings(), a -> a.accept(this));
-        append(" ");
+        space();
         e.expr().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IExpr.IMatch e) throws IVisitor.VisitorException {
-        append("(match ");
+        open(); atom("match"); space();
         e.expr().accept(this);
-        append(" ");
+        space();
         list(e.cases(), mc -> mc.accept(this));
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IExpr.IMatchCase e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.pattern().accept(this);
-        append(" ");
+        space();
         e.body().accept(this);
-        append(")");
+        close();
         return null;
     }
 
@@ -310,27 +324,27 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         if (!e.parenthesized()) {
             e.constructor().accept(this);
         } else {
-            append("(");
+            open();
             e.constructor().accept(this);
             for (IExpr.ISymbol v : e.params()) {
-                append(" ");
+                space();
                 v.accept(this);
             }
-            append(")");
+            close();
         }
         return null;
     }
 
     @Override
     public Void visit(IExpr.IPatternTerms e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         boolean first = true;
         for (IExpr t: e.terms()) {
-            if (!first) append(" ");
+            if (!first) space();
             first = false;
             t.accept(this);
         }
-        append(")");
+        close();
         return null;
     }
 
@@ -339,7 +353,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         /*@Nullable*/IAttributeValue o;
         e.keyword().accept(this);
         if ((o=e.attrValue()) != null) {
-            append(" ");
+            space();
             o.accept(this);
         }
         return null;
@@ -347,74 +361,74 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(IAttributedExpr e) throws IVisitor.VisitorException {
-        append("(" + Utils.ATTRIBUTE + " ");
+        open(); atom(Utils.ATTRIBUTE); space();
         e.expr().accept(this);
         for (IAttribute<?> a: e.attributes()) {
-            append(" ");
+            space();
             a.accept(this);
         }
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IDeclaration e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.parameter().accept(this);
-        append(" ");
+        space();
         e.sort().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IExpr.IFunctionDeclaration e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.symbol().accept(this);
-        append(" ");
+        space();
         list(e.parameters(), d -> d.accept(this));
-        append(" ");
+        space();
         e.sort().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IExpr.ISortDeclaration e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.symbol().accept(this);
-        append(" ");
+        space();
         e.arity().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IExpr.ISelector e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.symbol().accept(this);
-        append(" ");
+        space();
         e.sort().accept(this);
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IExpr.IConstructor e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.symbol().accept(this);
-        for (IExpr.ISelector s : e.selectors()) { append(" "); s.accept(this); }
-        append(")");
+        for (IExpr.ISelector s : e.selectors()) { space(); s.accept(this); }
+        close();
         return null;
     }
 
     @Override
     public Void visit(IBinding e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         e.parameter().accept(this);
-        append(" ");
+        space();
         e.expr().accept(this);
-        append(")");
+        close();
         return null;
     }
 
@@ -425,16 +439,16 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         if (filename != null) {
             filename.accept(this);
         } else if (commands != null) {
-            append("(");
+            open();
             append(eol);
             for (ICommand c: commands) {
                 c.accept(this);
                 append(eol);
                 flush();
             }
-            append(")");
+            close();
         } else {
-            append("\"<ERROR: Script has no content>\"");
+            atom("\"<ERROR: Script has no content>\"");
         }
         return null;
     }
@@ -474,17 +488,17 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             if (filename != null) {
                 filename.accept(this);
             } else if (commands != null) {
-                append("(");
+                open();
                 append(eol);
                 for (ICommand c: commands) {
-                    append((++n) + ": ");
+                    atom((++n) + ": ");
                     c.accept(this);
                     append(eol);
                     flush();
                 }
-                append(")");
+                close();
             } else {
-                append("\"<ERROR: Script has no content>\"");
+                atom("\"<ERROR: Script has no content>\"");
             }
             return null;
         }
@@ -503,35 +517,33 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
      *  so the {@code args} lambda should not prepend one. Subclasses may override to
      *  change the overall command format. */
     protected Void printCommand(ICommand e, PrintArgs args) throws IVisitor.VisitorException {
-        append("(" + e.commandName() + " ");
+        open(); atom(e.commandName()); space();
         args.run();
-        append(")");
+        close();
         return null;
     }
 
     /** Prints a no-argument command: {@code (commandName())}. Subclasses may override to change format. */
     protected Void printCommand(ICommand e) throws IVisitor.VisitorException {
-        append("(" + e.commandName() + ")");
+        open(); atom(e.commandName()); close();
         return null;
     }
 
-    /** Fallback for extension command types not covered by a specific visit method;
-     *  uses reflection to invoke {@code write(Printer)} on the command object. */
+    /** Fallback for command types not covered by a specific visit method: extension commands
+     *  (those of {@code org.smtlib.ext} and any registered in {@code SMT.Configuration.commands}),
+     *  which {@link IVisitor} cannot know, and {@link ErrorCommand}. Such a command prints itself
+     *  through {@link Command#write(Printer)}. */
     @Override
     public Void visit(ICommand e) throws IVisitor.VisitorException {
-        Class<?> clazz = e.getClass();
+        IPos pos = e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null;
+        if (!(e instanceof Command c)) {
+            throw new IVisitor.VisitorException(pos, "No printed form for " + e.getClass()
+                    + ": a command without a specific visit method must extend " + Command.class.getName());
+        }
         try {
-            Method m = clazz.getMethod("write", Printer.class);
-            m.invoke(e, this);
-        } catch (IllegalAccessException ex) {
-            throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
-                    ex);
-        } catch (InvocationTargetException ex) {
-            throw new IVisitor.VisitorException(e instanceof IPos.IPosable ? ((IPos.IPosable)e).pos() : null,
-                    ex.getTargetException());
-        } catch (NoSuchMethodException ex) {
-            throw new IVisitor.VisitorException(
-                    null, "No write method for " + clazz + " and " + this.getClass());
+            c.write(this);
+        } catch (IOException ex) {
+            throw new IVisitor.VisitorException(pos, ex);
         }
         return null;
     }
@@ -557,7 +569,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Ideclare_const e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.symbol().accept(this);
-            append(" ");
+            space();
             e.resultSort().accept(this);
         });
     }
@@ -566,7 +578,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Ideclare_datatype e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.sortDeclaration().symbol().accept(this);
-            append(" ");
+            space();
             e.datatype().accept(this);
         });
     }
@@ -575,19 +587,37 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Ideclare_datatypes e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             list(e.sortDeclarations(), sd -> sd.accept(this));
-            append(" ");
+            space();
             list(e.datatypes(), dt -> dt.accept(this));
         });
     }
 
     @Override
     public Void visit(ICommand.Ideclare_fun e) throws IVisitor.VisitorException {
+        // the experimental (--relax) forms: "f (S*) R attribute*" and "par (P+) (f S* R attribute*)"
         return printCommand(e, () -> {
-            e.symbol().accept(this);
-            append(" ");
-            list(e.argSorts(), x -> x.accept(this));
-            append(" ");
+            List<ISort.IParameter> params = e.parameters();
+            if (params != null) {
+                atom("par"); space();
+                list(params, x -> x.accept(this));
+                space(); open();
+                e.symbol().accept(this);
+                for (ISort sort: e.argSorts()) {
+                    space();
+                    sort.accept(this);
+                }
+            } else {
+                e.symbol().accept(this);
+                space();
+                list(e.argSorts(), x -> x.accept(this));
+            }
+            space();
             e.resultSort().accept(this);
+            for (IExpr.IAttribute<?> a: e.attributes()) {
+                space();
+                a.accept(this);
+            }
+            if (params != null) close();
         });
     }
 
@@ -595,7 +625,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Ideclare_sort e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.sortSymbol().accept(this);
-            append(" ");
+            space();
             e.arity().accept(this);
         });
     }
@@ -609,9 +639,9 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Idefine_const e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.symbol().accept(this);
-            append(" ");
+            space();
             e.resultSort().accept(this);
-            append(" ");
+            space();
             e.expression().accept(this);
         });
     }
@@ -620,11 +650,11 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Idefine_fun e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.symbol().accept(this);
-            append(" ");
+            space();
             list(e.parameters(), d -> d.accept(this));
-            append(" ");
+            space();
             e.resultSort().accept(this);
-            append(" ");
+            space();
             e.expression().accept(this);
         });
     }
@@ -633,11 +663,11 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Idefine_fun_rec e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.symbol().accept(this);
-            append(" ");
+            space();
             list(e.parameters(), d -> d.accept(this));
-            append(" ");
+            space();
             e.resultSort().accept(this);
-            append(" ");
+            space();
             e.expression().accept(this);
         });
     }
@@ -646,7 +676,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Idefine_funs_rec e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             list(e.declarations(), d -> d.accept(this));
-            append(" ");
+            space();
             list(e.bodies(), body -> body.accept(this));
         });
     }
@@ -655,9 +685,9 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Idefine_sort e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.sortSymbol().accept(this);
-            append(" ");
+            space();
             list(e.parameters(), d -> d.accept(this));
-            append(" ");
+            space();
             e.expression().accept(this);
         });
     }
@@ -670,9 +700,9 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** A comment is never "(commandName args)" S-expression syntax to begin with, so this
      *  doesn't go through {@code printCommand()} like every other command here -- instead
      *  it's printed directly, now that Comment is a real, typed command rather than going
-     *  through the generic {@code visit(ICommand)} fallback's reflection-based {@code
-     *  write()} lookup (see issue #115; this logic used to live in a {@code write()}
-     *  override on {@code C_comment} itself, invoked only via that reflection call --
+     *  through the generic {@code visit(ICommand)} fallback's call of {@code write()}
+     *  (see issue #115; this logic used to live in a {@code write()}
+     *  override on {@code C_comment} itself, invoked only via that fallback --
      *  moved here instead, so printing for every command, including this one, lives in
      *  exactly one place: Printer's own typed {@code visit()} methods).
      *  <p>
@@ -783,7 +813,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Iset_info e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.infoflag().accept(this);
-            append(" ");
+            space();
             e.value().accept(this);
         });
     }
@@ -797,7 +827,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     public Void visit(ICommand.Iset_option e) throws IVisitor.VisitorException {
         return printCommand(e, () -> {
             e.option().accept(this);
-            append(" ");
+            space();
             e.value().accept(this);
         });
     }
@@ -813,13 +843,13 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(IAbbreviation s) throws IVisitor.VisitorException {
-        append("(");
+        open();
         s.identifier().accept(this);
-        append(" ");
+        space();
         list(s.parameters(), p -> p.accept(this));
-        append(" ");
+        space();
         s.sortExpression().accept(this);
-        append(")");
+        close();
         return null;
     }
 
@@ -828,13 +858,13 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         if (!s.parenthesized()) {
             s.family().accept(this);
         } else {
-            append("(");
+            open();
             s.family().accept(this);
             for (ISort ss: s.parameters()) {
-                append(" ");
+                space();
                 ss.accept(this);
             }
-            append(")");
+            close();
         }
         return null;
     }
@@ -846,14 +876,14 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             s.resultSort().accept(this);
             return null;
         }
-        append("(->");
+        open(); atom("->");
         for (ISort ss: s.argSorts()) {
-            append(" ");
+            space();
             ss.accept(this);
         }
-        append(" ");
+        space();
         s.resultSort().accept(this);
-        append(")");
+        close();
         return null;
     }
 
@@ -865,32 +895,32 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(ILogic s) throws IVisitor.VisitorException {
-        append("(logic ");
+        open(); atom("logic"); space();
         s.logicName().accept(this);
         for (IAttribute<?> attr: s.attributeList()) {
-            append(" ");
+            space();
             attr.accept(this);
         }
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(ITheory s) throws IVisitor.VisitorException {
-        append("(theory ");
+        open(); atom("theory"); space();
         s.theoryName().accept(this);
         for (IAttribute<?> attr: s.attributeList()) {
-            append(" ");
+            space();
             attr.accept(this);
         }
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IResponse e) throws IVisitor.VisitorException {
-        // ISexpr.ISeq/IToken now dispatch directly to their own visit() overloads below;
-        // anything reaching here is a genuinely unexpected kind of IResponse.
+        // An s-expression list or token dispatches to its own visit(); anything reaching here is
+        // an unexpected kind of IResponse.
         throw new VisitorException(null,"Undelegated IResponse in Printer for " + e.getClass());
     }
 
@@ -902,9 +932,16 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             ex);
     }
 
-    /** Utility function to print error messages in this printer's format */
+    /** Utility function to print error messages in this printer's format; a character no string literal
+     *  may hold (a control character other than tab, line feed and carriage return, or DEL) is written
+     *  as the text \\u{hex}, as the strings theory writes it, so that the response is legal (#174) */
     public String error(String message) {
-        return "(error " + smtConfig.utils.quote(message) + ")";
+        StringBuilder sb = new StringBuilder(message.length());
+        for (char c : message.toCharArray()) {
+            if ((c < ' ' && c != '\t' && c != '\n' && c != '\r') || c == 127) sb.append("\\u{").append(Integer.toHexString(c)).append('}');
+            else sb.append(c);
+        }
+        return "(error " + smtConfig.utils.quote(sb.toString()) + ")";
     }
 
     @Override
@@ -915,25 +952,25 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
 
     @Override
     public Void visit(IAssertionsResponse e) throws IVisitor.VisitorException {
-        append("(");
+        open();
         append(eol);
         for (IExpr n : e.assertions()) {
             n.accept(this);
             append(eol);
         }
-        append(")");
+        close();
         return null;
     }
 
     @Override
     public Void visit(IAssignmentResponse e) throws IVisitor.VisitorException {
         list(e.assignments(), p -> {
-            append("(");
+            open();
             p.first().accept(this);
-            append(" ");
+            space();
             // SMT-LIB prints the value as true or false, which is how Java prints the Boolean second() always is
-            append(p.second().toString());
-            append(")");
+            atom(p.second().toString());
+            close();
         });
         return null;
     }
@@ -945,13 +982,13 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         ISexpr proof = e.proof();
         if (proof instanceof ISexpr.ISeq && !((ISexpr.ISeq)proof).sexprs().isEmpty()
                 && ((ISexpr.ISeq)proof).sexprs().stream().allMatch(x -> x instanceof ISexpr.ISeq)) {
-            append("(");
+            open();
             append(eol);
             for (ISexpr x : ((ISexpr.ISeq)proof).sexprs()) {
                 printList(x);
                 append(eol);
             }
-            append(")");
+            close();
         } else {
             printList(proof);
         }
@@ -967,7 +1004,7 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         ISexpr next = e;
         while (true) {
             if (next instanceof ISexpr.ISeq) {
-                append("(");
+                open();
                 java.util.Iterator<ISexpr> it = ((ISexpr.ISeq)next).sexprs().iterator();
                 next = it.hasNext() ? it.next() : null;
                 open.push(it);
@@ -978,10 +1015,10 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
             next = null;
             while (next == null && !open.isEmpty()) {
                 if (open.peek().hasNext()) {
-                    append(" ");
+                    space();
                     next = open.peek().next();
                 } else {
-                    append(")");
+                    close();
                     open.pop();
                 }
             }
@@ -992,11 +1029,11 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     @Override
     public Void visit(IValueResponse e) throws IVisitor.VisitorException {
         list(e.values(), p -> {
-            append("(");
+            open();
             p.first().accept(this);
-            append(" ");
+            space();
             p.second().accept(this);
-            append(")");
+            close();
         });
         return null;
     }
@@ -1019,32 +1056,6 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
         return null;
     }
 
-    @Override
-    public Void visit(ISexpr.IToken<?> e) throws IVisitor.VisitorException {
-        Object v = e.value();
-        // A generic token's raw value is meant to be printed as-is when that's already
-        // safe (e.g. "hello" -- PrinterCoverageTest.sexprToken() depends on this staying
-        // bare, unlike visit(IStringLiteral), which always quotes since a string literal
-        // is never valid unquoted). Only a String value containing a character that would
-        // break tokenization if left bare (whitespace, a parenthesis, an embedded double
-        // quote, or a comment-starting ';') needs the same quoting visit(IStringLiteral)
-        // uses, to remain valid, re-parseable SMT-LIB syntax.
-        if (v instanceof String && needsStringQuoting((String) v)) {
-            append(smtConfig.utils.quote((String) v));
-        } else {
-            append(String.valueOf(v));
-        }
-        return null;
-    }
-
-    private static boolean needsStringQuoting(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (Character.isWhitespace(c) || c == '(' || c == ')' || c == '"' || c == ';') return true;
-        }
-        return false;
-    }
-
     /** Prints one element of a list */
     @FunctionalInterface
     protected interface ElementPrinter<T> {
@@ -1055,14 +1066,14 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     /** Prints the elements as a list, "(a b c)": one space between elements, none inside the
      *  parentheses -- the spacing of every list this printer writes (#180) */
     protected <T> void list(Iterable<? extends T> elements, ElementPrinter<T> printer) throws IVisitor.VisitorException {
-        append("(");
+        open();
         boolean first = true;
         for (T element: elements) {
-            if (!first) append(" ");
+            if (!first) space();
             first = false;
             printer.print(element);
         }
-        append(")");
+        close();
     }
 
     /** Prints the elements of an array as a list; see {@link #list(Iterable, ElementPrinter)}. */
@@ -1079,11 +1090,11 @@ public class Printer implements IPrinter, org.smtlib.IVisitor</*@Nullable*/ Void
     @Override
     public Void visit(ISort.IDatatype e) throws VisitorException {
         if (e.symbols() != null) {
-            append("(par ");
+            open(); atom("par"); space();
             list(e.symbols(), x -> x.accept(this));
-            append(" ");
+            space();
             list(e.constructors(), c -> c.accept(this));
-            append(")");
+            close();
         } else {
             list(e.constructors(), c -> c.accept(this));
         }
