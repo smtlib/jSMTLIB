@@ -208,12 +208,6 @@ public class Lexer implements ILexer {
     private final static String rgxBinary = "#b([01]+)";
     /** Pattern regular expression for SMT-LIB hex literal */
     private final static String rgxHex = "#x([0-9a-fA-F]+)";
-    /** Pattern regular expression for SMT-LIB string (except for the enclosing quotes) */
-    // Not actually used now - instead we match the first " with the Matcher and then match the rest by hand
-    private final static String rgxStringLiteral = "\"(?:[!#-\\[\\]-~ \t\r\n]|\\\\\\\\|\\\\\")*\"";
-    /** Pattern regular expression for an invalid SMT-LIB string (presuming the valid string does not match) */
-    // Unterminated or otherwise invalid strings are now found by the hand-coded string matcher
-    private final static String rgxInvalidString = "(?:[!#-~ \t\r\n])*";
     /** Pattern regular expression for SMT-LIB decimal literal */
     private final static String rgxDecimal = "(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?"; // the use of ( is non-capturing
     /** Pattern regular expression for SMT-LIB symbol (without bars) */
@@ -245,11 +239,9 @@ public class Lexer implements ILexer {
      * match, it is the textually earlier one in the regex that is reported as matching
      * via matcher.group(int).  Thus we include a catch-all error token as the last element of
      * the set of alternatives, so that there is always something that matches.
-     * 3) The regex for a SMT-LIB string literal (rgxStringLiteral) is accurate, but causes stack overflow on 
-     * long (>~1000 characters) strings.  One would not think that there was a recursive call
-     * for each character, but it appears that there is.  It may be that a redesign of the regex 
-     * would help, but instead, I just changed the regex to match the opening quote - then we
-     * scan the string by hand and adjust the matcher position afterwards (see the matcher.group(k=7) case in getNextToken()).
+     * 3) A regex for a whole SMT-LIB string literal overflows the stack on long (>~1000 characters)
+     * strings, so the regex matches only the opening quote; the string is scanned by hand and the
+     * matcher position adjusted afterwards (see the matcher.group(k=7) case in getNextToken()).
      */
     public static final Pattern combined = Pattern.compile(
             "((?:" + rgxWhiteSpace + "|" + rgxComment + ")*)((" // group 1: first skip all whitespace and comments // group 2: the whole token
@@ -257,7 +249,6 @@ public class Lexer implements ILexer {
                 + "\\)" + ")|("                                 // group 4: right parenthesis
                 + rgxNumeral + ")" + trailer + "|("             // group 5: numeral
                 + rgxSymbol  + ")|("                            // group 6: symbol
-                //+ rgxStringLiteral + ")|("                    // group 7: string literal -- see point (3) in the javadoc comment
                 + "\""        + ")|("                           // group 7: string  - just matches the opening character - see code below and comment above
                 + rgxQuotedSymbol + ")|("                       // group 8: quoted symbol
                 + rgxKeyword + ")|("                            // group 9: keyword
@@ -266,10 +257,9 @@ public class Lexer implements ILexer {
                 + rgxHex  + ")" + trailer + "|("                // group 13,14: hex literal
                 + rgxEndOfInput + ")|("                         // group 15: end of input
                 + rgxNonTermQuotedSymbol + ")|("                // group 16: error - non terminated quoted symbol
-                + rgxLeadingZero + ")" + trailer + "|"          // group 17: invalid leading zero
-                + "\"(" + rgxInvalidString + ")\"" + "|("       // group 18: invalid string // NO LONGER MATCHES SINCE CHANGING THE STRING MATCHING
-                + rgxAnyNonWS + ")"                             // group 19: error symbol
-                + "|([ \t\r\n]+)"                               // group 20: whitespace, a guard (see getToken)
+                + rgxLeadingZero + ")" + trailer + "|("         // group 17: invalid leading zero
+                + rgxAnyNonWS + ")"                             // group 18: error symbol
+                + "|([ \t\r\n]+)"                               // group 19: whitespace, a guard (see getToken)
         +   ")"  );
 
     /** A pattern to skip up to the end of the line */
@@ -420,20 +410,6 @@ public class Lexer implements ILexer {
         return peekToken().isEOD();
     }
 
-
-    /** Reads and discards tokens until an unmatched right parenthesis or end-of-data is read
-     * @return the position of the right parenthesis or end-of-data
-     */
-    public IPos skipThruRP() throws IOException, ParserException {
-        int n = 1;
-        ILexToken t;
-        while (!isEOD()) {
-            t = getToken();
-            if (t.isLP()) ++n;
-            else if (t.isRP()) { --n; if (n == 0) return t.pos(); }
-        }
-        return getToken().pos(); 
-    }
 
     /** Returns true if the next token is a left parenthesis (without consuming it) */
     public boolean isLP() throws IOException, ParserException {
@@ -822,14 +798,10 @@ public class Lexer implements ILexer {
                 token = setPos(new LexError(msg + matched),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=18)) != null) {
-                // This case no longer matches since we made a special case of string matching.
-                pos = tokenPos(matcher.start(k),matcher.end(k));
-                token = setPos(new LexError("Invalid string: " + matched),pos);
-            } else if ((matched = matcher.group(k=19)) != null) {
                 pos = tokenPos(matcher.start(k),matcher.end(k));
                 if (matched.charAt(0) < ' ') matched = "(ASCII char " + (int)matched.charAt(0) + " (decimal))";
                 token = setPos(new LexError("Invalid token: " + matched),pos);
-            } else if ((matched = matcher.group(k=20)) != null) {
+            } else if ((matched = matcher.group(k=19)) != null) {
                 // A guard, not known to be reached (no test reaches it): group 1 takes all
                 // whitespace and comments, after which some token group always matches
                 matcher.region(end,csr.length());
@@ -850,7 +822,7 @@ public class Lexer implements ILexer {
             matcher.region(end,csr.length());
         } else {
             // The matcher did not find a match starting at matcher.regionStart(). A guard, not
-            // known to be reached (no test reaches it): the catch-all error group 19 matches any
+            // known to be reached (no test reaches it): the catch-all error group 18 matches any
             // character that no other group does. Skip one character and try again.
             int b = matcher.regionStart();
             int e = matcher.regionEnd();

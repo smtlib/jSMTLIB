@@ -228,10 +228,6 @@ public class Parser extends Lexer implements IParser {
                 }
                 smtConfig.topLevel = false;
                 Symbol sym = parseSymbolOrReservedWord("Expected a symbol here, not a #");
-                if (sym == null) {
-                    if (!recoverByLine()) skipToDepth(commandStartDepth);
-                    return null;
-                }
                 commandName = sym;
                 String name = sym.value();
                 try {
@@ -849,10 +845,10 @@ public class Parser extends Lexer implements IParser {
         throw new ParserException(token.pos(), null);
     }
 
-    /** Parses a symbol or a reserved word, returning null with messages if an error occurs.  The error message
+    /** Parses a symbol or a reserved word; throws a ParserException if the token is neither. The error message
      * is given by the argument; it may contain a '#' character that will be replaced by the
      * kind() of the token actually observed. */
-    public /*@Nullable*/Symbol parseSymbolOrReservedWord(String msg) throws IOException, ParserException {
+    public Symbol parseSymbolOrReservedWord(String msg) throws IOException, ParserException {
         ILexToken token = getToken();
         if (token instanceof Symbol) return (Symbol)token;
         throw error(token, msg);
@@ -953,8 +949,7 @@ public class Parser extends Lexer implements IParser {
 
             if (!isLP()) {
                 ISymbol head = parseSymbolOrReservedWord("Expected a symbol or _ here, not a #");
-                if (false) { // no longer reachable
-                } else if (head.value().equals(Utils.PARAM)) {
+                if (head.value().equals(Utils.PARAM)) {
                     IIdentifier id = parseIdentifierRest(lp);
                     return setPos(new Sort.Application(id),id.pos());
                 }
