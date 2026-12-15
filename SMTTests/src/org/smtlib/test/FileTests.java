@@ -338,22 +338,14 @@ public class FileTests extends LogicTests {
 
     /** The golden for ext (.out or .err): for the resolved name of a bare solver name (see
      *  resolvedName), then the solver name, then its family, the first of N.&lt;platform-arch&gt;.bad,
-     *  .lenient, N.&lt;platform-arch&gt;, N.&lt;platform&gt;.bad, .lenient, N.&lt;platform&gt;, N, N.bad,
-     *  N.lenient; then the plain .&lt;platform-arch&gt;, .&lt;platform&gt; and the bare file; or null */
+     *  .lenient, N.&lt;platform-arch&gt;, N.&lt;platform&gt;.bad, .lenient, N.&lt;platform&gt;, N.bad,
+     *  N.lenient, N; then the plain .&lt;platform-arch&gt;, .&lt;platform&gt; and the bare file; or null */
     private File findGoldenFile(String ext) {
         String base = tstFile.getAbsolutePath();
         String family = family(solvername);
-        // At the two platform-specific tiers, .bad is checked *before* the plain file --
-        // unlike the bare-solvername tier below it, where plain is deliberately checked
-        // before .bad (see feedback_family_golden_represents_newest /
-        // feedback_test_solver_default_golden_restructuring in memory: the bare file is
-        // the trusted, promoted golden there, with .bad only a last-resort fallback). At
-        // the platform tier there is no such promoted/default file to defer to -- a
-        // platform-specific .bad documents a real, solver-own bug specific to that
-        // platform's binary (e.g. a Windows-only miscompiled sort width), and should not
-        // be silently shadowed by a same-tier plain file that isn't expected to coexist
-        // with it for the same test/solver/platform anyway.
-        // A .lenient golden (the solver's only non-conformance is accepting a construct the
+        // At every tier a .bad or .lenient golden is checked before the plain one of the same name: a
+        // golden that records a solver's non-conformance is never shadowed by a plain golden of the same
+        // name. A .lenient golden (the solver's only non-conformance is accepting a construct the
         // standard does not include) is looked up exactly where .bad is.
         List<String> candidates = new ArrayList<String>();
         String resolved = resolvedName(solvername);
@@ -379,9 +371,9 @@ public class FileTests extends LogicTests {
             prefix + "." + PLATFORM + ".bad",
             prefix + "." + PLATFORM + ".lenient",
             prefix + "." + PLATFORM,
-            prefix,
             prefix + ".bad",
-            prefix + ".lenient"
+            prefix + ".lenient",
+            prefix
         ));
     }
 
