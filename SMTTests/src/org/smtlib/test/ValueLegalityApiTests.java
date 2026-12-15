@@ -30,7 +30,7 @@ public class ValueLegalityApiTests {
     @Test
     public void optionValues() {
         rejects("Expected true or false as the value of :produce-models", () -> cf.set_option(f.keyword(":produce-models"), f.numeral(1)));
-        rejects("Expected true or false as the value of :produce-models", () -> cf.set_option(f.keyword(":produce-models"), null));
+        rejects("The value of the option :produce-models may not be null", () -> cf.set_option(f.keyword(":produce-models"), null));
         rejects("Expected true or false as the value of :print-success", () -> cf.set_option(f.keyword(":print-success"), f.numeral(5)));
         rejects("Expected a numeral as the value of :random-seed", () -> cf.set_option(f.keyword(":random-seed"), f.symbol("abc")));
         rejects("Expected a numeral as the value of :verbosity", () -> cf.set_option(f.keyword(":verbosity"), f.unquotedString("x")));
@@ -40,9 +40,9 @@ public class ValueLegalityApiTests {
         config.smtlib = SMT.Configuration.SMTLIB.V26;
         rejects("Expected true or false as the value of :expand-definitions",
                 () -> cf.set_option(f.keyword(":expand-definitions"), f.numeral(5)));
-        // a solver-specific option takes any value, or none
+        // a solver-specific option takes any value, but has one: options are attributes with values (3.9)
         Assert.assertNotNull(cf.set_option(f.keyword(":my-option"), f.numeral(5)));
-        Assert.assertNotNull(cf.set_option(f.keyword(":my-option"), null));
+        rejects("The value of the option :my-option may not be null", () -> cf.set_option(f.keyword(":my-option"), null));
         Assert.assertNotNull(cf.set_option(f.keyword(":produce-models"), f.symbol("true")));
     }
 
@@ -66,6 +66,21 @@ public class ValueLegalityApiTests {
         Assert.assertEquals("The value of :status must be sat, unsat or unknown", ((IResponse.IError) r).errorMsg());
         r = s.set_info(f.keyword(":status"), null);
         Assert.assertEquals("The value of :status must be sat, unsat or unknown", ((IResponse.IError) r).errorMsg());
+    }
+
+    /** A null option value is an IllegalArgumentException, as from the command factory, for every kind of
+     *  option and both kinds of solver: one checked by jSMTLIB (Solver_test) and an adapter, which checks it
+     *  before any use of its process */
+    @Test
+    public void solverRejectsNullOptionValue() {
+        Solver_test s = new Solver_test(config, "test");
+        Assert.assertTrue(s.start().isOK());
+        org.smtlib.ISolver adapter = new org.smtlib.solvers.Solver_z3_recent(config, "z3");
+        for (org.smtlib.ISolver solver : List.of(s, adapter)) {
+            for (String option : List.of(":produce-models", ":regular-output-channel", ":diagnostic-output-channel", ":my-option")) {
+                rejects("The value of the option " + option + " may not be null", () -> solver.set_option(f.keyword(option), null));
+            }
+        }
     }
 
     @Test
