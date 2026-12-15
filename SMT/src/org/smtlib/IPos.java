@@ -23,7 +23,8 @@ public interface IPos {
 
         /** For a node parsed with SMT.Configuration.sourceTokens set, the lexical tokens within it that
          *  no child node holds, in source order: its parentheses and keywords, with the leaf atoms that
-         *  are its direct children; null for a node not built that way (#92). Its children are its
+         *  are its direct children, and a Lexer.ChildStart where each child node begins; null for a node
+         *  not built that way (#92). Its children are its
          *  fields, so an edit that replaces a child cannot leave these out of date. A leaf atom is
          *  itself a token and has none. */
         default /*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> sourceTokens() { return null; }

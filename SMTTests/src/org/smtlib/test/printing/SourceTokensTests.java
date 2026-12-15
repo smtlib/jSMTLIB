@@ -38,10 +38,12 @@ public class SourceTokensTests {
         return p.commands().get(0);
     }
 
-    /** "text|trivia" for each of the node's own tokens */
+    /** "text|trivia" for each of the node's own tokens; "<child>|trivia" where a child node begins */
     private static List<String> elements(IPos.IPosable node) {
         List<String> list = new ArrayList<>();
-        for (ILexToken t : node.sourceTokens()) list.add(t.sourceText() + "|" + t.leadingTrivia());
+        for (ILexToken t : node.sourceTokens()) {
+            list.add((t instanceof org.smtlib.sexpr.Lexer.ChildStart ? "<child>" : t.sourceText()) + "|" + t.leadingTrivia());
+        }
         return list;
     }
 
@@ -72,11 +74,11 @@ public class SourceTokensTests {
     @Test
     public void nodesOwnTheTokensNoChildHolds() throws Exception {
         ICommand c = parseOne(config(true), "(assert (and x (! y :named n)))");
-        Assert.assertEquals(List.of("(|", "assert|", ")|"), elements((IPos.IPosable) c));
+        Assert.assertEquals(List.of("(|", "assert|", "<child>| ", ")|"), elements((IPos.IPosable) c));
         IExpr.IFcnExpr and = (IExpr.IFcnExpr) ((C_assert) c).expr();
-        Assert.assertEquals(List.of("(| ", "and|", "x| ", ")|"), elements(and));
+        Assert.assertEquals(List.of("(| ", "and|", "x| ", "<child>| ", ")|"), elements(and));
         IExpr.IAttributedExpr named = (IExpr.IAttributedExpr) and.args().get(1);
-        Assert.assertEquals(List.of("(| ", "!|", "y| ", ")|"), elements(named));
+        Assert.assertEquals(List.of("(| ", "!|", "y| ", "<child>| ", ")|"), elements(named));
     }
 
     /** An edited tree prints its new children; the rest keeps its source text and comments */
@@ -91,18 +93,18 @@ public class SourceTokensTests {
         // a replaced token's leading trivia goes to its replacement
         Assert.assertEquals("(assert (and  z ; c\n   (f y)\n ))", SourcePrinter.write(config, c1));
 
-        // a replaced child's leading trivia (here a comment) goes with it
+        // a replaced child's leading trivia (here a comment) goes to its replacement
         C_assert c = (C_assert) parseOne(config, text);
         IExpr.IFcnExpr and2 = (IExpr.IFcnExpr) c.expr();
         and2.args().set(1, f.fcn(f.symbol("g"), f.numeral(1), f.numeral(2)));
-        Assert.assertEquals("(assert (and  x (g 1 2)\n ))", SourcePrinter.write(config, c));
+        Assert.assertEquals("(assert (and  x ; c\n   (g 1 2)\n ))", SourcePrinter.write(config, c));
 
-        // a parsed node moved into a node built in code prints without its leading trivia
+        // a parsed node moved into a node built in code prints without its own leading trivia
         C_assert c3 = (C_assert) parseOne(config, text);
         IExpr.IFcnExpr and3 = (IExpr.IFcnExpr) c3.expr();
         IExpr built = f.fcn(f.symbol("or"), and3.args().get(1), f.symbol("w"));
         and3.args().set(1, built);
-        Assert.assertEquals("(assert (and  x (or (f y) w)\n ))", SourcePrinter.write(config, c3));
+        Assert.assertEquals("(assert (and  x ; c\n   (or (f y) w)\n ))", SourcePrinter.write(config, c3));
 
         // more arguments than the source had
         C_assert c4 = (C_assert) parseOne(config, text);
@@ -140,10 +142,17 @@ public class SourceTokensTests {
         and.args().set(1, and.args().get(0));
         Assert.assertEquals("(assert (and x\n  ; about y\n  x))", SourcePrinter.write(config, c));
 
-        // a replaced node is not a token: the next token keeps its own trivia
-        c = (C_assert) parseOne(config, "(assert (and (f y)   x))");
+        // a replaced node gives its leading trivia to its replacement; the next token keeps its own
+        c = (C_assert) parseOne(config, "(assert (and\n  ; about f\n  (f y)   x))");
         ((IExpr.IFcnExpr) c.expr()).args().set(0, f.symbol("z"));
-        Assert.assertEquals("(assert (and z   x))", SourcePrinter.write(config, c));
+        Assert.assertEquals("(assert (and\n  ; about f\n  z   x))", SourcePrinter.write(config, c));
+
+        // two adjacent nodes replaced, and one kept
+        c = (C_assert) parseOne(config, "(assert (and (f y)\n  ; g\n  (g y) ; h\n  (h y)))");
+        IExpr.IFcnExpr and2 = (IExpr.IFcnExpr) c.expr();
+        and2.args().set(0, f.symbol("u"));
+        and2.args().set(1, f.symbol("v"));
+        Assert.assertEquals("(assert (and u\n  ; g\n  v ; h\n  (h y)))", SourcePrinter.write(config, c));
 
         // an added child takes nothing
         c = (C_assert) parseOne(config, "(assert (and x   y))");
@@ -151,10 +160,18 @@ public class SourceTokensTests {
         Assert.assertEquals("(assert (and v x   y))", SourcePrinter.write(config, c));
     }
 
+    /** A nested s-expression (an attribute value) keeps the white space and comments within it */
+    @Test
+    public void nestedSexprsKeepTheirTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        String text = "(assert (! x :a (k (  ; c\n 1 (2)) \"s\")))";
+        Assert.assertEquals(text, SourcePrinter.write(config, parseOne(config, text)));
+    }
+
     @Test
     public void tokensOfPlainListsBelongToTheEnclosingNode() throws Exception {
         ICommand c = parseOne(config(true), "(declare-fun f (Int Int) Bool)");
-        Assert.assertEquals(List.of("(|", "declare-fun|", "f| ", "(| ", ")|", ")|"),
+        Assert.assertEquals(List.of("(|", "declare-fun|", "f| ", "(| ", "<child>|", "<child>| ", ")|", "<child>| ", ")|"),
                 elements((IPos.IPosable) c));
     }
 

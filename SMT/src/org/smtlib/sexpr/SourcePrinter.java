@@ -411,14 +411,37 @@ public class SourcePrinter extends Printer {
     /** Leading trivia that the next token or text laid out takes, inherited from a token it replaced */
     private /*@Nullable*/ String inheritedLead;
 
-    /** If e is a new child of the node being printed that replaces one of its leaf tokens, that token, which is
-     *  then passed: the node's next token, when it is a leaf that is no longer a child and not a keyword */
+    /** Where child e is among the not yet passed tokens of the node being printed (c): e itself if it is a leaf,
+     *  or the Lexer.ChildStart at its start if it is a node; -1 if it is not there (it is new) */
+    private static int anchor(Cursor c, INode e) {
+        List<ILexToken> rest = c.tokens.subList(c.next, c.tokens.size());
+        if (e instanceof ILexToken) return rest.indexOf(e);
+        if (!(e instanceof IPos.IPosable n) || n.pos() == null) return -1;
+        for (int i = 0; i < rest.size(); i++) {
+            if (rest.get(i) instanceof Lexer.ChildStart m && startsAt(n, m)) return i;
+        }
+        return -1;
+    }
+
+    /** Whether node n begins where marker m does */
+    private static boolean startsAt(IPos.IPosable n, Lexer.ChildStart m) {
+        return n.pos() != null && n.pos().source() == m.pos().source() && n.pos().charStart() == m.pos().charStart();
+    }
+
+    /** If e is a new child of the node being printed that replaces one of its leaf tokens or child nodes, that
+     *  token or the node's Lexer.ChildStart, which is then passed: the node's next token, when it is a leaf that
+     *  is no longer a child and not a keyword, or marks a node that is no longer a child */
     private /*@Nullable*/ ILexToken replaced(INode e) {
         Cursor c = cursor();
-        if (c == null || !c.started || c.next >= c.tokens.size()) return null;
-        if (c.tokens.subList(c.next, c.tokens.size()).contains(e)) return null;
+        if (c == null || !c.started || c.next >= c.tokens.size() || anchor(c, e) >= 0) return null;
         ILexToken t = c.tokens.get(c.next);
-        if (t.isLP() || t.isRP() || c.children.contains(t) || c.keywords.contains(t.sourceText())) return null;
+        if (t instanceof Lexer.ChildStart m) {
+            for (Object child : c.children) {
+                if (child instanceof IPos.IPosable n && startsAt(n, m)) return null;
+            }
+        } else if (t.isLP() || t.isRP() || c.children.contains(t) || c.keywords.contains(t.sourceText())) {
+            return null;
+        }
         c.next++;
         return t;
     }
@@ -463,6 +486,7 @@ public class SourcePrinter extends Printer {
         if (c == null) return null;
         for (int i = c.next; i < c.tokens.size(); i++) {
             ILexToken t = c.tokens.get(i);
+            if (t instanceof Lexer.ChildStart) continue;
             if (text.equals("(") ? t.isLP() : text.equals(")") ? t.isRP() : text.equals(t.sourceText())) {
                 c.next = i + 1;
                 return t;
@@ -513,6 +537,15 @@ public class SourcePrinter extends Printer {
             }
             printToken(t);
             return null;
+        }
+        if (replaced == null) {
+            // a child node in place: passes the parent's tokens before it
+            Cursor c = cursor();
+            int i = c == null ? -1 : anchor(c, e);
+            if (i >= 0) {
+                c.next += i + 1;
+                c.started = true;
+            }
         }
         if (e instanceof ErrorCommand ec) {
             cursors.add(null);
@@ -976,7 +1009,20 @@ public class SourcePrinter extends Printer {
 
     @Override
     public Void visit(ISexpr.ISeq e) throws IVisitor.VisitorException {
-        return visitNode(e, () -> super.visit(e));
+        return visitNode(e, () -> {
+            // Printer prints nested lists in a loop (a solver's response can nest deeper than the stack allows);
+            // a parsed list visits each nested list, which holds its own tokens
+            if (!(e instanceof IPos.IPosable n) || n.sourceTokens() == null) return super.visit(e);
+            open();
+            boolean first = true;
+            for (ISexpr x : e.sexprs()) {
+                if (!first) space();
+                first = false;
+                x.accept(this);
+            }
+            close();
+            return null;
+        });
     }
 
     @Override
