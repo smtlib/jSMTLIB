@@ -115,7 +115,7 @@ public class Lexer implements ILexer {
         @Override
         public IPos pos() { return pos; }
         /** Creates a one-character token with text {@code s} at code-point position {@code cp}. */
-        public LexToken(String s, int cp) { // FIXME - factory? or Lexer.pos? (#207)
+        public LexToken(String s, int cp) {
             chars = s.intern();
             pos = tokenPos(cp,cp+1);
         }
@@ -274,12 +274,11 @@ public class Lexer implements ILexer {
     /** A pattern to skip up to the end of the line */
     final public static Pattern skipThroughEndOfLine = Pattern.compile(".*");
 
-    // We need lexical tokens that inherit from ILexToken so they can be returned uniformly from
-    // getToken(); they also need to actually be the tokens used in the Parser (i.e. from org.smtlib.impl.*);
-    // and they are S-expression tokens in this concrete syntax.  So we do this inheritance structure.
-    // It works fine with one drawback: within the lexer we are directly allocating (with 'new') instances
-    // of these tokens (as well as the punctuation tokens), rather than using a factory; we cannot readily
-    // substitute a different set of Parser token classes.
+    // The atom tokens are ILexTokens, so getToken() returns all tokens uniformly, and they are also the
+    // leaves of the parsed tree (the org.smtlib.impl classes): a leaf atom is itself a token (#92), so
+    // they are allocated here directly rather than through IExpr.IFactory, which would have to know this
+    // concrete syntax. Their positions are TokenPos, which source printing relies on. To use other tokens,
+    // supply another Lexer and Parser through IParser.IFactory (#207).
 
     private static class LexSymbol extends Symbol implements ILexToken {
         public LexSymbol(String n) { super(n, false); }
@@ -799,7 +798,6 @@ public class Lexer implements ILexer {
                 token = setPos(new LexKeyword(matched),pos);
             } else if ((matched = matcher.group(k=10)) != null) { // decimal
                 pos = tokenPos(matcher.start(k),matcher.end(k));
-                // FIXME - use a factory everywhere? (#207)
                 token = setPos(new LexDecimal(new BigDecimal(matched)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=11)) != null) {

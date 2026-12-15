@@ -3,8 +3,11 @@ package org.smtlib.test;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
+import org.smtlib.ICommand;
 import org.smtlib.IParser;
+import org.smtlib.IPos;
 import org.smtlib.IResponse;
+import org.smtlib.ISource;
 import org.smtlib.SMT;
 
 /** The parser's entry points report a parse error and return null; they do not throw (#207, B4).
@@ -84,6 +87,27 @@ public class ParserEntryPointErrorTests {
         IParser p = parser("((set-logic QF_LIA)");
         Assert.assertNull(p.parseScript());
         assertReportedOnce(p, "Unexpected end of input: the script is missing its closing parenthesis");
+    }
+
+    /** An unexpected exception while parsing a command (here from a command finder) is reported at the
+     *  command's opening parenthesis, in the parser's source, not at character 0 of no source (#207 B3) */
+    @Test
+    public void internalErrorIsAtTheCommand() throws Exception {
+        ICommand.IFinder standard = config.commandFinder;
+        config.commandFinder = name -> {
+            if (name.equals("boom")) throw new IllegalStateException("boom");
+            return standard.findCommand(name);
+        };
+        String text = "(check-sat)\n  (boom)";
+        ISource src = config.smtFactory.createSource(text, null);
+        IParser p = config.smtFactory.createParser(config, src);
+        Assert.assertNotNull(p.parseCommand());
+        p.parseCommand(); // an error command
+        assertReportedOnce(p, "Error while parsing command: java.lang.IllegalStateException: boom");
+        IPos pos = p.lastError().pos();
+        Assert.assertNotNull(pos);
+        Assert.assertEquals(text.indexOf("(boom"), pos.charStart());
+        Assert.assertSame(src, pos.source());
     }
 
     @Test

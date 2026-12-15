@@ -65,7 +65,7 @@ public class Parser extends Lexer implements IParser {
      */
     public /*@Nullable*/ IPos pos(int start, int end) { 
         return new Pos(start,end,source()); 
-    } // FIXME Use factory instead of new Pos? (#207)
+    }
 
     /** Creates a Parser using an SMT configuration object and a source for
      * characters; ordinarily use a factory to obtain a parser.
@@ -188,6 +188,7 @@ public class Parser extends Lexer implements IParser {
         int outerStartDepth = commandStartDepth;
         boolean outerInCommand = inCommand;
         sourceEntries = new java.util.ArrayList<>();
+        savedlp = null; // until this command's '(' is read
         claimNodes = smtConfig.sourceTokens;
         try {
             commandStartDepth = depth;
@@ -314,7 +315,8 @@ public class Parser extends Lexer implements IParser {
         } catch (IOException e) {
             throw e; // a failed read, not a parse error
         } catch (Exception e) {
-            IPos pos = new Pos(0,0,null);
+            // at this command's '(', if it was read
+            IPos pos = savedlp == null ? null : savedlp.pos();
             lastError = smtConfig.responseFactory.error(pos,"Error while parsing command: " + e);
             e.printStackTrace(smtConfig.log.getDiag());
             smtConfig.log.logError(lastError);
