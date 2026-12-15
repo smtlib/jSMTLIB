@@ -369,9 +369,8 @@ The next command, {\tt quit}, is not a valid command; the application responds b
 error and an error message in SMT-LIB format. The last command, {\tt (exit)}, is split across three lines to 
 demonstrate the {\tt ...>} prompt that issued while in a command.
 
-Sometimes in interactive mode, the parser has difficulty recovering from an error and insists (by showing the
-secondary prompt {\tt ...>}) that it is in the middle of parsing a command. To forcibly reset the parser to
-the beginning of a command, type a control-X.
+In interactive mode, typing a control-X while a command is executing interrupts it. At any other time a
+control-X is an invalid character.
 
 In interactive mode, ending the input acts as a quick pseudo-exit command. The terminal, not jSMTLIB,
 recognizes the end-of-input key: control-D at the start of a line in a Unix terminal, control-Z then
@@ -494,6 +493,7 @@ Long form & Short form & Description \\
 --echo & & enable echoing of commands to the output as they are processed \\
 --verbose {\it <int>} & -v {\it <int>}& set the verbosity level \\
 --relax & & enable some extensions to SMT-LIB \\
+--print {\it [<settings>]} & & print the commands instead of executing them (section \ref{Printing}) \\
 \hline
 \end{tabular}
 \caption{Summary of command-line options}
@@ -618,6 +618,46 @@ echoed to the output.
 \paragraph{--noshow} This option disables the showing of error location and only outputs the error message itself. This can make the output
 less verbose and also makes the output strictly conform to the SMT-LIB standard, but generally also makes it harder to locate the error in the text.
 [TBD - may change the implementation to put the location information in the text of the message when {\tt --noshow} is enabled.]
+
+\subsection{Printing commands}
+\label{Printing}
+
+\paragraph{--print {\it [<mode>][,width=<int>][,indent=<int>]}} With this option, the tool prints the commands it reads instead of
+executing them, so it can format a script. No solver is started; {\tt --solver}, {\tt --exec} and {\tt --pipeline} are ignored.
+Each command is type-checked and printed in place of its response. A command with a type error is reported instead of printed.
+Input that does not parse is reported, as an error on the regular output with its location on the diagnostic output, and is
+then printed as it was written. The exit code is 1 if any error was reported.
+
+The settings are optional; when given, they are the next argument. The mode is one of these:
+\begin{itemize}\nospace
+\item {\tt pretty} (the default): each command in canonical form on one line, without comments.
+\item {\tt all}: exactly as written, including white space and comments.
+\item {\tt comments}: the source tokens with their spelling and comments, laid out anew; blank lines between commands are kept.
+\item {\tt notrivia}: like {\tt comments}, but without comments or blank lines.
+\end{itemize}
+In the {\tt comments} and {\tt notrivia} modes, a command that fits within {\tt width} columns (default 120; 0 means unlimited) is
+printed on one line. A longer one, or one containing a comment, is broken into lines: a command's arguments start on the next
+line; within a term, the first argument stays on the operator's line and each further argument gets its own line, indented
+{\tt indent} spaces (default 2) beyond the term's opening parenthesis. For example, with {\tt --print comments,width=40}, the script
+\begin{verbatim}
+(set-logic QF_LIA)  ; the logic
+
+(declare-fun   x () Int)
+(assert (and (> x 0) ; positive
+   (< x 10) (= (+ x x) 6) (distinct x 4) (not (= x 5))))
+\end{verbatim}
+prints as
+\begin{verbatim}
+(set-logic QF_LIA) ; the logic
+
+(declare-fun x () Int)
+(assert
+  (and (> x 0) ; positive
+    (< x 10)
+    (= (+ x x) 6)
+    (distinct x 4)
+    (not (= x 5))))
+\end{verbatim}
 
 \subsection{Extensions}
 \label{Extensions}

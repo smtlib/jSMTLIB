@@ -27,6 +27,7 @@ public class OptionTableTests {
             case SOLVER -> "z3-4.16.0";
             case SMTLIB_OPTION -> ":produce-models true";
             case CHANNEL -> "stderr";
+            case SETTINGS -> "notrivia,width=80,indent=4";
         };
     }
 
@@ -68,6 +69,33 @@ public class OptionTableTests {
             Assert.assertEquals(o.name() + " accepted", 0, r);
             Assert.assertEquals(o.name() + " read back", expected(o, sample), o.valueIn(smt.smtConfig));
         }
+    }
+
+    /** --print's settings may be omitted (pretty, width 120, indent 2); an argument with none of them is not taken as them */
+    @Test
+    public void printSettingsAreOptional() {
+        SMT smt = quiet();
+        Assert.assertEquals(0, smt.processCommandLine(new String[] { "--print", "f.smt2" }, smt.smtConfig));
+        Assert.assertEquals(SMT.Configuration.PrintMode.PRETTY, smt.smtConfig.print);
+        Assert.assertEquals(120, smt.smtConfig.printWidth);
+        Assert.assertEquals(2, smt.smtConfig.printIndent);
+        Assert.assertEquals(List.of("f.smt2"), smt.smtConfig.files);
+        smt = quiet();
+        Assert.assertEquals(0, smt.processCommandLine(new String[] { "--print", "indent=0,comments" }, smt.smtConfig));
+        Assert.assertEquals(SMT.Configuration.PrintMode.COMMENTS, smt.smtConfig.print);
+        Assert.assertEquals(0, smt.smtConfig.printIndent);
+    }
+
+    /** Source tokens are kept only with --print; the API default is off (#92) */
+    @Test
+    public void sourceIsKeptOnlyForPrint() {
+        Assert.assertFalse("API default", new SMT.Configuration().sourceTokens);
+        SMT smt = quiet();
+        Assert.assertEquals(0, smt.processCommandLine(new String[] { "f.smt2" }, smt.smtConfig));
+        Assert.assertFalse(smt.smtConfig.sourceTokens);
+        smt = quiet();
+        Assert.assertEquals(0, smt.processCommandLine(new String[] { "--print", "f.smt2" }, smt.smtConfig));
+        Assert.assertTrue(smt.smtConfig.sourceTokens);
     }
 
     @Test

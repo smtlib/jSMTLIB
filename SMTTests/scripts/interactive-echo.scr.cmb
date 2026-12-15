@@ -1,5 +1,4 @@
 ; pop without a push
-
 (set-logic QF_UF)
 success
 (pop 1)

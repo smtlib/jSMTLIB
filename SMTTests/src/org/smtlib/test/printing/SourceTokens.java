@@ -11,6 +11,7 @@ import org.smtlib.IVisitor;
 import org.smtlib.Log;
 import org.smtlib.SMT;
 import org.smtlib.sexpr.ILexToken;
+import org.smtlib.sexpr.ErrorCommand;
 import org.smtlib.sexpr.Parser;
 import org.smtlib.sexpr.SourcePrinter;
 
@@ -38,13 +39,8 @@ final class SourceTokens {
         ICommand c;
         while (true) {
             c = parser.parseCommand();
-            if (parser.errorCommand() != null) commands.add(parser.errorCommand());
-            if (parser.commandHasError()) hasError = true;
-            if (c == null) {
-                if (parser.isEOD()) break;
-                hasError = true;
-                continue;
-            }
+            if (c == null) break;
+            if (c instanceof ErrorCommand || parser.commandHasError()) hasError = true;
             commands.add(c);
         }
         return new Parsed(commands, hasError || errors[0] > 0, parser);
@@ -67,8 +63,7 @@ final class SourceTokens {
             this.count = count;
         }
 
-        /** An aborted input (control-X) discards tokens, as an error does */
-        @Override public void logOut(String msg) { if ("Input aborted".equals(msg)) count[0]++; }
+        @Override public void logOut(String msg) {}
         @Override public void logOutNoln(String msg) {}
         @Override public void logOut(IResponse result) {}
         @Override public void logError(String msg) { count[0]++; }

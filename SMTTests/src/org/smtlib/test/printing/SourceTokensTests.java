@@ -38,13 +38,10 @@ public class SourceTokensTests {
         return p.commands().get(0);
     }
 
-    /** "text|trivia" for each element: a token's source text and leading trivia, a node's printed source */
+    /** "text|trivia" for each of the node's own tokens */
     private static List<String> elements(IPos.IPosable node) {
         List<String> list = new ArrayList<>();
-        for (Object o : node.sourceElements()) {
-            if (o instanceof ILexToken t) list.add(t.sourceText() + "|" + t.leadingTrivia());
-            else list.add("node " + SourcePrinter.write(new SMT().smtConfig, (INode) o));
-        }
+        for (ILexToken t : node.sourceTokens()) list.add(t.sourceText() + "|" + t.leadingTrivia());
         return list;
     }
 
@@ -68,24 +65,107 @@ public class SourceTokensTests {
         ILexToken t = p.getToken();
         Assert.assertEquals("  ; c\n", t.leadingTrivia());
         ICommand c = parseOne(config, "(assert (and x y))");
-        Assert.assertNull(((IPos.IPosable) c).sourceElements());
+        Assert.assertNull(((IPos.IPosable) c).sourceTokens());
         Assert.assertEquals(Printer.write(config, c), SourcePrinter.write(config, c));
     }
 
     @Test
-    public void nodesOwnTheirTokensAndChildren() throws Exception {
+    public void nodesOwnTheTokensNoChildHolds() throws Exception {
         ICommand c = parseOne(config(true), "(assert (and x (! y :named n)))");
-        Assert.assertEquals(List.of("(|", "assert|", "node (and x (! y :named n))", ")|"), elements((IPos.IPosable) c));
+        Assert.assertEquals(List.of("(|", "assert|", ")|"), elements((IPos.IPosable) c));
         IExpr.IFcnExpr and = (IExpr.IFcnExpr) ((C_assert) c).expr();
-        Assert.assertEquals(List.of("(| ", "and|", "x| ", "node (! y :named n)", ")|"), elements(and));
+        Assert.assertEquals(List.of("(| ", "and|", "x| ", ")|"), elements(and));
         IExpr.IAttributedExpr named = (IExpr.IAttributedExpr) and.args().get(1);
-        Assert.assertEquals(List.of("(| ", "!|", "y| ", "node :named n", ")|"), elements(named));
+        Assert.assertEquals(List.of("(| ", "!|", "y| ", ")|"), elements(named));
+    }
+
+    /** An edited tree prints its new children; the rest keeps its source text and comments */
+    @Test
+    public void anEditedTreePrintsItsNewChildren() throws Exception {
+        SMT.Configuration config = config(true);
+        String text = "(assert (and  x ; c\n   (f y)\n ))";
+        IExpr.IFactory f = config.exprFactory;
+
+        C_assert c1 = (C_assert) parseOne(config, text);
+        ((IExpr.IFcnExpr) c1.expr()).args().set(0, f.symbol("z"));
+        Assert.assertEquals("(assert (and z ; c\n   (f y)\n ))", SourcePrinter.write(config, c1));
+
+        // a replaced child's leading trivia (here a comment) goes with it (see replacing)
+        C_assert c = (C_assert) parseOne(config, text);
+        IExpr.IFcnExpr and2 = (IExpr.IFcnExpr) c.expr();
+        and2.args().set(1, f.fcn(f.symbol("g"), f.numeral(1), f.numeral(2)));
+        Assert.assertEquals("(assert (and  x (g 1 2)\n ))", SourcePrinter.write(config, c));
+
+        // a parsed node moved into a node built in code prints without its own leading trivia
+        C_assert c3 = (C_assert) parseOne(config, text);
+        IExpr.IFcnExpr and3 = (IExpr.IFcnExpr) c3.expr();
+        IExpr built = f.fcn(f.symbol("or"), and3.args().get(1), f.symbol("w"));
+        and3.args().set(1, built);
+        Assert.assertEquals("(assert (and  x (or (f y) w)\n ))", SourcePrinter.write(config, c3));
+
+        // more arguments than the source had
+        C_assert c4 = (C_assert) parseOne(config, text);
+        IExpr.IFcnExpr and4 = (IExpr.IFcnExpr) c4.expr();
+        and4.args().add(f.symbol("v"));
+        Assert.assertEquals("(assert (and  x ; c\n   (f y) v\n ))", SourcePrinter.write(config, c4));
+
+        // fewer
+        C_assert c5 = (C_assert) parseOne(config, text);
+        ((IExpr.IFcnExpr) c5.expr()).args().remove(1);
+        Assert.assertEquals("(assert (and  x\n ))", SourcePrinter.write(config, c5));
+    }
+
+    /** SourcePrinter.replacing gives a replacement the leading white space and comments of what it replaces */
+    @Test
+    public void replacingGivesTheReplacedLeadingTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        IExpr.IFactory f = config.exprFactory;
+        String text = "(assert (and x\n  ; about f\n  (f y)   z))";
+
+        // a node replaced by a token, and by a node built in code
+        C_assert c = (C_assert) parseOne(config, text);
+        List<IExpr> args = ((IExpr.IFcnExpr) c.expr()).args();
+        args.set(1, SourcePrinter.replacing(args.get(1), f.symbol("w")));
+        Assert.assertEquals("(assert (and x\n  ; about f\n  w   z))", SourcePrinter.write(config, c));
+        String laidOut = SourcePrinter.write(config, c, SourcePrinter.Trivia.COMMENTS, 10);
+        Assert.assertTrue(laidOut, laidOut.contains("; about f\n") && laidOut.contains("w") && !laidOut.contains("(f y)"));
+        c = (C_assert) parseOne(config, text);
+        args = ((IExpr.IFcnExpr) c.expr()).args();
+        args.set(1, SourcePrinter.replacing(args.get(1), f.fcn(f.symbol("g"), f.symbol("w"))));
+        Assert.assertEquals("(assert (and x\n  ; about f\n  (g w)   z))", SourcePrinter.write(config, c));
+
+        // a token replaced
+        c = (C_assert) parseOne(config, text);
+        args = ((IExpr.IFcnExpr) c.expr()).args();
+        args.set(2, SourcePrinter.replacing(args.get(2), f.symbol("v")));
+        Assert.assertEquals("(assert (and x\n  ; about f\n  (f y)   v))", SourcePrinter.write(config, c));
+
+        // a parsed node moved there prints with the given trivia instead of its own
+        c = (C_assert) parseOne(config, text);
+        args = ((IExpr.IFcnExpr) c.expr()).args();
+        args.set(1, SourcePrinter.replacing(args.get(1), args.remove(2)));
+        Assert.assertEquals("(assert (and x\n  ; about f\n  z))", SourcePrinter.write(config, c));
+
+        // a replacement of a replacement keeps the first one's
+        c = (C_assert) parseOne(config, text);
+        args = ((IExpr.IFcnExpr) c.expr()).args();
+        args.set(1, SourcePrinter.replacing(args.get(1), f.symbol("w")));
+        args.set(1, SourcePrinter.replacing(args.get(1), f.symbol("u")));
+        Assert.assertEquals("(assert (and x\n  ; about f\n  u   z))", SourcePrinter.write(config, c));
+    }
+
+    /** A nested s-expression (an attribute value) keeps the white space and comments within it */
+    @Test
+    public void nestedSexprsKeepTheirTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        String text = "(assert (! x :a (k (  ; c\n 1 (2)) \"s\")))";
+        Assert.assertEquals(text, SourcePrinter.write(config, parseOne(config, text)));
     }
 
     @Test
     public void tokensOfPlainListsBelongToTheEnclosingNode() throws Exception {
         ICommand c = parseOne(config(true), "(declare-fun f (Int Int) Bool)");
-        Assert.assertEquals(List.of("(|", "declare-fun|", "f| ", "(| ", "node Int", "node Int", ")|", "node Bool", ")|"),
+        Assert.assertEquals(List.of("(|", "declare-fun|", "f| ", "(| ", ")|", ")|"),
                 elements((IPos.IPosable) c));
     }
 
@@ -115,10 +195,11 @@ public class SourceTokensTests {
     }
 
     @Test
-    public void commentIsTriviaAndACodeBuiltOneIsPrinted() throws Exception {
+    public void parsedCommentPrintsItsSourceAndACodeBuiltOnePrintsCanonically() throws Exception {
         SMT.Configuration config = config(true);
-        ICommand c = parseOne(config, "; a comment\n(check-sat)");
-        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
+        List<ICommand> commands = SourceTokens.parse(config, "  ; a comment\n(check-sat)").commands();
+        Assert.assertEquals("; a comment", SourcePrinter.write(config, commands.get(0)));
+        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, commands.get(1)));
         C_comment built = new C_comment("; built");
         Assert.assertEquals(Printer.write(config, built), SourcePrinter.write(config, built));
     }
@@ -151,51 +232,73 @@ public class SourceTokensTests {
         }
     }
 
-    /** Each call of parseCommand: the source text of its ErrorCommand (or "-") and of its command (or "-") */
+    /** The source text of each command parseCommand returns until it returns null, an ErrorCommand's marked "error: " */
     private static List<String> calls(SMT.Configuration config, String text) throws Exception {
         config.log.clearListeners();
         Parser p = new Parser(config, config.smtFactory.createSource(text, null));
         List<String> calls = new ArrayList<>();
-        while (true) {
-            ICommand c = p.parseCommand();
-            ErrorCommand e = p.errorCommand();
-            if (c == null && e == null && p.isEOD()) break;
-            calls.add((e == null ? "-" : SourcePrinter.write(config, e)) + " | " + (c == null ? "-" : SourcePrinter.write(config, c)));
+        ICommand c;
+        while ((c = p.parseCommand()) != null) {
+            calls.add((c instanceof ErrorCommand ? "error: " : "") + SourcePrinter.write(config, c));
         }
+        Assert.assertTrue(p.isEOD());
         return calls;
     }
 
     @Test
     public void failedCommandIsAnErrorCommand() throws Exception {
-        Assert.assertEquals(List.of("(assert (f x) junk) | -", "- | (check-sat)"),
+        Assert.assertEquals(List.of("error: (assert (f x) junk)", "(check-sat)"),
                 calls(config(true), "(assert (f x) junk) (check-sat)"));
-        Assert.assertEquals(List.of("(frob 1 (2)) | -", "- | (check-sat)"),
+        Assert.assertEquals(List.of("error: (frob 1 (2))", "(check-sat)"),
                 calls(config(true), "(frob 1 (2)) (check-sat)"));
     }
 
     @Test
     public void strayTokensAreAnErrorCommand() throws Exception {
-        Assert.assertEquals(List.of("foo ; c\n  bar | -", "- | (check-sat)"),
+        Assert.assertEquals(List.of("error: foo ; c\n  bar", "(check-sat)"),
                 calls(config(true), "foo ; c\n  bar (check-sat)"));
     }
 
     @Test
     public void unterminatedCommandIsAnErrorCommandWithoutTheEnd() throws Exception {
         String text = "(assert (and x  ; c\n";
-        Assert.assertEquals(List.of("(assert (and x | -"), calls(config(true), text));
+        Assert.assertEquals(List.of("error: (assert (and x"), calls(config(true), text));
         SourceTokens.Parsed p = SourceTokens.parse(config(true), text);
         Assert.assertEquals(text, SourceTokens.reprint(config(true), p));
     }
 
+    /** A comment on its own line is a C_comment; one after a command on its line is that command's trailing trivia */
     @Test
-    public void abortedInputPrecedesTheNextCommand() throws Exception {
-        String text = "(push\n\u0018\n(push 1)";
-        Assert.assertEquals(List.of("(push\n\u0018 | (push 1)"), calls(config(true), text));
+    public void ownLineCommentIsACommand() throws Exception {
+        String text = "; a\n\n  ; b\n(push 1) ; c\n(pop 1)\n; d\n";
+        for (boolean tokens : new boolean[] { true, false }) {
+            Assert.assertEquals(List.of("; a", "; b", "(push 1)", "(pop 1)", "; d"), calls(config(tokens), text));
+        }
+        SMT.Configuration config = config(true);
+        config.log.clearListeners();
+        Parser p = new Parser(config, config.smtFactory.createSource(text, null));
+        p.parseCommand();
+        ICommand.Icomment b = (ICommand.Icomment) p.parseCommand();
+        Assert.assertEquals("  ; b\n", b.text());
+        Assert.assertEquals("\n", ((org.smtlib.impl.Command) b).trailingTrivia());
+        Assert.assertEquals(" ; c\n", p.parseCommand().trailingTrivia());
+        SourceTokens.Parsed parsed = SourceTokens.parse(config(true), text);
+        Assert.assertEquals(text, SourceTokens.reprint(config(true), parsed));
+    }
+
+    /** A comment within a command is trivia */
+    @Test
+    public void commentWithinACommandIsTrivia() throws Exception {
+        Assert.assertEquals(List.of("(assert ; a\n true)"), calls(config(true), "(assert ; a\n true)"));
     }
 
     @Test
-    public void noErrorCommandWithoutSourceTokens() throws Exception {
-        Assert.assertEquals(List.of("- | -", "- | (check-sat)"), calls(config(false), "(assert (f x) junk) (check-sat)"));
+    public void errorCommandWithoutSourceTokensHoldsItsTokens() throws Exception {
+        Assert.assertEquals(List.of("error: (assert (f x) junk)", "(check-sat)"), calls(config(false), "(assert (f x) junk) (check-sat)"));
+        SMT.Configuration config = config(false);
+        config.log.clearListeners();
+        Parser p = new Parser(config, config.smtFactory.createSource("(assert (f x) junk)", null));
+        Assert.assertTrue(((ErrorCommand) p.parseCommand()).elements().stream().allMatch(e -> e instanceof org.smtlib.sexpr.ILexToken));
     }
 
     @Test
@@ -203,8 +306,7 @@ public class SourceTokensTests {
         SMT.Configuration config = config(true);
         Parser p = new Parser(config, config.smtFactory.createSource("(assert junk junk)", null));
         config.log.clearListeners();
-        Assert.assertNull(p.parseCommand());
-        ErrorCommand e = p.errorCommand();
+        ErrorCommand e = (ErrorCommand) p.parseCommand();
         Assert.assertTrue(Printer.write(config, e), Printer.write(config, e).equals("(:error \"Input that did not parse has no canonical form\")"));
         Assert.assertTrue(e.execute(new org.smtlib.solvers.Solver_test(config, (String) null)).isError());
         Assert.assertEquals("(assert junk junk)", e.toString());
@@ -223,10 +325,10 @@ public class SourceTokensTests {
         StringBuilder text = new StringBuilder();
         for (ICommand c : commands) text.append(Printer.write(config, c)).append('\n');
         Assert.assertEquals(List.of(
-                "- | (set-logic ALL)",
-                "(:error \"Input that did not parse has no canonical form\") | -",
-                "(:error \"An error node has no SMT-LIB text: a \"\"b\"\" (c\") | -",
-                "- | (check-sat)"),
+                "(set-logic ALL)",
+                "error: (:error \"Input that did not parse has no canonical form\")",
+                "error: (:error \"An error node has no SMT-LIB text: a \"\"b\"\" (c\")",
+                "(check-sat)"),
                 calls(config, text.toString()));
     }
 
@@ -253,17 +355,18 @@ public class SourceTokensTests {
     public void triviaOptionsKeepTheSourceSpelling() throws Exception {
         String text = "; head\n(assert  ( and  |x| ; c\n   #x0A  ) )";
         Assert.assertEquals(text, print(text, SourcePrinter.Trivia.ALL));
-        Assert.assertEquals("; head\n(assert (and |x| ; c\n#x0A))", print(text, SourcePrinter.Trivia.COMMENTS));
-        Assert.assertEquals("(assert (and |x| #x0A))", print(text, SourcePrinter.Trivia.NONE));
-        ICommand c = parseOne(config(true), text);
-        Assert.assertEquals("(assert (and |x| #x0A))", SourcePrinter.write(config(true), c, SourcePrinter.Trivia.NONE));
+        // laid out: a comment inside a list breaks it; with outer trivia, the command ends its line
+        Assert.assertEquals("; head\n(assert\n  (and |x| ; c\n    #x0A))\n", print(text, SourcePrinter.Trivia.COMMENTS));
+        Assert.assertEquals("(assert (and |x| #x0A))\n", print(text, SourcePrinter.Trivia.NOTRIVIA));
+        ICommand c = parseOne(config(true), text.substring(text.indexOf('\n') + 1));
+        Assert.assertEquals("(assert (and |x| #x0A))", SourcePrinter.write(config(true), c, SourcePrinter.Trivia.NOTRIVIA));
     }
 
     @Test
     public void triviaOptionsPassToChildPrinters() throws Exception {
         SMT.Configuration config = config(true);
         StringWriter w = new StringWriter();
-        Printer p = new SourcePrinter(config, new StringWriter(), false, SourcePrinter.Trivia.NONE).newPrinter(w);
+        Printer p = new SourcePrinter(config, new StringWriter(), false, SourcePrinter.Trivia.NOTRIVIA).newPrinter(w);
         parseOne(config, "(assert  (and  x  y))").accept(p);
         Assert.assertEquals("(assert (and x y))", w.toString());
     }
@@ -272,16 +375,17 @@ public class SourceTokensTests {
     public void commentCommandPrintsItsLeadingTriviaAfterSource() throws Exception {
         SMT.Configuration config = config(true);
         String text = "(check-sat) ; same\n\n; one\n";
-        ICommand c = parseOne(config, text);
-        C_comment comment = new C_comment("; one\n");
-        int end = text.length();
-        comment.setPos(new org.smtlib.sexpr.Lexer.TokenPos(c.pos().charEnd(), end - 6, end, c.pos().source()));
+        List<ICommand> parsed = SourceTokens.parse(config, text).commands();
+        Assert.assertEquals(2, parsed.size());
+        ICommand c = parsed.get(0);
+        ICommand comment = parsed.get(1);
         StringWriter w = new StringWriter();
-        SourcePrinter sp = new SourcePrinter(config, w);
+        SourcePrinter sp = new SourcePrinter(config, w, true);
         sp.print(c);
         sp.print(comment);
         Assert.assertEquals(text, w.toString());
-        Assert.assertEquals("; one\n", SourcePrinter.write(config, comment));
+        // its line break is its trailing trivia
+        Assert.assertEquals("; one", SourcePrinter.write(config, comment));
     }
 
     /** "text|trailing trivia" for each command of text, error commands included */
@@ -296,14 +400,30 @@ public class SourceTokensTests {
 
     @Test
     public void commandsKeepTheRestOfTheirLineAsTrailingTrivia() throws Exception {
-        Assert.assertEquals(List.of("(check-sat)| ; same\n", "(push 1)|  ", "(pop 1)|\n", "(exit)|"),
+        Assert.assertEquals(List.of("(check-sat)| ; same\n", "; lead|\n", "(push 1)|  ", "(pop 1)|\n", "(exit)|"),
                 trailing("(check-sat) ; same\n\n; lead\n(push 1)  (pop 1)\n(exit)"));
         Assert.assertEquals(List.of("(check-sat)|\r\n", "(exit)|\r\n"), trailing("(check-sat)\r\n(exit)\r\n"));
         Assert.assertEquals(List.of("(exit)| ; end"), trailing("(exit) ; end"));
-        Assert.assertEquals(List.of("(exit)|\n"), trailing("(exit)\n; tail\n"));
+        Assert.assertEquals(List.of("(exit)|\n", "; tail|\n"), trailing("(exit)\n; tail\n"));
         Assert.assertEquals(List.of("(assert x y)| ; c\n", "(exit)|"), trailing("(assert x y) ; c\n(exit)"));
         // a vertical tab is not white space: it ends the trailing trivia
         Assert.assertEquals(List.of("(check-sat)| ", "(exit)|"), trailing("(check-sat) \u000B\n(exit)"));
+    }
+
+    @Test
+    public void errorCommandsKeepTheRestOfTheirLineAsTrailingTrivia() throws Exception {
+        SMT.Configuration config = config(true);
+        config.log.clearListeners();
+        String text = ")  ; stray\n(push 1)\n(frob 1) ; bad\n\n; lead\n(pop 1) foo (exit)";
+        Parser p = new Parser(config, config.smtFactory.createSource(text, null));
+        List<String> list = new ArrayList<>();
+        ICommand c;
+        while ((c = p.parseCommand()) != null) {
+            if (c instanceof ErrorCommand e) list.add(SourcePrinter.write(config, e) + "|" + e.trailingTrivia());
+        }
+        Assert.assertEquals(List.of(")|  ; stray\n", "(frob 1)| ; bad\n", "foo| "), list);
+        Assert.assertEquals(") ; stray\n(push 1)\n(frob 1) ; bad\n\n; lead\n(pop 1)\nfoo\n(exit)\n",
+                SourcePrinter.format(config, text, SourcePrinter.Trivia.COMMENTS, 80, 2));
     }
 
     @Test
@@ -315,13 +435,14 @@ public class SourceTokensTests {
     public void outerTriviaIncludesTheTrailingTrivia() throws Exception {
         SMT.Configuration config = config(true);
         String text = "  ; lead\n(check-sat) ; c\n";
-        ICommand c = parseOne(config, text);
+        List<ICommand> commands = SourceTokens.parse(config, text).commands();
         StringWriter w = new StringWriter();
-        new SourcePrinter(config, w, true).print(c);
+        SourcePrinter sp = new SourcePrinter(config, w, true);
+        for (ICommand c : commands) sp.print(c);
         Assert.assertEquals(text, w.toString());
-        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, c));
+        Assert.assertEquals("(check-sat)", SourcePrinter.write(config, commands.get(1)));
         Assert.assertEquals("; lead\n(check-sat) ; c\n", print(text, SourcePrinter.Trivia.COMMENTS));
-        Assert.assertEquals("(check-sat)", print(text, SourcePrinter.Trivia.NONE));
+        Assert.assertEquals("(check-sat)\n", print(text, SourcePrinter.Trivia.NOTRIVIA));
     }
 
     /** Input that fails to be read past its first line */

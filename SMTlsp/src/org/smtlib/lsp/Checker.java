@@ -49,9 +49,11 @@ public final class Checker {
         c.executable = null;
         c.abort = false;
         c.pipeline = false;
-        c.print = false;
+        c.print = null;
         c.echo = false;
         c.verbose = 0;
+        // a failed declaration is read from the nodes its ErrorCommand keeps (FailedDeclarations)
+        c.sourceTokens = true;
         c.text = text;
         c.files = new ArrayList<>(List.of(uri));
         try {

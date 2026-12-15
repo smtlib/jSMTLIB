@@ -19,6 +19,7 @@ import org.smtlib.IResponse;
 import org.smtlib.ISolver;
 import org.smtlib.*;
 import org.smtlib.impl.Command;
+import org.smtlib.sexpr.ILexToken;
 import org.smtlib.sexpr.Parser;
 
 /** Implements the declare-datatypes command */
@@ -68,11 +69,11 @@ public class C_declare_datatypes extends Command implements Ideclare_datatypes {
         List<ISortDeclaration> sortDecls = new LinkedList<>();
         IPos lp = p.parseLP().pos();
         while (!p.isRP() && !p.isEOD()) {
-            p.parseLP();
+            ILexToken dlp = p.parseLP();
             ISymbol sym = p.parseSymbol();
             INumeral arity = p.parseNumeral();
-            p.parseRP();
-            sortDecls.add(p.smt().exprFactory.sortDeclaration(sym, arity));
+            ILexToken drp = p.parseRP();
+            sortDecls.add(p.setPos(p.smt().exprFactory.sortDeclaration(sym, arity), dlp, drp));
         }
         IPos rp = p.parseRP().pos();
         List<ISort.IDatatype> datatypes = p.parseList(p::parseDatatype, "datatype declaration", false);

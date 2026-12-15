@@ -106,8 +106,8 @@ public class Parser extends Lexer implements IParser {
                                 "Unexpected end of input: the script is missing its closing parenthesis");
                     }
                     s = parseCommand();
-                    if (s != null) res.add(s);
-                    else anyError = true;
+                    if (s instanceof ErrorCommand || s == null) anyError = true;
+                    else res.add(s);
                 }
                 parseRP();
                 if (anyError) return null;
@@ -141,142 +141,177 @@ public class Parser extends Lexer implements IParser {
     public /*@ReadOnly*/ ISymbol commandName;
 
     /** Parses the next text in the source as a SMT-LIB command; if an error occurs, the error is logged
-     * and the method skips through a matching number of right parentheses
-     *  @return returns the parsed command, or EOD.eod if the end of input has been reached, 
-     *  or null if no valid command could be parsed
+     *  and the method skips through a matching number of right parentheses.
+     *  @return the parsed command; a C_comment for a comment on its own line; an ErrorCommand holding
+     *  input that did not parse; or null at the end of input
      */
     //@ nullable
     /*@Nullable*/
     /*@Mutable*/
     public Command parseCommand() throws IOException {
-        boolean savedTopLevel = smtConfig.topLevel;
         commandHasError = false;
+        Command comment = parseComment();
+        if (comment != null) return comment;
+        Command command = parseOne();
+        ErrorCommand e = errorCommand;
+        errorCommand = null;
+        return e != null ? e : command;
+    }
+
+    /** At the top level (not within another command), if a comment comes next (after white space),
+     *  returns it as a C_comment, whose leading trivia is that white space and whose trailing trivia is
+     *  its line break; else null. It is read without looking past its line. A comment after a command on
+     *  the same line is that command's trailing trivia. */
+    private /*@Nullable*/ Command parseComment() throws IOException {
+        if (sourceEntries != null) return null;
+        int[] c = scanCommentLine();
+        if (c == null) return null;
+        int start = c[0], i = c[1], e = c[2];
+        CharSequence cs = source().chars();
+        // its text, forwarded to a solver, keeps the line's indentation
+        int line = i;
+        while (line > start && cs.charAt(line - 1) != '\n' && cs.charAt(line - 1) != '\r') line--;
+        org.smtlib.command.C_comment comment = new org.smtlib.command.C_comment(cs.subSequence(line, e).toString());
+        comment.setPos(new Lexer.TokenPos(start, i, e, source()));
+        comment.setTrailingEnd(c[3]);
+        return comment;
+    }
+
+    /** Parses the next command, or returns null if there is none; the input consumed that is not in
+     *  the command is left in errorCommand */
+    private /*@Nullable*/ Command parseOne() throws IOException {
+        boolean savedTopLevel = smtConfig.topLevel;
         Command command = null;
         errorCommand = null;
-        // Recorded across retries after an abort, so the aborted input goes into errorCommand
-        sourceEntries = smtConfig.sourceTokens ? new java.util.ArrayList<>() : null;
+        // A command parsed within another (exec) records its own entries, then becomes one of the outer's
+        List<Object> outerEntries = sourceEntries;
+        ILexToken outerLp = savedlp;
+        ISymbol outerName = commandName;
+        int outerStartDepth = commandStartDepth;
+        boolean outerInCommand = inCommand;
+        sourceEntries = new java.util.ArrayList<>();
+        claimNodes = smtConfig.sourceTokens;
         try {
-            while (true) { // The while loop is just so that AbortInputException can cause a retry
-                commandStartDepth = depth;
-                inCommand = true;
+            commandStartDepth = depth;
+            inCommand = true;
+            try {
+                ILexToken rp = null;
+                if (isEOD()) return null;
                 try {
-                    ILexToken rp = null;
-                    if (isEOD()) return null;
-                    try {
-                        savedlp = parseLP();
-                    } catch (ParserException e) {
-                        // Stray token at command level (e.g. a bare identifier, or a comment
-                        // missing its leading ';' so its words are lexed as bare tokens instead);
-                        // an earlier bad command was skipped through its end, so this is a fresh
-                        // problem, not a leftover of that one. A fresh problem previously wasn't
-                        // reported at all unless --verbose was on, which in interactive mode
-                        // looked like the parser was just hanging (it was actually blocking on
-                        // getToken(), below, waiting for a '(' that was never coming), and in a
-                        // file could silently discard everything after the stray token if no
-                        // further '(' ever appeared.
-                        // peekToken() re-examines the same token parseLP() just failed on
-                        // (parseLP() never consumes on failure), so this is safe to call here.
-                        ParserException reported = error(
-                                peekToken(),
-                                "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a #");
-                        if (reported.getMessage() != null) smtConfig.log.logError(smtConfig.responseFactory.error(reported.pos(), reported.getMessage()));
-                        if (recoverByLine()) return null;
-                        // Skip to the next LP, matching old null-return behavior -- but log
-                        // how many tokens were skipped, for debuggability.
-                        int skipped = 0;
-                        do { if (isEOD()) return null; getToken(); ++skipped; } while (!isLP());
-                        if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Skipped " + skipped + " stray token(s) while recovering to the next command");
+                    savedlp = parseLP();
+                } catch (ParserException e) {
+                    // Stray token at command level (e.g. a bare identifier, or a comment
+                    // missing its leading ';' so its words are lexed as bare tokens instead);
+                    // an earlier bad command was skipped through its end, so this is a fresh
+                    // problem, not a leftover of that one. A fresh problem previously wasn't
+                    // reported at all unless --verbose was on, which in interactive mode
+                    // looked like the parser was just hanging (it was actually blocking on
+                    // getToken(), below, waiting for a '(' that was never coming), and in a
+                    // file could silently discard everything after the stray token if no
+                    // further '(' ever appeared.
+                    // peekToken() re-examines the same token parseLP() just failed on
+                    // (parseLP() never consumes on failure), so this is safe to call here.
+                    ParserException reported = error(
+                            peekToken(),
+                            "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a #");
+                    if (reported.getMessage() != null) smtConfig.log.logError(smtConfig.responseFactory.error(reported.pos(), reported.getMessage()));
+                    if (recoverByLine()) {
+                        // consumed, so it is the ErrorCommand; the caller discards the rest of the line
+                        getToken();
                         return null;
                     }
-                    smtConfig.topLevel = false;
-                    Symbol sym = parseSymbolOrReservedWord("Expected a symbol here, not a #");
-                    if (sym == null) {
-                        if (!recoverByLine()) skipToDepth(commandStartDepth);
-                        return null;
-                    }
-                    commandName = sym;
-                    String name = sym.value();
-                    try {
-                        // To create a command, we invoke the 'parse' method (that has a Parser argument)
-                        // in the class corresponding to the given command name.
-                        // The parse method is supposed to consume its argument from the parser source;
-                        // the method does not parse the final right-parenthesis or check that there is no
-                        // extraneous material beyond the last argument parsed - those checks are done here
-                        // for all commands. We also set the IPos value for the command here.
-                        // If an error occurs in parsing the command, an error message should be logged and
-                        // null returned (if null is returned, an error message is expected to have been logged).
+                    // Skip to the next LP, matching old null-return behavior -- but log
+                    // how many tokens were skipped, for debuggability.
+                    int skipped = 0;
+                    do { if (isEOD()) return null; getToken(); ++skipped; } while (!isLP());
+                    if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Skipped " + skipped + " stray token(s) while recovering to the next command");
+                    return null;
+                }
+                smtConfig.topLevel = false;
+                Symbol sym = parseSymbolOrReservedWord("Expected a symbol here, not a #");
+                if (sym == null) {
+                    if (!recoverByLine()) skipToDepth(commandStartDepth);
+                    return null;
+                }
+                commandName = sym;
+                String name = sym.value();
+                try {
+                    // To create a command, we invoke the 'parse' method (that has a Parser argument)
+                    // in the class corresponding to the given command name.
+                    // The parse method is supposed to consume its argument from the parser source;
+                    // the method does not parse the final right-parenthesis or check that there is no
+                    // extraneous material beyond the last argument parsed - those checks are done here
+                    // for all commands. We also set the IPos value for the command here.
+                    // If an error occurs in parsing the command, an error message should be logged and
+                    // null returned (if null is returned, an error message is expected to have been logged).
 
-                        // This call translates a name to the class that implements the command with that name.
-                        // The user can change the lookup behavior by assigning a new command finder object in
-                        // the configuration
-                        Class<? extends ICommand> clazz = smt().commandFinder.findCommand(name);
-                        if (clazz == null) {
-                            lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), "Unknown command: " + name));
-                            command = null;
-                        } else {
-                            // Call the static parser method of the command class; that will create an
-                            // instance of the appropriate command, initialized according to the parsed data.
-                            // If the parse fails, null is returned and an error will have been logged.
-                            Method m = clazz.getMethod("parse",Parser.class);
-                            command = (Command)m.invoke(null,this);
-                            rp = null;
-                            if (command != null) {
-                                if (!isRP()) {
-                                    lastError = smtConfig.log.logError(atCommandBoundary()
-                                            ? smtConfig.responseFactory.error(savedlp.pos(), NOT_CLOSED)
-                                            : smtConfig.responseFactory.error(peekToken().pos(),
-                                            "Too many arguments or extraneous material after the command or missing right parenthesis"));
-                                } else {
-                                    rp = parseRP();
-                                }
+                    // This call translates a name to the class that implements the command with that name.
+                    // The user can change the lookup behavior by assigning a new command finder object in
+                    // the configuration
+                    Class<? extends ICommand> clazz = smt().commandFinder.findCommand(name);
+                    if (clazz == null) {
+                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), "Unknown command: " + name));
+                        command = null;
+                    } else {
+                        // Call the static parser method of the command class; that will create an
+                        // instance of the appropriate command, initialized according to the parsed data.
+                        // If the parse fails, null is returned and an error will have been logged.
+                        Method m = clazz.getMethod("parse",Parser.class);
+                        command = (Command)m.invoke(null,this);
+                        rp = null;
+                        if (command != null) {
+                            if (!isRP()) {
+                                lastError = smtConfig.log.logError(atCommandBoundary()
+                                        ? smtConfig.responseFactory.error(savedlp.pos(), NOT_CLOSED)
+                                        : smtConfig.responseFactory.error(peekToken().pos(),
+                                        "Too many arguments or extraneous material after the command or missing right parenthesis"));
+                            } else {
+                                rp = parseRP();
                             }
                         }
-                    } catch (InvocationTargetException ex) {
-                        Throwable target = ex.getTargetException();
-                        if (target instanceof ParserException) {
-                            throw (ParserException) target;
-                        }
-                        if (target instanceof IParser.AbortInputException) {
-                            throw (IParser.AbortInputException) target;
-                        }
-                        if (target instanceof IOException) {
-                            throw (IOException) target;
-                        }
-                        // Resource exhaustion is reported by its error alone; a stack trace is noise
-                        if (target instanceof StackOverflowError) {
-                            lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), "Stack overflow occurred while parsing input"));
-                            throw new ParserException(null,null);
-                        } else if (target instanceof OutOfMemoryError) {
-                            lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), "Out of memory error occurred while parsing input"));
-                            throw new ParserException(null,null);
-                        } else {
-                            ex.printStackTrace(smtConfig.log.getDiag());
-                            lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), target.toString()));
-                            target.printStackTrace(smtConfig.log.getDiag());
-                        }
                     }
-                    if (command == null || rp == null) {
-                        command = null;
-                        if (!recoverByLine()) skipToDepth(commandStartDepth);
+                } catch (InvocationTargetException ex) {
+                    Throwable target = ex.getTargetException();
+                    if (target instanceof ParserException) {
+                        throw (ParserException) target;
                     }
-                    if (command != null) {
-                        setPos(command,pos(savedlp.pos(),rp.pos()));
+                    if (target instanceof IParser.AbortInputException) {
+                        // nothing throws it at present (#268)
+                        org.smtlib.Utils.jacocoNeverExecuted();
+                        throw (IParser.AbortInputException) target;
                     }
-                } catch (IParser.AbortInputException e) {
-                    smtConfig.log.logOut("Input aborted");
-                    smtConfig.topLevel = true;
-                    continue;
-                } catch (ParserException e) {
-                    if (atCommandBoundary()) {
-                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(savedlp.pos(), NOT_CLOSED));
-                    } else if (e.getMessage() != null) {
-                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(e.pos(),e.getMessage()));
+                    if (target instanceof IOException) {
+                        throw (IOException) target;
                     }
-                    if (!recoverByLine()) {
-                        try { skipToDepth(commandStartDepth); } catch (ParserException ex) { /* already recovering */ }
+                    // Resource exhaustion is reported by its error alone; a stack trace is noise
+                    if (target instanceof StackOverflowError) {
+                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), "Stack overflow occurred while parsing input"));
+                        throw new ParserException(null,null);
+                    } else if (target instanceof OutOfMemoryError) {
+                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), "Out of memory error occurred while parsing input"));
+                        throw new ParserException(null,null);
+                    } else {
+                        ex.printStackTrace(smtConfig.log.getDiag());
+                        lastError = smtConfig.log.logError(smtConfig.responseFactory.error(sym.pos(), target.toString()));
+                        target.printStackTrace(smtConfig.log.getDiag());
                     }
                 }
-                break;
+                if (command == null || rp == null) {
+                    command = null;
+                    if (!recoverByLine()) skipToDepth(commandStartDepth);
+                }
+                if (command != null) {
+                    setPos(command,pos(savedlp.pos(),rp.pos()));
+                }
+            } catch (ParserException e) {
+                if (atCommandBoundary()) {
+                    lastError = smtConfig.log.logError(smtConfig.responseFactory.error(savedlp.pos(), NOT_CLOSED));
+                } else if (e.getMessage() != null) {
+                    lastError = smtConfig.log.logError(smtConfig.responseFactory.error(e.pos(),e.getMessage()));
+                }
+                if (!recoverByLine()) {
+                    try { skipToDepth(commandStartDepth); } catch (ParserException ex) { /* already recovering */ }
+                }
             }
         } catch (IOException e) {
             throw e; // a failed read, not a parse error
@@ -286,22 +321,29 @@ public class Parser extends Lexer implements IParser {
             e.printStackTrace(smtConfig.log.getDiag());
             smtConfig.log.logError(lastError);
         } finally {
-            inCommand = false;
+            inCommand = outerInCommand;
             smtConfig.topLevel = savedTopLevel;
-            if (sourceEntries != null) errorCommand = errorCommand(sourceEntries);
-            // The rest of the line is the trailing trivia of the last thing parsed (#92)
+            errorCommand = errorCommand(sourceEntries, command);
+            // The rest of the line is the trailing trivia of the last thing parsed at the top level (#92)
             Command last = command != null ? command : errorCommand;
-            if (last != null) {
+            if (last != null && outerEntries == null) {
                 try {
                     last.setTrailingEnd(scanTrailing());
                 } catch (IOException e) {
                     // left without trailing trivia; the read fails again for the next token
                 }
             }
-            sourceEntries = null;
-            if (atCommandBoundary()) {
+            sourceEntries = outerEntries;
+            if (outerEntries == null && atCommandBoundary()) {
                 endAtCommandBoundary();
                 depth = commandStartDepth;
+            }
+            commandStartDepth = outerStartDepth;
+            if (outerEntries != null) {
+                if (last != null) outerEntries.add(last);
+                // the outer command's parse goes on
+                savedlp = outerLp;
+                commandName = outerName;
             }
         }
         return command;
@@ -337,29 +379,22 @@ public class Parser extends Lexer implements IParser {
         }
     }
 
-    /** The input the last call of parseCommand consumed that is not in the command it returned,
-     *  which precedes that command (all of the consumed input if it returned null), when
-     *  SMT.Configuration.sourceTokens is set; else null (#92, #116) */
+    /** The input the last parseOne consumed that is not in the command it returned, which precedes
+     *  that command (all of the consumed input if it returned null): a command that failed to parse,
+     *  or stray tokens; null if there is none (#92, #116) */
     private /*@Nullable*/ ErrorCommand errorCommand;
 
-    /** The input the last call of parseCommand consumed that is not in the command it returned: a
-     *  command that failed to parse, stray tokens, or input aborted by control-X. It precedes that
-     *  command (and is all of the consumed input if parseCommand returned null). Null if there is
-     *  none, or if SMT.Configuration.sourceTokens is not set (#92, #116) */
-    public /*@Nullable*/ ErrorCommand errorCommand() {
-        return errorCommand;
-    }
-
-    /** An ErrorCommand holding the recorded entries that are not commands, or null if there are none */
-    private static /*@Nullable*/ ErrorCommand errorCommand(List<Object> entries) {
+    /** An ErrorCommand holding the recorded entries before command (all of them if it is null), or null
+     *  if there are none */
+    private static /*@Nullable*/ ErrorCommand errorCommand(List<Object> entries, /*@Nullable*/ Command command) {
+        int end = command == null || command.pos() == null ? Integer.MAX_VALUE : command.pos().charStart();
         List<Object> skipped = new ArrayList<>(entries.size());
-        for (Object e : entries) if (!(e instanceof ICommand)) skipped.add(e);
+        for (Object e : entries) if (position(e).charStart() < end) skipped.add(e);
         if (skipped.isEmpty()) return null;
         IPos first = position(skipped.get(0));
         IPos last = position(skipped.get(skipped.size() - 1));
-        ErrorCommand c = new ErrorCommand();
+        ErrorCommand c = new ErrorCommand(skipped);
         c.setPos(new Pos(first.charStart(), last.charEnd(), first.source()));
-        c.setSourceElements(List.copyOf(skipped));
         return c;
     }
 
@@ -1273,6 +1308,12 @@ public class Parser extends Lexer implements IParser {
             }
         }
         return attributes;
+    }
+
+    /** Positions node from lp through rp and returns it, so that it holds the tokens between them that no
+     *  child holds; for a command's parse method that builds a node of its own (#92) */
+    public <T extends IPos.IPosable> T setPos(T node, ILexToken lp, ILexToken rp) {
+        return setPos(node, pos(lp.pos().charStart(), rp.pos().charEnd()));
     }
 
     /** Parses a left parenthesis, returning null and emitting an error message

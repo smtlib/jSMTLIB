@@ -44,6 +44,8 @@ public class Lexer implements ILexer {
     /** Skips the rest of the current line, including a token already looked ahead at, resetting the
      *  matcher to point to the line termination character */
     public void abortLine() throws IOException {
+        // the trailing trivia of the command just parsed has already finished its line
+        if (lineDone) return;
         try {
             nextToken = null;
             int i = matcher.regionStart();
@@ -81,6 +83,30 @@ public class Lexer implements ILexer {
             this.csr = null;
             this.matcher = null;
         }
+    }
+
+    /** The tokens of the text, read under the given configuration, the last being the end of input. Each token
+     *  has its source text and leading trivia; a lexical error is an error token. */
+    public static java.util.List<ILexToken> tokens(SMT.Configuration smtConfig, String text) {
+        Lexer lexer = new Lexer(smtConfig, smtConfig.smtFactory.createSource(text, null));
+        java.util.List<ILexToken> list = new java.util.ArrayList<>();
+        try {
+            ILexToken t;
+            do {
+                try {
+                    t = lexer.getToken();
+                } catch (AbortInputException e) {
+                    // nothing throws it at present (#268)
+                    org.smtlib.Utils.jacocoNeverExecuted();
+                    int end = lexer.matcher.regionStart();
+                    t = lexer.setPos(lexer.new LexError("Input aborted"), lexer.tokenPos(end - 1, end));
+                }
+                list.add(t);
+            } while (!t.isEOD());
+        } catch (IOException | ParserException e) {
+            throw new IllegalStateException("reading a string cannot fail", e);
+        }
+        return list;
     }
 
     /** A lexical token class for single punctuation characters. */
@@ -242,9 +268,8 @@ public class Lexer implements ILexer {
                 + rgxNonTermQuotedSymbol + ")|("                // group 16: error - non terminated quoted symbol
                 + rgxLeadingZero + ")" + trailer + "|"          // group 17: invalid leading zero
                 + "\"(" + rgxInvalidString + ")\"" + "|("       // group 18: invalid string // NO LONGER MATCHES SINCE CHANGING THE STRING MATCHING
-                + "\\030" + ")|("                               // group 19: the control-X character to kill input
-                + rgxAnyNonWS + ")"                             // group 20: error symbol
-                + "|([ \t\r\n]+)"                               // group 21: whitespace, a guard (see getToken)
+                + rgxAnyNonWS + ")"                             // group 19: error symbol
+                + "|([ \t\r\n]+)"                               // group 20: whitespace, a guard (see getToken)
         +   ")"  );
 
     /** A pattern to skip up to the end of the line */
@@ -310,18 +335,20 @@ public class Lexer implements ILexer {
     }
 
     /** Sets the position of an AST node and returns it; while tokens are being recorded (see
-     *  sourceEntries), a node that is not itself a token also takes as its sourceElements the recorded
-     *  tokens and nodes within pos, which are its own tokens and children since children are positioned
-     *  before their parent (#92) */
+     *  sourceEntries), a node that is not itself a token also takes as its sourceTokens the recorded
+     *  tokens within pos that no child holds, since children are positioned before their parent (#92) */
     protected <T extends IPosable> T setPos(T t, IPos pos) {
         t.setPos(pos);
-        if (sourceEntries != null && pos != null && !(t instanceof ILexToken)) claim(t, pos);
+        if (claimNodes && sourceEntries != null && pos != null && !(t instanceof ILexToken)) claim(t, pos);
         return t;
     }
 
-    /** While a command is parsed with SMT.Configuration.sourceTokens set, the tokens consumed and the
-     *  positioned nodes, in source order, that no positioned node has yet taken as its own; else null */
+    /** While a command is parsed, the tokens consumed and (if claimNodes) the positioned nodes, in
+     *  source order, that no positioned node has yet taken as its own; else null */
     protected /*@Nullable*/ java.util.List<Object> sourceEntries;
+
+    /** Whether positioned nodes take their tokens as sourceTokens (SMT.Configuration.sourceTokens) */
+    protected boolean claimNodes;
 
     /** The start of a recorded token or node */
     private static int entryStart(Object entry) {
@@ -329,22 +356,22 @@ public class Lexer implements ILexer {
         return p.charStart();
     }
 
-    /** Gives node, positioned at pos, the recorded entries within pos as its sourceElements, replacing
-     *  them by node itself */
+    /** Gives node, positioned at pos, the recorded tokens within pos as its sourceTokens, replacing the
+     *  entries within pos by node itself (so a child's tokens are not its parent's) */
     private void claim(IPosable node, IPos pos) {
         java.util.List<Object> entries = sourceEntries;
         int first = entries.size();
         while (first > 0 && entryStart(entries.get(first - 1)) >= pos.charStart()) first--;
         java.util.List<Object> taken = entries.subList(first, entries.size());
-        java.util.List<Object> own = new java.util.ArrayList<>(taken.size());
+        java.util.List<ILexToken> own = new java.util.ArrayList<>(taken.size());
         java.util.List<Object> after = null;
         for (Object e : taken) {
             if (e == node) {
                 // positioned again (with a wider range): keep what it already has
-                java.util.List<Object> had = node.sourceElements();
+                java.util.List<ILexToken> had = node.sourceTokens();
                 if (had != null) own.addAll(had);
             } else if (entryStart(e) < pos.charEnd()) {
-                own.add(e);
+                if (e instanceof ILexToken t) own.add(t);
             } else {
                 if (after == null) after = new java.util.ArrayList<>();
                 after.add(e);
@@ -353,7 +380,7 @@ public class Lexer implements ILexer {
         taken.clear();
         entries.add(node);
         if (after != null) entries.addAll(after);
-        node.setSourceElements(java.util.List.copyOf(own));
+        node.setSourceTokens(java.util.List.copyOf(own));
     }
 
     /** Holds the lookahead token - should only be read and written by peekToken/getToken;
@@ -426,8 +453,9 @@ public class Lexer implements ILexer {
 
     /** The position of a token, holding where its leading white space and comments begin (#92) */
     public static class TokenPos extends Pos {
-        /** Where the token's leading white space and comments begin */
-        public final int triviaStart;
+        /** Where the token's leading white space and comments begin; moved forward if the thing parsed before
+         *  the token takes the rest of its line as trailing trivia after the token is looked ahead at */
+        public int triviaStart;
 
         /** Creates a token position for [start,end) in source, with leading trivia from triviaStart */
         public TokenPos(int triviaStart, int start, int end, /*@Nullable*/ ISource source) {
@@ -442,27 +470,6 @@ public class Lexer implements ILexer {
     /** The position of the token being scanned, with where its leading white space and comments begin */
     private IPos tokenPos(int start, int end) {
         return new TokenPos(scanStart, start, end, source);
-    }
-
-    /** The comments before t that the command-line tool forwards to the solver as a C_comment (#42):
-     *  its leading white space and comments after the line of the token before it, or null if they
-     *  hold no comment */
-    public static /*@Nullable*/ String commentsBefore(ILexToken t) {
-        String text = t.leadingTrivia();
-        if (text == null) return null;
-        // After a command's trailing trivia (or at the start of input) the trivia starts a line
-        int start = t.triviaStart();
-        char before = start > 0 ? t.pos().source().chars().charAt(start - 1) : '\n';
-        if (before == '\n' || before == '\r') return text.trim().isEmpty() ? null : text;
-        int nl = -1;
-        for (int i = 0; i < text.length() && nl < 0; i++) {
-            if (text.charAt(i) == '\n' || text.charAt(i) == '\r') nl = i;
-        }
-        // What shares a line with the token before is not forwarded
-        if (nl > 0 && t.triviaStart() > 0) text = text.substring(nl);
-        if (text.startsWith("\r\n")) text = text.substring(2);
-        else if (text.startsWith("\n")) text = text.substring(1);
-        return text.trim().isEmpty() ? null : text;
     }
 
     /** For SMT-LIB 2.0, which allows only ASCII in quoted symbols, returns an error token at the first
@@ -480,27 +487,61 @@ public class Lexer implements ILexer {
     }
 
     /** Reads the rest of the line after the token last consumed: spaces and tabs, then a comment, then a
-     *  line break; returns where that ends, the start of the next token's leading trivia; or -1 if the
-     *  next token has already been looked ahead at (with this text in its leading trivia) (#92). Reads
+     *  line break; returns where that ends, the start of the next token's leading trivia (#92). If the
+     *  next token has already been looked ahead at, that text is taken from its leading trivia. Reads
      *  no further than the end of the line, so it does not wait for more interactive input. */
     public int scanTrailing() throws IOException {
-        if (nextToken != null) return -1;
         try {
-            int i = matcher.regionStart();
-            while (charIs(i, ' ') || charIs(i, '\t')) i++;
-            if (charIs(i, ';')) {
-                while (i < csr.length() && !charIs(i, '\n') && !charIs(i, '\r') && hasChar(i)) i++;
+            if (nextToken != null) {
+                if (!(nextToken.pos() instanceof TokenPos tp)) return -1;
+                tp.triviaStart = lineEnd(tp.triviaStart, tp.charStart());
+                lineDone = endsLine(tp.triviaStart);
+                return tp.triviaStart;
             }
-            if (charIs(i, '\r')) {
-                i++;
-                if (charIs(i, '\n')) i++;
-            } else if (charIs(i, '\n')) {
-                i++;
-            }
+            int i = lineEnd(matcher.regionStart(), csr.length());
             matcher.region(i, csr.length());
+            lineDone = endsLine(i);
             return i;
         } catch (RuntimeException e) {
             throw readFailure(e);
+        }
+    }
+
+    /** If the next input, after white space, is a comment, reads it through its line break and returns
+     *  {where the white space begins, where the comment begins, where it ends, where its line break ends};
+     *  else returns null, having consumed nothing. Reads no further than the comment's line, so it does
+     *  not wait for more interactive input (#92). */
+    public /*@Nullable*/ int[] scanCommentLine() throws IOException {
+        try {
+            int start, stop;
+            TokenPos tp = null;
+            if (nextToken != null) {
+                if (!(nextToken.pos() instanceof TokenPos p)) return null;
+                tp = p;
+                start = tp.triviaStart;
+                stop = tp.charStart();
+            } else {
+                start = matcher.regionStart();
+                stop = csr.length();
+            }
+            int i = start;
+            while (i < stop && hasChar(i) && Character.isWhitespace(csr.charAt(i))) i++;
+            if (!(i < stop && charIs(i, ';'))) return null;
+            int e = i;
+            while (e < stop && hasChar(e) && !charIs(e, '\n') && !charIs(e, '\r')) e++;
+            int after = e;
+            if (after < stop && charIs(after, '\r')) {
+                after++;
+                if (after < stop && charIs(after, '\n')) after++;
+            } else if (after < stop && charIs(after, '\n')) {
+                after++;
+            }
+            if (tp != null) tp.triviaStart = after;
+            else matcher.region(after, csr.length());
+            lineDone = endsLine(after);
+            return new int[]{start, i, e, after};
+        } catch (RuntimeException ex) {
+            throw readFailure(ex);
         }
     }
 
@@ -524,6 +565,30 @@ public class Lexer implements ILexer {
         }
     }
 
+    /** Whether scanTrailing last read through a line break, with no token scanned since: abortLine then has
+     *  nothing to skip (a token looked ahead at before scanTrailing is on a later line) */
+    private boolean lineDone = false;
+
+    /** Whether the text before position i is a line break */
+    private boolean endsLine(int i) {
+        return i > 0 && (charIs(i - 1, '\n') || charIs(i - 1, '\r'));
+    }
+
+    /** Where the rest of the line from i ends (spaces and tabs, a comment, a line break), at most at stop */
+    private int lineEnd(int i, int stop) {
+        while (i < stop && (charIs(i, ' ') || charIs(i, '\t'))) i++;
+        if (i < stop && charIs(i, ';')) {
+            while (i < stop && !charIs(i, '\n') && !charIs(i, '\r') && hasChar(i)) i++;
+        }
+        if (i < stop && charIs(i, '\r')) {
+            i++;
+            if (i < stop && charIs(i, '\n')) i++;
+        } else if (i < stop && charIs(i, '\n')) {
+            i++;
+        }
+        return i;
+    }
+
     /** Returns the next lexical token, advancing the scanner.
      * @throws ParserException if something bad or an intentional abort happens
      */
@@ -541,6 +606,7 @@ public class Lexer implements ILexer {
     private ILexToken scanToken() throws ParserException, IOException {
         if (commandBoundary != null) return commandBoundary;
         try {
+            lineDone = false;
             scanStart = matcher.regionStart();
             ILexToken t = getNextToken();
             if (t.isLP() && startsCommand(t)) {
@@ -579,10 +645,13 @@ public class Lexer implements ILexer {
         return commandBoundary != null;
     }
 
-    /** Resumes scanning at the left parenthesis of the command boundary, with its leading trivia */
+    /** Resumes scanning at the left parenthesis of the command boundary, with its leading trivia (less what
+     *  the ended command took as trailing trivia) */
     protected void endAtCommandBoundary() {
         if (commandBoundary == null) return;
-        matcher.region(commandBoundary.rescanFrom, csr.length());
+        int from = commandBoundary.rescanFrom;
+        if (commandBoundary.pos() instanceof TokenPos tp) from = Math.max(from, tp.triviaStart);
+        matcher.region(from, csr.length());
         commandBoundary = null;
         nextToken = null;
     }
@@ -762,15 +831,10 @@ public class Lexer implements ILexer {
                 // FIXME - decide whether to throw exceptions or emit error messages and error tokens
                 throw new SyntaxException(token.pos(),("Invalid string: " + matched));
             } else if ((matched = matcher.group(k=19)) != null) {
-                // The control-X is consumed, so it is recorded as an error token, to be reprinted (#92)
-                if (sourceEntries != null) sourceEntries.add(setPos(new LexError("Input aborted"), tokenPos(matcher.start(k),matcher.end(k))));
-                matcher.region(end,csr.length());
-                throw new AbortInputException();
-            } else if ((matched = matcher.group(k=20)) != null) {
                 pos = tokenPos(matcher.start(k),matcher.end(k));
                 if (matched.charAt(0) < ' ') matched = "(ASCII char " + (int)matched.charAt(0) + " (decimal))";
                 token = setPos(new LexError("Invalid token: " + matched),pos);
-            } else if ((matched = matcher.group(k=21)) != null) {
+            } else if ((matched = matcher.group(k=20)) != null) {
                 // A guard, not known to be reached (no test reaches it): group 1 takes all
                 // whitespace and comments, after which some token group always matches
                 matcher.region(end,csr.length());
@@ -791,7 +855,7 @@ public class Lexer implements ILexer {
             matcher.region(end,csr.length());
         } else {
             // The matcher did not find a match starting at matcher.regionStart(). A guard, not
-            // known to be reached (no test reaches it): the catch-all error group 20 matches any
+            // known to be reached (no test reaches it): the catch-all error group 19 matches any
             // character that no other group does. Skip one character and try again.
             int b = matcher.regionStart();
             int e = matcher.regionEnd();

@@ -51,7 +51,7 @@ final class FailedDeclarations {
         } else if (cmd instanceof ICommand.Ideclare_datatype d) {
             datatypes(solver, List.of(d.sortDeclaration()), List.of(d.datatype()), declared);
         } else if (cmd instanceof ErrorCommand e) {
-            new Elements(e.sourceElements()).declare(solver, global, declared);
+            new Elements(e.elements()).declare(solver, global, declared);
         } else {
             C_declare_fun header = header(cmd);
             if (header != null) function(symTable, global, header, declared);
@@ -230,7 +230,14 @@ final class FailedDeclarations {
                 case "declare-datatypes" -> {
                     if (!lp()) return;
                     List<IExpr.ISortDeclaration> sortDecls = new ArrayList<>();
-                    while (lp()) {
+                    while (true) {
+                        // a sort declaration is a node when it parsed, else its tokens
+                        if (peek() instanceof IExpr.ISortDeclaration sd) {
+                            i++;
+                            sortDecls.add(sd);
+                            continue;
+                        }
+                        if (!lp()) break;
                         IExpr.ISymbol name = symbol();
                         IExpr.INumeral arity = numeral();
                         if (name == null || arity == null || !rp()) break;

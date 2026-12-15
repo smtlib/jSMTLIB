@@ -76,7 +76,7 @@ configuration. An error on the server's own command line stops the server, with 
 | `--pipeline`, `--no-pipeline` | How runs send commands to the solver. |
 | `--nosuccess`, `-q` | Omits `success` responses from a run's transcript. |
 | `--echo`, `--verbose`, `-v` | Add the echoed commands or diagnostic detail to a run's transcript. |
-| `--print` | Runs print each command instead of using a solver, as on the command line. |
+| `--print` | Runs print each command instead of using a solver, as on the command line: canonically (`pretty`), exactly as in the source (`all`), or laid out with or without comments (`comments`, `notrivia`, with optional `width=N`, `indent=N`). |
 | `--abort` | Stops a run at its first error. Checking as you type ignores it and reports every error. |
 | `--testing`, `--noshow` | Accepted; they make no difference in the server. |
 | file arguments, `--text` | Rejected: the document being edited is the input. |
@@ -283,7 +283,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `workspace/semanticTokens/refresh` | No | |
 | `textDocument/codeAction` | Yes | *Name this assertion* (`refactor.rewrite`) on an assertion without a name, and *Name all assertions* (`source`): each term becomes `(! t :named aN)`, N the assertion's line, made unique. Unsat cores list only named assertions. |
 | `codeAction/resolve` | No | Actions are complete when sent. |
-| `textDocument/formatting` | Yes | Pretty-prints the document in width 80, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
+| `textDocument/formatting` | Yes | Pretty-prints the document in width 120, keeping its comments; the client's tab and indent options are not used. No edits for a document with a lexical error. |
 | `textDocument/rangeFormatting` | Yes | The range is widened to the whole top-level commands it touches, which are formatted as the document is; a command sharing a line with another is moved onto its own line. |
 | `textDocument/onTypeFormatting` | No | |
 | `textDocument/inlayHint` | Yes | After a `sat` answer that still applies, each declared constant's value in the model, after its declaration, if that declaration is in scope at the end of the run. |

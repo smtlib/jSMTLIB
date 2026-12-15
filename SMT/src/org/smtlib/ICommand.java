@@ -303,6 +303,10 @@ public interface ICommand extends INode, IPos.IPosable {
         IStringLiteral arg();
     }
 
+    /** Input that did not parse as a command, as IParser.parseCommand returns it: it can be reprinted
+     *  from its source (org.smtlib.sexpr.SourcePrinter), but has no canonical form and does not execute */
+    static public interface Ierror extends ICommand {}
+
     /** Interface for the SMT-LIB {@code exit} command. */
     static public interface Iexit extends ICommand {
     }

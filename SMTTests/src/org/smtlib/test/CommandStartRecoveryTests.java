@@ -26,6 +26,7 @@ public class CommandStartRecoveryTests {
     private static List<String> parse(String text, boolean recover) throws Exception {
         SMT.Configuration config = new SMT().smtConfig;
         config.recoverAtCommandStart = recover;
+        config.sourceTokens = true;
         List<String> out = new ArrayList<>();
         config.log.clearListeners();
         config.log.addListener(new Log.IListener() {
@@ -40,18 +41,10 @@ public class CommandStartRecoveryTests {
         Parser p = new Parser(config, config.smtFactory.createSource(text, null));
         java.io.StringWriter reprint = new java.io.StringWriter();
         SourcePrinter printer = new SourcePrinter(config, reprint, true);
-        while (true) {
-            ICommand c = p.parseCommand();
-            ErrorCommand e = p.errorCommand();
-            if (e != null) {
-                out.add("error: " + SourcePrinter.write(config, e).trim());
-                printer.print(e);
-            }
-            if (c != null) {
-                out.add(SourcePrinter.write(config, c).trim());
-                printer.print(c);
-            }
-            if (c == null && e == null && p.isEOD()) break;
+        ICommand c;
+        while ((c = p.parseCommand()) != null) {
+            out.add((c instanceof ErrorCommand ? "error: " : "") + SourcePrinter.write(config, c).trim());
+            printer.print(c);
         }
         reprint.append(p.peekToken().leadingTrivia());
         Assert.assertEquals("the input reprints exactly", text, reprint.toString());
@@ -73,7 +66,7 @@ public class CommandStartRecoveryTests {
 
     @Test
     public void indentedCommandAndCommentsBetween() throws Exception {
-        Assert.assertEquals(List.of(NOT_CLOSED + " @0", "error: (assert (=", "(check-sat)"),
+        Assert.assertEquals(List.of(NOT_CLOSED + " @0", "error: (assert (=", "; a comment", "(check-sat)"),
                 parse("(assert (=\n; a comment\n   (check-sat)\n", true));
     }
 

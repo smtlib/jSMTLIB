@@ -14,6 +14,7 @@ import org.junit.runners.Parameterized.Parameters;
 import org.junit.runners.ParameterizedWithNames;
 import org.smtlib.ICommand;
 import org.smtlib.INode;
+import org.smtlib.IVisitor;
 import org.smtlib.IParser;
 import org.smtlib.IPos;
 import org.smtlib.SMT;
@@ -23,7 +24,7 @@ import org.smtlib.sexpr.Printer;
 import org.smtlib.sexpr.SourcePrinter;
 
 /**
- * Every script of the printing corpus (see ScriptTextPropertyTests) reprints
+ * Every script of the printing corpus (see PrintPropertyTests) reprints
  * exactly from its parse tree (#92); and every node that owns tokens prints as the source text of its
  * position, as does every token in it printed alone; input that did not parse is in ErrorCommands. Without
  * source tokens, every parsed command prints as Printer prints it. In a script without errors, every position
@@ -40,25 +41,29 @@ public class SourceRoundTripTests {
 
     @Parameters
     public static Collection<Object[]> data() {
-        return ScriptTextPropertyTests.data();
+        return PrintPropertyTests.data();
     }
 
     @Test
     public void reprintsExactly() throws Exception {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
+        config.sourceTokens = true;
         SourceTokens.Parsed parsed = SourceTokens.parse(config, text);
         Assert.assertEquals(text, SourceTokens.reprint(config, parsed));
         for (ICommand c : parsed.commands()) checkNodes(config, text, c);
     }
 
-    /** Without source tokens, SourcePrinter prints each parsed command as Printer does */
+    /** Without source tokens, SourcePrinter prints each parsed command as Printer does (input that
+     *  did not parse has no canonical form) */
     @Test
     public void printsAsPrinterWithoutSourceTokens() throws Exception {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
         config.sourceTokens = false;
         for (ICommand c : SourceTokens.parse(config, text).commands()) {
+            // input that did not parse has no canonical form; a parsed comment prints its source
+            if (c instanceof ICommand.Ierror || c instanceof ICommand.Icomment) continue;
             Assert.assertEquals(Printer.write(config, c), SourcePrinter.write(config, c));
         }
     }
@@ -68,6 +73,7 @@ public class SourceRoundTripTests {
     public void parserPositionsLieOnTokenBoundaries() throws Exception {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
         SMT.Configuration config = new SMT().smtConfig;
+        config.sourceTokens = true;
         java.util.Set<Integer> starts = new java.util.HashSet<>(), ends = new java.util.HashSet<>();
         List<int[]> ranges = new java.util.ArrayList<>();
         Parser parser = new Parser(config, config.smtFactory.createSource(text, null)) {
@@ -92,23 +98,26 @@ public class SourceRoundTripTests {
         }
     }
 
-    /** A node that owns tokens prints as the text of its position, as does each of its tokens that
-     *  is a node (a leaf atom); then its child nodes, recursively */
+    /** Each node printed (a parsed comment and each leaf atom included) prints as the text of its position */
     private void checkNodes(SMT.Configuration config, String text, Object node) {
-        if (!(node instanceof IPos.IPosable n) || node instanceof ILexToken) return;
-        List<Object> elements = n.sourceElements();
-        Assert.assertNotNull("no source elements: " + node, elements);
-        IPos p = n.pos();
-        Assert.assertEquals(text.substring(p.charStart(), p.charEnd()), SourcePrinter.write(config, (INode) node));
-        for (Object o : elements) {
-            if (o instanceof ILexToken t) {
-                if (o instanceof INode leaf) {
-                    IPos q = t.pos();
-                    Assert.assertEquals(text.substring(q.charStart(), q.charEnd()), SourcePrinter.write(config, leaf));
+        if (!(node instanceof INode root)) return;
+        List<INode> nodes = new java.util.ArrayList<>();
+        try {
+            new SourcePrinter(config, new java.io.StringWriter()) {
+                @Override
+                protected Void visitNode(INode e, Visit printer) throws IVisitor.VisitorException {
+                    nodes.add(e);
+                    return super.visitNode(e, printer);
                 }
-            } else {
-                checkNodes(config, text, o);
-            }
+            }.print(root);
+        } catch (IVisitor.VisitorException e) {
+            throw new AssertionError(e);
         }
-    }
-}
+        for (INode n : nodes) {
+            // a node the parser did not position would hold none of its tokens
+            Assert.assertTrue("not positioned: " + n, n instanceof IPos.IPosable pp && pp.pos() != null);
+            IPos.IPosable pn = (IPos.IPosable) n;
+            IPos p = pn.pos();
+            Assert.assertEquals(text.substring(p.charStart(), p.charEnd()), SourcePrinter.write(config, n));
+        }
+    }}

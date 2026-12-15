@@ -1,0 +1,20 @@
+(set-logic QF_UF)
+exit 0
+(set-logic QF_UF)
+exit 0
+(set-logic QF_UF)
+exit 0
+Could not find file: no-such-file.smt2 Exception: java.io.FileNotFoundException: no-such-file.smt2 (No such file or directory)
+exit 1
+(error "The --print option has more than one mode: all,comments")
+exit 1
+(error "The --print option sets indent more than once: indent=1,indent=2")
+exit 1
+(error "Unknown --print setting 'widht=3' in all,widht=3")
+exit 1
+(error "Unknown --print setting '' in all,")
+exit 1
+(error "The --print width must be a non-negative integer: width=x")
+exit 1
+(error "The --print indent must be a non-negative integer: indent=-2")
+exit 1

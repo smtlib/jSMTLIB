@@ -14,45 +14,44 @@ import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized.Parameters;
 import org.junit.runners.ParameterizedWithNames;
 import org.smtlib.SMT;
-import org.smtlib.sexpr.PrettyPrinter;
-import org.smtlib.sexpr.ScriptText;
+import org.smtlib.sexpr.SourcePrinter;
 
 /**
- * Golden layouts for the pretty-printing corpus, tests/prettyprint (#222): each {@code <name>.smt2} is
- * pretty-printed in width 80 with its comments ({@code <name>.smt2.pretty}) and without
- * ({@code <name>.smt2.nocomments}). A mismatch writes {@code .actual} beside the golden file.
+ * Golden layouts by SourcePrinter for the pretty-printing corpus, tests/prettyprint (#92): each {@code <name>.smt2}
+ * is laid out in width 80 with Trivia COMMENTS ({@code <name>.smt2.comments}) and NOTRIVIA
+ * ({@code <name>.smt2.notrivia}). A mismatch writes {@code .actual} beside the golden file.
  */
 @RunWith(ParameterizedWithNames.class)
-public class PrettyPrintTests {
+public class LayoutTests {
 
     private final File file;
 
-    public PrettyPrintTests(String name, File file) {
+    public LayoutTests(String name, File file) {
         this.file = file;
     }
 
     @Parameters
     public static Collection<Object[]> data() {
         List<File> files = new ArrayList<>();
-        ScriptTextPropertyTests.collect(Corpus.prettyprint(), files, ".smt2");
+        PrintPropertyTests.collect(Corpus.prettyprint(), files, ".smt2");
         Collection<Object[]> data = new ArrayList<>();
         for (File f : files) data.add(new Object[] { f.getName(), f });
         return data;
     }
 
     @Test
-    public void withComments() throws IOException {
-        compare(true, ".pretty");
+    public void comments() throws IOException {
+        compare(SourcePrinter.Trivia.COMMENTS, ".comments");
     }
 
     @Test
-    public void withoutComments() throws IOException {
-        compare(false, ".nocomments");
+    public void notrivia() throws IOException {
+        compare(SourcePrinter.Trivia.NOTRIVIA, ".notrivia");
     }
 
-    private void compare(boolean comments, String ext) throws IOException {
+    private void compare(SourcePrinter.Trivia trivia, String ext) throws IOException {
         String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-        String actual = PrettyPrinter.print(ScriptText.of(new SMT().smtConfig, text), comments, 80);
+        String actual = SourcePrinter.format(new SMT().smtConfig, text, trivia, 80, 2);
         File golden = new File(file.getPath() + ext);
         File actualFile = new File(golden.getPath() + ".actual");
         String expected = golden.exists()
