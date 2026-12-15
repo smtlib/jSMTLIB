@@ -56,6 +56,26 @@ public class Solver_smtinterpol extends AbstractSolver implements ISolver {
         return 1;
     }
 
+    /** After a syntax error, SMTInterpol 2.5 answers no further syntax error until a command parses
+     *  (it would never answer the command, and the run would wait for it), so a command that parses is
+     *  sent after each syntax error and its response dropped. A pipelined command's response is not
+     *  known when the next is sent, so one is sent after every pipelined command; no one prints its
+     *  pending response. */
+    @Override
+    protected IResponse sendCommand(ICommand cmd) {
+        IResponse r = super.sendCommand(cmd);
+        if (r instanceof Pending) {
+            super.sendCommand(smtConfig.commandFactory.echo(smtConfig.exprFactory.unquotedString("")));
+        } else if (r instanceof IResponse.IError e && e.errorMsg().endsWith("Syntax Error") && solverProcess != null) {
+            try {
+                solverProcess.sendAndListen("(echo \"\")\n");
+            } catch (IOException ex) {
+                // the solver has stopped; the next command reports it
+            }
+        }
+        return r;
+    }
+
     /** Creates an instance of the solver. The base launch command ("java -jar
      *  &lt;jar&gt; -q") comes from the org.smtlib.solver_smtinterpol-2.5.command
      *  property; only the timeout flag, which is conditional on smtConfig and so
