@@ -1,0 +1,29 @@
+(exec (check-sat))(echo "next")
+       ^^^^^^^^^
+(error "A script is a parenthesized list of commands; this looks like one command: enclose it in another pair of parentheses")
+"next"
+(exec (echo "a"))(echo "next")
+       ^^^^
+(error "A script is a parenthesized list of commands; this looks like one command: enclose it in another pair of parentheses")
+"next"
+(exec ((echo "a") stray))(echo "out")
+                  ^^^^^
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a symbol")
+"out"
+(exec ((echo "a") stray (echo "in")))(echo "out")
+                  ^^^^^
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a symbol")
+"out"
+"a"
+"out"
+(exec ((echo "a"))
+                  ^
+(error "Too many arguments or extraneous material after the command or missing right parenthesis")
+) (echo "x")
+^
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a )")
+"x"
+stray (echo "x")
+^^^^^
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a symbol")
+"x"

@@ -1,0 +1,9 @@
+##EXITCODE 1
+$SMT_CMD --relax --solver test --text '(exec (check-sat))(echo "next")'
+$SMT_CMD --relax --solver test --text '(exec (echo "a"))(echo "next")'
+$SMT_CMD --relax --solver test --text '(exec ((echo "a") stray))(echo "out")'
+$SMT_CMD --relax --solver test --text '(exec ((echo "a") stray (echo "in")))(echo "out")'
+$SMT_CMD --relax --solver test --text '(exec ((echo "a")))(echo "out")'
+$SMT_CMD --relax --solver test --text '(exec ((echo "a"))'
+$SMT_CMD --relax --solver test --text ') (echo "x")'
+$SMT_CMD --relax --solver test --text 'stray (echo "x")'

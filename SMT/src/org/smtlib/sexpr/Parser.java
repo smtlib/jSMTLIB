@@ -94,7 +94,15 @@ public class Parser extends Lexer implements IParser {
                 smtConfig.interactive = false;
                 ICommand s;
                 List<ICommand> res = new LinkedList<ICommand>();
+                int scriptDepth = depth;
                 parseLP();
+                // A single command where a script belongs, e.g. (exec (check-sat)): the script's '('
+                // was the command's, so its first token is the command's name
+                if (peekToken() instanceof IExpr.ISymbol name) {
+                    report(error(name.pos(), "A script is a parenthesized list of commands; this looks like one command: enclose it in another pair of parentheses"));
+                    skipToDepth(scriptDepth);
+                    return null;
+                }
                 boolean anyError = false;
                 while (!isRP()) {
                     // Without this, a script lacking its closing parenthesis (e.g. one written
@@ -221,8 +229,12 @@ public class Parser extends Lexer implements IParser {
                     }
                     // Skip to the next LP, matching old null-return behavior -- but log
                     // how many tokens were skipped, for debuggability.
+                    // Within a list of commands (a script), stop also before the ')' that ends the
+                    // list: it belongs to the enclosing command
                     int skipped = 0;
-                    do { if (isEOD()) return null; getToken(); ++skipped; } while (!isLP());
+                    do { if (isEOD()) return null; getToken(); ++skipped; }
+                    while (!(isLP() && depth <= commandStartDepth)
+                            && !(isRP() && commandStartDepth > 0 && depth == commandStartDepth));
                     if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Skipped " + skipped + " stray token(s) while recovering to the next command");
                     return null;
                 }

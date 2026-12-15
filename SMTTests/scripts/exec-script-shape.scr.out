@@ -1,0 +1,15 @@
+(error "A script is a parenthesized list of commands; this looks like one command: enclose it in another pair of parentheses")
+"next"
+(error "A script is a parenthesized list of commands; this looks like one command: enclose it in another pair of parentheses")
+"next"
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a symbol")
+"out"
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a symbol")
+"out"
+"a"
+"out"
+(error "Too many arguments or extraneous material after the command or missing right parenthesis")
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a )")
+"x"
+(error "Expected a command (beginning with '(') or a comment (beginning with ';') here, not a symbol")
+"x"
