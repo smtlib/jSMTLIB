@@ -72,7 +72,8 @@ public class SolverHandleLandscapeApiTests {
     }
 
     static String text(SmtSession s, IResponse r) {
-        return s.printer().toString(r);
+        // the printer ends lines with the platform's line separator
+        return s.printer().toString(r).replace("\r\n", "\n");
     }
 
     /** A session whose solver "flat" is a stand-in process answering success to every command and sat to
