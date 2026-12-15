@@ -703,7 +703,7 @@ public class SMT {
                 // the name of the edited file, so that any error messages can be directed back
                 // to the correct editor.
                 src = smtConfig.smtFactory.createSource(new CharSequenceReader(rdr,100000,0,2),
-                        (smtConfig.files == null || smtConfig.files.isEmpty())? null : smtConfig.files.get(0)); // FIXME - use factory (#207)
+                        (smtConfig.files == null || smtConfig.files.isEmpty())? null : smtConfig.files.get(0));
                 p = smtConfig.smtFactory.createParser(smtConfig,src);
                 pipelineInput = true;
                 return doParser(p);

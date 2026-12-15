@@ -138,7 +138,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     /** Checks a define-sort; returns the errors found, empty if none. */
     public static List<IResponse> checkSortAbbreviation(SymbolTable symTable, IIdentifier id, List<ISort.IParameter> params, ISort expr) {
-        TypeChecker f = new TypeChecker(symTable); // FIXME - we should use a factory (#207)
+        TypeChecker f = new TypeChecker(symTable);
         symTable.push();
         boolean errors = false;
         try {
