@@ -491,14 +491,46 @@ public class AbstractSolver implements ISolver {
     }
 
     /** Once the solver process has exited, every command but exit (and a comment, which has no response) answers
-     *  {@link #exitedResponse()}, including those an adapter answers itself or checks with its own queries */
+     *  {@link #exitedResponse()}, including those an adapter answers itself or checks with its own queries.
+     *  A set-info :smt-lib-version that is not the first command since start or reset is an error (#207). */
     @Override
     public IResponse execute(ICommand cmd) {
         if (!(cmd instanceof Iexit) && !(cmd instanceof Icomment)) {
             IResponse exited = exitedResponse();
             if (exited != null) return exited;
         }
-        return cmd.execute(this);
+        IResponse misplaced = misplacedVersion(smtConfig, cmd, smtlibVersionAllowed);
+        IResponse r = misplaced != null ? misplaced : cmd.execute(this);
+        smtlibVersionAllowed = versionAllowedAfter(cmd, r, smtlibVersionAllowed);
+        return r;
+    }
+
+    /** Whether a set-info :smt-lib-version may be executed next (see {@link #versionAllowedAfter}) */
+    private boolean smtlibVersionAllowed = true;
+
+    /** The message for a set-info :smt-lib-version that is not the first command since start or reset */
+    public static final String MISPLACED_VERSION =
+            "The :smt-lib-version attribute may only be set as the first command of a script, or immediately after a reset command";
+
+    /** Whether cmd is a set-info :smt-lib-version */
+    public static boolean isSmtlibVersionInfo(ICommand cmd) {
+        return cmd instanceof Iset_info si && Content.same(Utils.SMTLIB_VERSION, si.infoflag());
+    }
+
+    /** The error for cmd if it is a set-info :smt-lib-version that may not be executed now (allowed is
+     *  false), else null */
+    public static /*@Nullable*/ IResponse.IError misplacedVersion(SMT.Configuration config, ICommand cmd, boolean allowed) {
+        return !allowed && isSmtlibVersionInfo(cmd) ? config.responseFactory.error(cmd.pos(), MISPLACED_VERSION) : null;
+    }
+
+    /** Whether a set-info :smt-lib-version may follow cmd, whose response is r. It must be the first command
+     *  since the solver started or was reset (the standard does not say so for reset, which returns to the
+     *  starting state), so it may follow a reset, or an accepted set-info :smt-lib-version, but no other
+     *  command; a comment, which is not a command of the script, changes nothing. allowed is whether it
+     *  could precede cmd. */
+    public static boolean versionAllowedAfter(ICommand cmd, IResponse r, boolean allowed) {
+        if (cmd instanceof Icomment) return allowed;
+        return cmd instanceof Ireset || (isSmtlibVersionInfo(cmd) && !r.isError());
     }
 
     /** The solver's raw response to cmd (sent by sendCommand and waited for), corrected where the solver departs
@@ -646,6 +678,11 @@ public class AbstractSolver implements ISolver {
         // as in execute: once the solver has exited, the adapter's own checks are not reached
         IResponse exited = exitedResponse();
         if (exited != null) return exited;
+        IResponse misplaced = misplacedVersion(smtConfig, cmd, smtlibVersionAllowed);
+        if (misplaced != null) {
+            smtlibVersionAllowed = false;
+            return misplaced;
+        }
         IResponse response;
         capturing = true;
         try {
@@ -653,6 +690,8 @@ public class AbstractSolver implements ISolver {
         } finally {
             capturing = false;
         }
+        // a response not yet read counts as accepted
+        smtlibVersionAllowed = versionAllowedAfter(cmd, response, smtlibVersionAllowed);
         // Answered without being sent (e.g. unsupported): as when not pipelining, an earlier
         // command's response may show that the solver has exited
         if (!(response instanceof Pending) && hasPending()) {

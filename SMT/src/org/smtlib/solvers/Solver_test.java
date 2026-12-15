@@ -171,14 +171,21 @@ public class Solver_test implements ISolver {
     /** Whether exit (or forceExit) has been executed */
     private boolean exited = false;
 
-    /** Once exited, every command but exit (and a comment) answers as a process-based solver's would */
+    /** Once exited, every command but exit (and a comment) answers as a process-based solver's would; a
+     *  set-info :smt-lib-version that is not the first command since start or reset is an error (#207) */
     @Override
     public IResponse execute(ICommand cmd) {
         if (exited && !(cmd instanceof Iexit) && !(cmd instanceof Icomment)) {
             return smtConfig.responseFactory.error(AbstractSolver.SOLVER_EXITED);
         }
-        return cmd.execute(this);
+        IResponse misplaced = AbstractSolver.misplacedVersion(smtConfig, cmd, smtlibVersionAllowed);
+        IResponse r = misplaced != null ? misplaced : cmd.execute(this);
+        smtlibVersionAllowed = AbstractSolver.versionAllowedAfter(cmd, r, smtlibVersionAllowed);
+        return r;
     }
+
+    /** Whether a set-info :smt-lib-version may be executed next (see AbstractSolver.versionAllowedAfter) */
+    private boolean smtlibVersionAllowed = true;
 
     @Override
     public IResponse exit() {
