@@ -36,6 +36,8 @@ RESULT_DIR := $(TESTROOT)/build/results
 ## Source trees: infrastructure in src/, test cases in test/
 INFRA_SRCS := $(shell find $(TESTROOT)/src  -name '*.java')
 TEST_SRCS  := $(shell find $(TESTROOT)/test -name '*.java')
+## The main suite's runner, for its progress log and leak check (#257)
+RUNNER_SRCS := $(addprefix $(TESTROOT)/../src/org/smtlib/test/,RunAll.java LoggingRunListener.java LeakCheckListener.java PerTestCoverageListener.java)
 
 ## All test classes — each runs in its own JVM for isolation.
 TEST_CLASSES := \
@@ -71,7 +73,7 @@ compile: libs $(LSP_JAR)
 	$(JAVAC) \
 	    -cp $(LSP4J_CP):$(JUNIT_CP) \
 	    -d $(CLASSES) \
-	    $(INFRA_SRCS) $(TEST_SRCS)
+	    $(INFRA_SRCS) $(TEST_SRCS) $(RUNNER_SRCS)
 
 ## Sentinel used by per-class log targets
 $(RESULT_DIR)/.compiled: compile
@@ -86,7 +88,7 @@ $(RESULT_DIR)/%.log: $(RESULT_DIR)/.compiled
 	      -cp "$(CLASSES):$(LSP4J_CP):$(JUNIT_CP)" \
 	      -Dlsp.server.classpath="$(LSP_JAR)" \
 	      -Dlsp.tests.dir="$(TESTROOT)/tests" \
-	      org.junit.runner.JUnitCore \
+	      org.smtlib.test.RunAll $(RESULT_DIR)/junit-logs/$* \
 	      org.smtlib.lsp.test.$* \
 	  ) > $@ 2>&1; \
 	then \

@@ -1661,10 +1661,12 @@ public class SMT {
             //if (smtConfig.verbose != 0) smtConfig.log.logDiag("#SMT RES " + res);
             if (res.isError()) {
                 error(solvername + " failed to start: " + ((IResponse.IError)res).errorMsg());
+                solver.forceExit(); // the process may have been launched (#257)
                 return null;
             }
         } catch (SolverProcess.ProverException e) {
             error("Problem in starting or running " + solvername + ": " + e.getMessage());
+            solver.forceExit();
             return null;
         }
         return solver;
