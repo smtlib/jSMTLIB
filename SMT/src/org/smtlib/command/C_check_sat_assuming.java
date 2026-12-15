@@ -32,7 +32,7 @@ public class C_check_sat_assuming extends Command implements Icheck_sat_assuming
         // is right for get-value's ( <term>+ ) grammar but wrong here -- check-sat-assuming's
         // own grammar is ( <prop_literal>* ), zero or more, equivalent to a plain check-sat
         // when empty.
-        List<IExpr> list = p.parseList(p::parseExpr, "term", true);
+        List<IExpr> list = p.parseList(p::expr, "term", true);
         return new C_check_sat_assuming(list);
     }
 

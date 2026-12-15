@@ -22,7 +22,6 @@ import org.smtlib.ISource;
 import org.smtlib.SMT;
 import org.smtlib.Utils;
 import org.smtlib.IExpr.IKeyword;
-import org.smtlib.IParser.ParserException;
 import org.smtlib.SMT.Configuration.SMTLIB;
 
 
@@ -135,7 +134,7 @@ public class LogicTests {
                 if (!Utils.FALSE.equals(r)) {
                     Assert.assertEquals(result,smt.smtConfig.defaultPrinter.toString(res));
                 }
-            } catch (ParserException | java.io.IOException e) {
+            } catch (java.io.IOException e) {
                 Assert.assertTrue(e.toString(),false);
             }
         } else {

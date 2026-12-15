@@ -34,13 +34,11 @@ public class C_assert_all extends Command {
     public List<IExpr> exprs() { return exprs; }
 
     /** Parses the arguments, after the command name: the parser checks the closing
-     *  parenthesis. On an error, logs it and returns null. */
+     *  parenthesis, and reports the ParserException of an argument that does not parse. */
     public static C_assert_all parse(Parser p) throws IOException, ParserException {
         List<IExpr> exprs = new ArrayList<>();
         while (!p.isRP()) {
-            IExpr e = p.parseExpr();
-            if (e == null) return null; // parseExpr has logged the error
-            exprs.add(e);
+            exprs.add(p.expr());
         }
         return new C_assert_all(exprs);
     }

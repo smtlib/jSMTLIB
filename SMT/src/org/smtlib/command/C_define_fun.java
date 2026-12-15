@@ -69,7 +69,7 @@ public class C_define_fun extends Command implements Idefine_fun {
         ISymbol name = p.parseSymbol();
         List<IDeclaration> list = p.parseList(p::parseDeclaration, "declaration", true);
         ISort resultSort = p.parseSort(null);
-        IExpr expr = p.parseExpr();
+        IExpr expr = p.expr();
         return new C_define_fun(name,list,resultSort,expr);
     }
 

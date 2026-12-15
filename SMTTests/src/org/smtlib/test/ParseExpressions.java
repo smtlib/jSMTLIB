@@ -10,7 +10,6 @@ import org.smtlib.IExpr;
 import org.smtlib.IParser;
 import org.smtlib.ISource;
 import org.smtlib.SMT;
-import org.smtlib.IParser.ParserException;
 
 /** Tests parsing valid expressions without invoking solvers */
 public class ParseExpressions {
@@ -34,9 +33,6 @@ public class ParseExpressions {
         testExpr(input,input);
     }
 
-    // FIXME - ParserExceptions from parseExpr() are not caught here (unlike testSExpr), so an
-    // input that throws would fail the test with that exception rather than being reported
-    // via the "Did not expect an error" assertion below.
 
     public void testExpr(String input, String output) throws Exception {
         SMT.Configuration config = new SMT.Configuration();
@@ -57,18 +53,17 @@ public class ParseExpressions {
     }
 
     public void testSExpr(String input, String output) throws Exception {
-        try {
-            SMT.Configuration config = new SMT.Configuration();
-            config.smtlib = org.smtlib.SMT.Configuration.SMTLIB.find(version);
-            ISource source = config.smtFactory.createSource(input,null);
-            IParser p = new org.smtlib.sexpr.Parser(config,source);
-            IAttributeValue e = p.parseAttributeValue();
-            StringWriter sw = new StringWriter();
-            if (e != null) org.smtlib.sexpr.Printer.write(config,sw,e);
-            Assert.assertEquals(output,sw.toString()); // expected,actual
-        } catch (ParserException e) {
-            Assert.assertEquals(output,"ParserException: " + e.getMessage()); // expected,actual
-        }
+        SMT.Configuration config = new SMT.Configuration();
+        config.smtlib = org.smtlib.SMT.Configuration.SMTLIB.find(version);
+        config.log.clearListeners();
+        config.log.addListener(listener);
+        ISource source = config.smtFactory.createSource(input,null);
+        IParser p = new org.smtlib.sexpr.Parser(config,source);
+        IAttributeValue e = p.parseAttributeValue();
+        StringWriter sw = new StringWriter();
+        if (e != null) org.smtlib.sexpr.Printer.write(config,sw,e);
+        Assert.assertEquals(output,sw.toString()); // expected,actual
+        Assert.assertTrue("Did not expect an error",listener.msgs.isEmpty());
     }
 
     @Test

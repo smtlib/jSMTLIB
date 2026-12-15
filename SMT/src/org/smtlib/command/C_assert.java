@@ -43,7 +43,7 @@ public class C_assert extends Command implements Iassert {
 
     /** Parses the arguments of the command, producing a new command instance */
     static public C_assert parse(Parser p) throws IOException, ParserException {
-        IExpr expr = p.parseExpr();
+        IExpr expr = p.expr();
         return new C_assert(expr);
     }
 

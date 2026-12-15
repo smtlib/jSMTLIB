@@ -323,8 +323,8 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
                 return smtConfig.responseFactory.error(response);
             }
             return responseParser(response).parseResponse(response);
-        } catch (ParserException | IOException e) {
-            return smtConfig.responseFactory.error("ParserException while parsing response: " + response + " " + e);
+        } catch (IOException e) {
+            return smtConfig.responseFactory.error("Failed to read the response: " + response + " " + e);
         }
     }
 

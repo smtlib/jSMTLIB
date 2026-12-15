@@ -11,6 +11,7 @@ import org.smtlib.Content;
 import org.smtlib.IExpr;
 import org.smtlib.IExpr.ISymbol;
 import org.smtlib.IParser;
+import org.smtlib.IResponse;
 import org.smtlib.SMT;
 import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.sexpr.Printer;
@@ -77,11 +78,9 @@ public class NonAsciiSymbolRoundTripTest {
         Assert.assertFalse(config.isOKSymbol("caf\u00e9"));
         String printed = print(config, config.exprFactory.symbol("caf\u00e9"));
         Assert.assertEquals("|caf\u00e9|", printed);
-        try {
-            parse(config, printed);
-            Assert.fail("expected a ParserException");
-        } catch (IParser.ParserException e) {
-            Assert.assertEquals("Invalid character: ASCII(decimal) = 233", e.getMessage());
-        }
+        // parseExpr reports the error and returns null (#207)
+        Assert.assertNull(parse(config, printed));
+        Assert.assertEquals(String.valueOf(listener.msgs), 1, listener.msgs.size());
+        Assert.assertEquals("Invalid character: ASCII(decimal) = 233", ((IResponse.IError)listener.msgs.get(0)).errorMsg());
     }
 }

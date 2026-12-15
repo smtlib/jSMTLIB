@@ -10,7 +10,6 @@ import java.util.List;
 import org.smtlib.*;
 import org.smtlib.ICommand.IScript;
 import org.smtlib.IExpr.IStringLiteral;
-import org.smtlib.IParser.ParserException;
 
 /** This class implements the IScript interface, representing SMT-LIB command scripts */
 public class Script extends Pos.Printable implements IScript {
@@ -79,8 +78,6 @@ public class Script extends Pos.Printable implements IScript {
                 commands = script.commands();
             } catch (IOException e) {
                 return smtConfig.responseFactory.error(this.filename.pos(),"Could not read the script file " + filename + ": " + e.getMessage());
-            } catch (ParserException e) {
-                return smtConfig.responseFactory.error(e.pos(),e.getMessage());
             }
         }
         if (commands == null) {
