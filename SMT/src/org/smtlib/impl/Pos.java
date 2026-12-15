@@ -31,6 +31,13 @@ public class Pos implements IPos {
         this.source = s;
     }
 
+    /** The range from the start of first through the end of last, in first's source (its charEnd, like every
+     *  IPos's, is one past the last character); null if either is null */
+    public static /*@Nullable*/ IPos span(/*@Nullable*/ IPos first, /*@Nullable*/ IPos last) {
+        if (first == null || last == null) return null;
+        return new Pos(first.charStart(), last.charEnd(), first.source());
+    }
+
     /** The starting character, beginning from 0 */
     @Override
     public int charStart() { return charStart; }

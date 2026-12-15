@@ -394,7 +394,7 @@ public class Parser extends Lexer implements IParser {
         IPos first = position(skipped.get(0));
         IPos last = position(skipped.get(skipped.size() - 1));
         ErrorCommand c = new ErrorCommand(skipped);
-        c.setPos(new Pos(first.charStart(), last.charEnd(), first.source()));
+        c.setPos(Pos.span(first, last));
         return c;
     }
 
