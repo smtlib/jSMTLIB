@@ -194,20 +194,20 @@ public class Pos implements IPos {
         public int lineBeginning(int pos) {
             int p = pos;
             char c;
-            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(p)) {
+            if (atOrAfterEnd(p)) {
                 // The end of input: its line begins after the last line terminator
                 p = chars().length();
                 while (p > 0 && (c=charAt(p-1)) != '\n' && c != '\r') --p;
                 return p;
             }
-            if (p >= chars().length()) p = chars().length()-1; // If the length is indeterminate, length() should be INT_MAX
             if (p > 0 && charAt(p) == '\n' && charAt(p-1) == '\r') --p;
             if (p >= 0 && (charAt(p) == '\n' || charAt(p) == '\r')) --p;
             while (p >= 0 && (c=charAt(p)) != '\n' && c != '\r') --p;
             return p+1;
         }
 
-        /** Whether pos is at or after the end of an unbounded input, whose end may not have been read yet */
+        /** Whether pos is at or after the end of the input (of an unbounded one, whose end may not have been read
+         *  yet, too) */
         private boolean atOrAfterEnd(int pos) {
             if (pos >= chars().length()) return true;
             try {
@@ -261,7 +261,7 @@ public class Pos implements IPos {
         @Override
         public int lineNumber(int pos) {
             // a position past the end (as an end-of-input error's span ends) is on the last line
-            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(pos)) pos = chars().length();
+            if (atOrAfterEnd(pos)) pos = chars().length();
             int line = 1;
             int i = 0;
             if (pos >= countedTo) {
@@ -280,6 +280,10 @@ public class Pos implements IPos {
             if (pos > 0 && charAt(pos-1) != '\r') {
                 countedTo = pos;
                 countedLine = line;
+            }
+            // the \n of a \r\n belongs, with the \r, to the line they end (#192)
+            if (pos > 0 && charAt(pos-1) == '\r' && !atOrAfterEnd(pos) && charAt(pos) == '\n') {
+                line--;
             }
             return line;
         }
