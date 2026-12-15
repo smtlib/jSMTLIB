@@ -36,8 +36,8 @@ success
 success
 success
 success
-(error "Unknown predicate symbol (_ re.^ 3) with argument types RegLan")
-(error "Unknown predicate symbol (_ re.loop 2 5) with argument types RegLan")
+(error "Unknown function symbol (_ re.^ 3) with argument types RegLan")
+(error "Unknown function symbol (_ re.loop 2 5) with argument types RegLan")
 success
 success
 success

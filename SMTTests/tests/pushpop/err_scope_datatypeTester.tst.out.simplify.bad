@@ -6,7 +6,7 @@ unsupported
 success
 success
 success
-(error "Unknown predicate symbol (_ is circle) with argument types Shape")
+(error "Unknown function symbol (_ is circle) with argument types Shape")
 unsupported
 success
-(error "Unknown predicate symbol (_ is red) with argument types Int")
+(error "Unknown function symbol (_ is red) with argument types Int")

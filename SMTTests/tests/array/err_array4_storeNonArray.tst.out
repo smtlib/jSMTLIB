@@ -5,4 +5,4 @@ success
 success
 success
 success
-(error "Unknown predicate symbol store with argument types (AA I V) I V")
+(error "Unknown function symbol store with argument types (AA I V) I V")

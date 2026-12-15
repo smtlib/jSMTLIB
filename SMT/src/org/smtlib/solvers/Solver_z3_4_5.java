@@ -66,6 +66,7 @@ public class Solver_z3_4_5 extends Solver_z3_recent {
         } catch (IOException e) {
             return sendFailure("Error writing to Z3 solver:", e);
         } catch (IVisitor.VisitorException e) {
+            org.smtlib.Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error(e.getMessage());
         }
         return recordChange(StackChange.RESET_ASSERTIONS, smtConfig.responseFactory.success());

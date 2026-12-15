@@ -103,6 +103,7 @@ public class Lexer implements ILexer {
                 list.add(t);
             } while (!t.isEOD());
         } catch (IOException | ParserException e) {
+            org.smtlib.Utils.jacocoNeverExecuted(); // reading a string does not fail
             throw new IllegalStateException("reading a string cannot fail", e);
         }
         return list;

@@ -35,10 +35,10 @@ import org.smtlib.sexpr.Parser;
  *  solver deviates in some other way overrides the individual ISolver method itself,
  *  same as before.
  *  <p>
- *  {@link #start()} still throws UnsupportedOperationException, because AbstractSolver has
- *  no generic way to provide it: constructing the solver process and choosing its command
- *  line is inherently solver-specific, so every concrete adapter must override it.
- *  {@link #exit()}, by contrast, has a working default (send the exit command tolerating a
+ *  {@link #start()} has a working default: it starts the solver process with the command line
+ *  the adapter's constructor chose, then runs {@link #afterStart()} (for an adapter's own
+ *  priming) and applies the startup settings; an adapter whose start sequence differs overrides it.
+ *  {@link #exit()} also has a working default (send the exit command tolerating a
  *  silent process exit, then tear down the process) that's generic enough to cover every
  *  solver seen so far; a subclass only overrides it when exiting needs solver-specific
  *  handling beyond that.
@@ -1754,6 +1754,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
@@ -1826,6 +1827,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
@@ -1854,6 +1856,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
@@ -1901,6 +1904,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
