@@ -1753,6 +1753,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
@@ -1825,6 +1826,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
@@ -1853,6 +1855,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);
@@ -1900,6 +1903,7 @@ public class AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a command built here prints without error
             return smtConfig.responseFactory.error("Error writing to solver: " + e);
         } catch (IParser.ParserException e) {
             return smtConfig.responseFactory.error("Unexpected output from the solver: " + response);

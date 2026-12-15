@@ -159,6 +159,7 @@ public class Solver_test implements ISolver {
         try {
             for (IExpr e: assertionSetStack.get(0)) TypeChecker.clearSorts(e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // clearSorts does not throw
             // ignore - clearing sorts is best-effort hygiene, not correctness-critical
         }
         assertionSetStack.get(0).clear();
@@ -383,6 +384,7 @@ public class Solver_test implements ISolver {
                 try {
                     for (IExpr e: popped) TypeChecker.clearSorts(e);
                 } catch (IVisitor.VisitorException e) {
+                    Utils.jacocoNeverExecuted(); // clearSorts does not throw
                     // ignore - clearing sorts is best-effort hygiene, not correctness-critical
                 }
                 symTable.pop();

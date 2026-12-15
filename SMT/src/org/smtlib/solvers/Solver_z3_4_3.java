@@ -596,6 +596,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to Z3 solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a symbol and a sort print without error
             return smtConfig.responseFactory.error("Error writing to Z3 solver: " + e);
         }
     }
@@ -639,6 +640,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to Z3 solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // a symbol and an arity print without error
             return smtConfig.responseFactory.error("Error writing to Z3 solver: " + e);
         }
     }
@@ -653,6 +655,7 @@ public class Solver_z3_4_3 extends AbstractSolver implements ISolver {
         } catch (IOException e) {
             return sendFailure("Error writing to Z3 solver:", e);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // symbols and sorts print without error
             return smtConfig.responseFactory.error("Error writing to Z3 solver: " + e);
         }
     }

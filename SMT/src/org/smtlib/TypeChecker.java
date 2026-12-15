@@ -221,6 +221,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
                 f.error(e.pos(), e.getMessage());
             }
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // the checker throws only internal errors
             f.error(pos, "INTERNAL ERROR: Exception while checking a function declaration: " + e.getMessage());
         } catch (Exception e) {
             f.error(null, "INTERNAL ERROR: Exception while checking a function declaration: " + e);
@@ -264,6 +265,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
                 f.error(e.pos(), e.getMessage());
             }
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // the checker throws only internal errors
             f.error(expr.pos(),"INTERNAL ERROR: Exception while checking a function definition: " + e.getMessage());
         } catch (Exception e) {
             f.error(expr.pos(),"INTERNAL ERROR: Exception while checking a function definition: " + e);
@@ -288,6 +290,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
                 resultSort.accept(f);
             }
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // the checker throws only internal errors
             f.error(e.pos(), "INTERNAL ERROR: Exception while checking sorts: " + e.getMessage());
         }
         return f.result;
@@ -369,6 +372,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
                 f.error(e.pos(), e.getMessage());
             }
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // the checker throws only internal errors
             f.error(e.pos(), "Visitor Exception: " + e.getMessage());
         } catch (Exception e) {
             f.error(expr.pos(),"INTERNAL ERROR: Exception while checking an expression: " + e);
@@ -399,6 +403,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
                 f.error(e.pos(), e.getMessage());
             }
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted(); // the checker throws only internal errors
             f.error(e.pos(), "Visitor Exception: " + e.getMessage());
         } catch (Exception e) {
             f.error(expr.pos(),"INTERNAL ERROR: Exception while checking an assertion: " + e);

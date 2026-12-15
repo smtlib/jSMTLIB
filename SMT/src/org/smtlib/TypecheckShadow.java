@@ -37,6 +37,7 @@ final class TypecheckShadow {
         try {
             shadowConfig = config.clone();
         } catch (CloneNotSupportedException e) {
+            Utils.jacocoNeverExecuted(); // Configuration is Cloneable
             throw new IllegalStateException(e);
         }
         shadowConfig.verbose = 0;
