@@ -2154,7 +2154,7 @@ of the theory.
 
 Many of the attributes are descriptive.  The following are currently machine-interpretable:
 \begin{itemize} \nospace
-\item {\tt :smt-lib-version} -- whose value must currently be the SMT-LIB string {\tt "2.0"}
+\item {\tt :smt-lib-version} -- whose value is a \decimal\ naming the version of SMT-LIB that the theory is written for, such as {\tt 2.6} (jSMTLIB knows versions 2.0, 2.5, 2.6 and 2.7). The attribute is optional. jSMTLIB does not load a theory whose version is newer than the configured SMT-LIB version, unless {\tt -{}-relax} is given
 \item {\tt :sorts} -- whose value must be a list of sort definitions provided by the theory.  For example, 
 {\tt Core} has {\tt :sorts ((Bool 0))} and {\tt Reals\_Ints} has {\tt :sorts ((Int 0) (Reals 0))}.
 \item {\tt :funs} -- whose value is a list of function declarations, each one of which is a list
@@ -2302,7 +2302,7 @@ Other attributes are an informal part of the definition of the logic; they are n
 prescriptions must be built-in to a conforming tool.
 Two attributes are machine-interpretable and are important to solvers:
 \begin{itemize}
-\item {\tt :smt-lib-version} -- whose value must at present be the SMT-LIB string {\tt "2.0"}
+\item {\tt :smt-lib-version} -- whose value is a \decimal\ naming the version of SMT-LIB that the logic is written for, such as {\tt 2.6} (jSMTLIB knows versions 2.0, 2.5, 2.6 and 2.7). The attribute is optional. jSMTLIB does not load a logic whose version is newer than the configured SMT-LIB version, unless {\tt -{}-relax} is given
 \item {\tt :theories} -- whose value must be a parenthesized list of theory names. These are the theories that
 make up the logic. There must be exactly one {\tt :theories} attribute in the definition. For example, the value of
 {\tt :theories} for {\tt QF\_UF} is simply {\tt (Core)} and for {\tt AUFLIA} is {\tt (Ints ArraysEx)}.
