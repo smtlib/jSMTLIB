@@ -443,18 +443,16 @@ public class Solver_test implements ISolver {
         }
         // :verbosity is the solver's option, kept below; it does not change jSMTLIB's --verbose
         if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
-            // Actually, v should never be anything but IStringLiteral - that should
-            // be checked during parsing
-            String name = (value instanceof IStringLiteral)? ((IStringLiteral)value).value() : Utils.STDERR;
+            // invalidOptionValue, above, has checked that the value is a string literal
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDERR;
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (java.io.IOException e) {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the diagnostic output " + e.getMessage());
             }
         } else if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option)) {
-            // Actually, v should never be anything but IStringLiteral - that should
-            // be checked during parsing
-            String name = (value instanceof IStringLiteral)?((IStringLiteral)value).value() : Utils.STDOUT;
+            // invalidOptionValue, above, has checked that the value is a string literal
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDOUT;
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (java.io.IOException e) {
@@ -467,9 +465,9 @@ public class Solver_test implements ISolver {
 
     @Override
     public IResponse get_option(IKeyword key) {
-        String v = Utils.currentOptionName(smtConfig, key.value());
-        if (Utils.PRINT_SUCCESS.equals(v)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
-        IAttributeValue value = optionValue(options, smtConfig.utils, v);
+        String option = Utils.currentOptionName(smtConfig, key.value());
+        if (Utils.PRINT_SUCCESS.equals(option)) return smtConfig.nosuccess ? Utils.FALSE : Utils.TRUE;
+        IAttributeValue value = optionValue(options, smtConfig.utils, option);
         if (value == null) return smtConfig.responseFactory.unsupported();
         return value;
     }

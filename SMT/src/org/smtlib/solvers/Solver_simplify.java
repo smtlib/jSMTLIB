@@ -905,14 +905,14 @@ public class Solver_simplify extends AbstractSolver implements ISolver {
         }
         // :verbosity is the solver's option, kept below; it does not change jSMTLIB's --verbose
         if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
-            String name = (value instanceof IStringLiteral)? ((IStringLiteral)value).value() : Utils.STDERR;
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDERR;
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (java.io.IOException e) {
                 return smtConfig.responseFactory.error(value.pos(),"Failed to open or write to the diagnostic output " + e.getMessage());
             }
         } else if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option)) {
-            String name = (value instanceof IStringLiteral)?((IStringLiteral)value).value() : Utils.STDOUT;
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDOUT;
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (java.io.IOException e) {
