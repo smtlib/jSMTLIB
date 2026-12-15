@@ -184,7 +184,8 @@ public interface IParser extends ILexer {
     }
 
     /** An exception to be thrown if parsing is to be intentionally aborted (and restarted, ignoring
-     * any tokens since the last successful call to the parser. */
+     * any tokens since the last successful call to the parser). Nothing throws it at present: whether to
+     * delete it or provide an abort mechanism is #268. */
     public static class AbortInputException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 

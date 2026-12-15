@@ -1092,6 +1092,8 @@ public class SMT {
                     }
                     lastResponse = result;
                 } catch (AbortInputException e) {
+                    // nothing throws it at present (#268)
+                    Utils.jacocoNeverExecuted();
                     smtConfig.topLevel = true;
                     if (abortMode) {
                         if (!smtConfig.interactive) {

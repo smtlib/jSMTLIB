@@ -187,8 +187,11 @@ public class SourcePrinter extends Printer {
                 if (cmd != null) sp.print(cmd);
             }
             sp.printEnd(p.peekToken().leadingTrivia());
-        } catch (java.io.IOException | org.smtlib.IParser.ParserException | org.smtlib.IParser.AbortInputException
-                | IVisitor.VisitorException e) {
+        } catch (java.io.IOException | org.smtlib.IParser.ParserException | IVisitor.VisitorException e) {
+            return text;
+        } catch (org.smtlib.IParser.AbortInputException e) {
+            // nothing throws it at present (#268)
+            org.smtlib.Utils.jacocoNeverExecuted();
             return text;
         }
         return w.toString();
@@ -205,7 +208,11 @@ public class SourcePrinter extends Printer {
                 if (t.isError() || lead == null || !isTrivia(lead)) return true;
                 if (t.isEOD()) return t.triviaStart() + lead.length() + t.sourceText().length() < text.length();
             }
-        } catch (java.io.IOException | org.smtlib.IParser.ParserException | org.smtlib.IParser.AbortInputException e) {
+        } catch (java.io.IOException | org.smtlib.IParser.ParserException e) {
+            return true;
+        } catch (org.smtlib.IParser.AbortInputException e) {
+            // nothing throws it at present (#268)
+            org.smtlib.Utils.jacocoNeverExecuted();
             return true;
         }
     }

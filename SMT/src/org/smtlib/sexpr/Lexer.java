@@ -96,7 +96,8 @@ public class Lexer implements ILexer {
                 try {
                     t = lexer.getToken();
                 } catch (AbortInputException e) {
-                    // a control-X, which the lexer has consumed
+                    // nothing throws it at present (#268)
+                    org.smtlib.Utils.jacocoNeverExecuted();
                     int end = lexer.matcher.regionStart();
                     t = lexer.setPos(lexer.new LexError("Input aborted"), lexer.tokenPos(end - 1, end));
                 }

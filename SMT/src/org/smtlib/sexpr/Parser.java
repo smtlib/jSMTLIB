@@ -283,6 +283,8 @@ public class Parser extends Lexer implements IParser {
                         throw (ParserException) target;
                     }
                     if (target instanceof IParser.AbortInputException) {
+                        // nothing throws it at present (#268)
+                        org.smtlib.Utils.jacocoNeverExecuted();
                         throw (IParser.AbortInputException) target;
                     }
                     if (target instanceof IOException) {
