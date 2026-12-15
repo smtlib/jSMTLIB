@@ -1,0 +1,14 @@
+(exec (check-sat))(echo "next")
+       ^^^^^^^^^
+(exec (echo "a"))(echo "next")
+       ^^^^
+(exec ((echo "a") stray))(echo "out")
+                  ^^^^^
+(exec ((echo "a") stray (echo "in")))(echo "out")
+                  ^^^^^
+(exec ((echo "a"))
+                  ^
+) (echo "x")
+^
+stray (echo "x")
+^^^^^
