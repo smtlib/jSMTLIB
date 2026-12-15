@@ -1,4 +1,4 @@
 (error "unsupported :smt-lib-version")
 success
-(error "User-defined symbols may not begin with . or @")
-(error "User-defined symbols may not begin with . or @")
+(error "at line 4, column 24: syntax error: declare-sort-parameter is not a command")
+(error "at line 5, column 24: syntax error: declare-sort-parameter is not a command")

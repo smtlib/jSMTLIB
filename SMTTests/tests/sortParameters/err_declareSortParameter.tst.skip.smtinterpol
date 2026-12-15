@@ -1,0 +1,1 @@
+smtinterpol 2.5 gives no response to the command after a syntax error (it swallows it), so the run waits forever

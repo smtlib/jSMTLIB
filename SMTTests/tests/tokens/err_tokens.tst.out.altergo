@@ -18,5 +18,5 @@ success
 (error "Invalid token: 0a")
 (error "Error on typing errors (code 4)")
 (error "Invalid token: ,")
-(error "User-defined symbols may not begin with . or @")
-(error "User-defined symbols may not begin with . or @")
+(error "Error on typing errors (code 4)")
+(error "Error on typing errors (code 4)")

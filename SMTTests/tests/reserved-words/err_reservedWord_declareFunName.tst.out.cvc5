@@ -1,0 +1,3 @@
+success
+(error "Parse Error: <shell>:3.14: Expected SMT-LIBv2 symbol, got `let` (LET_TOK).")
+(error "The solver process has exited")

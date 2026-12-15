@@ -1,0 +1,2 @@
+success
+(error "Parse Error: <shell>:3.40: Datatype sort Inf is not well-founded")
