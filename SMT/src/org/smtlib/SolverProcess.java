@@ -54,12 +54,6 @@ public class SolverProcess {
      *  its first line end, then belongs to it, not to a later command */
     private boolean diagnosticLineOpen = false;
 
-    /** Set true by a caller for the duration of a single command whose expected response
-     * text may contain literal, non-SMT-LIB unbalanced parentheses (e.g. some z3
-     * :reason-unknown text), so the end-marker recognizer does not wait forever for
-     * parentheses to balance. */
-    public boolean badFormat = false;
-
     /** Set before start() by an adapter whose solver writes only diagnostics to stderr, to discard them */
     public boolean discardErrorOutput = false;
 
@@ -295,10 +289,8 @@ public class SolverProcess {
                 else if (c == ')') count--;
             }
         }
-        // badFormat lets a caller (e.g. get_info on :reason-unknown) declare in advance that
-        // the upcoming response text may contain literal unbalanced parentheses, so we do not
-        // wait forever for a balance that will never come.
-        return badFormat || count <= 0;
+        // A reply that never balances is not recovered from (#204)
+        return count <= 0;
     }
 
     /** Listens to the process's standard output until the designated endMarker is read,
