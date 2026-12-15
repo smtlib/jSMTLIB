@@ -1,5 +1,3 @@
-(set-info :category "unknown")
-                    ^^^^^^^^^
 (declare-sort S1 0)
               ^^
 (declare-fun f1 () S1)
