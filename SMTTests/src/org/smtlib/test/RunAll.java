@@ -2,6 +2,7 @@ package org.smtlib.test;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.PrintWriter;
 import java.io.Writer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ public class RunAll {
             JUnitCore core = new JUnitCore();
             core.addListener(new LoggingRunListener(w));
             core.addListener(new TextListener(System.out)); // keep the familiar dots + final summary
+            core.addListener(new LeakCheckListener(new PrintWriter(w, true), new PrintWriter(System.out, true), 2000));
             // Per-test coverage (make cov-test-by-test): setup-coverage exports
             // COV_BY_TEST_DIR only in that mode, so a normal or cov-test run is unaffected.
             String byTestDir = System.getenv("COV_BY_TEST_DIR");
