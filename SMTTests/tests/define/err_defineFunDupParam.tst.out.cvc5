@@ -1,0 +1,2 @@
+success
+(error "All formal arguments to defined functions must be unique, but a duplicate variable was used in the definition of function f")

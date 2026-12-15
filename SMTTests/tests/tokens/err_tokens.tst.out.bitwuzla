@@ -19,5 +19,5 @@ success
 (error "Invalid token: 0a")
 (error "The solver process has exited")
 (error "Invalid token: ,")
-(error "User-defined symbols may not begin with . or @")
-(error "User-defined symbols may not begin with . or @")
+(error "The solver process has exited")
+(error "The solver process has exited")

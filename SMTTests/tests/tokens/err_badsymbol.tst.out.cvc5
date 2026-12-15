@@ -1,0 +1,6 @@
+success
+(error "Parse Error: <shell>:2.15: cannot declare or define symbol `@zzz'; symbols starting with . and @ are reserved in SMT-LIB")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
+(error "The solver process has exited")
