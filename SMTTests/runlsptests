@@ -1,0 +1,37 @@
+#!/bin/bash
+## Runs the language server's tests (lsp/) for the coverage targets (see the Makefile's cov-test and
+## cov-test-by-test). With COV set, as for runjunits, the server JVMs those tests start record their coverage
+## in cov/lsp.exec; with COV_BY_TEST set too, in the file of the test that started them (cov/by-test), and the
+## test classes then run one at a time, since they share cov/by-test/.current-test.
+## The server's own classes (org.smtlib.lsp) are copied to cov/lsp-classes for the reports, so that a coverage
+## artifact (cov/) carries the class files its data was recorded against. The server's jar holds copies of
+## jSMTLIB.jar's classes, so the rest of its data reads against jSMTLIB.jar (the default COV_CLASSES).
+
+cd "$(dirname "$0")" || exit 1
+trap 'exit 130' INT
+case "$(uname -s | tr '[:upper:]' '[:lower:]')" in
+    mingw*|msys*|cygwin*)
+        # lsp/Makefile's class paths are Unix-style; the language server's tests run on Linux and macOS
+        echo "runlsptests: the language server's tests are not run on Windows"
+        exit 0
+        ;;
+esac
+if [ -n "${COV++}" ]; then
+    source ./setup-coverage lsp
+fi
+
+target=run-tests
+if [ -n "${COV_BY_TEST++}" ]; then
+    target=run-tests-seq
+fi
+# The per-class results are make targets: remove them so that every class runs again
+rm -rf lsp/build/results
+make -C lsp "$target"
+status=$?
+
+if [ -n "${COV++}" ] && [ -d ../SMTlsp/build/classes ]; then
+    rm -rf cov/lsp-classes
+    mkdir -p cov/lsp-classes
+    cp -R ../SMTlsp/build/classes/. cov/lsp-classes/
+fi
+exit $status

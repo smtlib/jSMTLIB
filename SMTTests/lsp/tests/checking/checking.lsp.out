@@ -55,3 +55,8 @@
   | ```smt2
   | (assert (g1 (f1 1)))
   | ```
+> open failedDatatypeNoConstructor.smt2
+  2:28-2:38 error smtlib: No such sort symbol declared: Undeclared
+  4:28-4:29 error smtlib: The number of sort declarations (2) must equal the number of datatype declarations (1)
+  7:32-7:33 error smtlib: Expected a symbol here, not a numeral
+  9:30-9:31 error smtlib: Expected a left parenthesis here, instead of a numeral

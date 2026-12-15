@@ -14,9 +14,10 @@ import org.junit.runner.notification.RunListener;
 /** Reports the processes and solver reader threads ("stdout-gobbler", "stderr-gobbler") that a test class
  *  leaves behind (#257), then ends the processes. Checked when the next class starts and when the run ends,
  *  not after each test, since a class may keep one solver across its tests. Report only: the run's result
- *  is unchanged. Each leftover is logged once, as a line "LEAK <class>: ...", and the run ends with a
- *  one-line summary. Only the JVM's descendants are seen: a process orphaned by the end of its parent
- *  (a wrapper script) is not. Processes and threads alive when the listener is created are ignored. */
+ *  is unchanged. Each leftover is logged once, as a line "LEAK <class>: ...", a process tree by its root
+ *  process, and the run ends with a one-line summary. Only the JVM's descendants are seen: a process
+ *  orphaned by the end of its parent (a wrapper script) is not. Processes and threads alive when the
+ *  listener is created are ignored. */
 public class LeakCheckListener extends RunListener {
 
     private final PrintWriter log;
@@ -72,10 +73,15 @@ public class LeakCheckListener extends RunListener {
             ps = liveProcesses();
             ts = readerThreads();
         }
-        for (ProcessHandle p : ps) {
+        // a leftover process and those it started (a wrapper script and its solver) are one leak, named by its root
+        Set<Long> leftover = ps.stream().map(ProcessHandle::pid).collect(Collectors.toSet());
+        List<ProcessHandle> trees = ps.stream()
+                .filter(p -> p.parent().map(q -> !leftover.contains(q.pid())).orElse(true))
+                .collect(Collectors.toList());
+        for (ProcessHandle p : ps) ignoredPids.add(p.pid());
+        for (ProcessHandle p : trees) {
             log.println("LEAK " + className + ": process " + p.pid() + " "
                     + p.info().commandLine().or(() -> p.info().command()).orElse("(command unknown)"));
-            ignoredPids.add(p.pid());
             processes++;
         }
         for (Thread t : ts) {
@@ -84,7 +90,7 @@ public class LeakCheckListener extends RunListener {
             threads++;
         }
         // ended after reporting, so a leak is not blamed again on later classes; reader threads end with their process
-        for (ProcessHandle p : ps) p.destroyForcibly();
+        for (ProcessHandle p : ps) p.destroyForcibly();  // every leftover, so a whole tree ends
     }
 
     private List<ProcessHandle> liveProcesses() {

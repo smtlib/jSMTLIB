@@ -1,0 +1,4 @@
+success
+(error "<stdin>:3:39: Unknown function symbol x.")
+(error "<stdin>:4:25: Unknown function symbol y.")
+sat

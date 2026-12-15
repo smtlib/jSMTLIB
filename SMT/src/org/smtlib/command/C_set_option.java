@@ -38,11 +38,12 @@ public class C_set_option extends Command implements Iset_option {
     @Override
     public IAttributeValue value() { return value; }
 
-    /** Constructs an instance of the command; throws IllegalArgumentException if value is not of the
-     *  type a standard option requires (#174) */
-    public C_set_option(IKeyword keyword, /*@Nullable*/ IAttributeValue value) {
+    /** Constructs an instance of the command; throws IllegalArgumentException if value is null or not of
+     *  the type a standard option requires (#174) */
+    public C_set_option(IKeyword keyword, IAttributeValue value) {
         super();
         this.option = Require.nonNull(keyword, "the keyword");
+        Utils.requireOptionValue(keyword, value);
         String msg = Utils.invalidOptionValue(keyword, value);
         if (msg != null) throw new IllegalArgumentException(msg);
         this.value = value;

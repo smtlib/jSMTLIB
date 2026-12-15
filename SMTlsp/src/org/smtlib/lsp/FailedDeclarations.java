@@ -128,8 +128,7 @@ final class FailedDeclarations {
 
     private static void datatypes(Solver_test solver, List<IExpr.ISortDeclaration> sortDecls,
             List<ISort.IDatatype> datatypes, List<ICommand> declared) {
-        ICommand d = solver.declareDatatypesBestEffort(sortDecls, datatypes);
-        if (d != null) declared.add(d);
+        declared.addAll(solver.declareDatatypesBestEffort(sortDecls, datatypes));
     }
 
     /**
@@ -223,7 +222,7 @@ final class FailedDeclarations {
                     IExpr.ISymbol name = symbol();
                     if (name == null) return;
                     ISort.IDatatype dt = readDatatype(config);
-                    int arity = dt == null || dt.symbols() == null ? 0 : dt.symbols().size();
+                    int arity = lastParams == null ? 0 : lastParams.size();
                     datatypes(solver, List.of(config.exprFactory.sortDeclaration(name, config.exprFactory.numeral(arity))),
                             dt == null ? List.of() : List.of(dt), declared);
                 }
@@ -352,20 +351,32 @@ final class FailedDeclarations {
             return null;
         }
 
+        /** The sort parameters of the datatype last read by readDatatype, even if it gave null; null if none */
+        /*@Nullable*/ List<IExpr.ISymbol> lastParams;
+
         /** A datatype with its complete constructors, skipping those in error: "(" constructor* ")" or
-         *  "(" par "(" symbol* ")" "(" constructor* ")" ")"; null if it does not begin as one */
+         *  "(" par "(" symbol* ")" "(" constructor* ")" ")"; null if it does not begin as one or no constructor
+         *  of it is understood */
         ISort.IDatatype readDatatype(SMT.Configuration config) {
+            lastParams = null;
+            // a datatype is a node when it parsed, else its tokens
+            if (peek() instanceof ISort.IDatatype dt) {
+                i++;
+                lastParams = dt.symbols();
+                return dt;
+            }
             if (!lp()) return null;
             List<IExpr.ISymbol> params = null;
             if (peek() instanceof IExpr.ISymbol par && par.value().equals("par")) {
                 i++;
                 params = new ArrayList<>();
+                lastParams = params;
                 if (lp()) {
                     IExpr.ISymbol p;
                     while ((p = symbol()) != null) params.add(p);
                     rp();
                 }
-                if (!lp()) return config.exprFactory.datatype(List.of(), params);
+                if (!lp()) return null;
             }
             List<IExpr.IConstructor> constructors = new ArrayList<>();
             while (peek() != null && !rp()) {
@@ -374,7 +385,8 @@ final class FailedDeclarations {
                 else skip();
             }
             if (params != null) rp();
-            return config.exprFactory.datatype(constructors, params);
+            // none understood: no datatype, so its sort is declared as a plain sort
+            return constructors.isEmpty() ? null : config.exprFactory.datatype(constructors, params);
         }
     }
 }

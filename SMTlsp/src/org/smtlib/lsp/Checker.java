@@ -129,6 +129,7 @@ public final class Checker {
 
         @Override
         public IResponse set_option(IKeyword key, IAttributeValue value) {
+            Utils.requireOptionValue(key, value);
             String option = key.value();
             if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option) || Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
                 return smtConfig.responseFactory.success();

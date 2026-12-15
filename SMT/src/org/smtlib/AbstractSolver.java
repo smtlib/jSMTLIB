@@ -1507,9 +1507,10 @@ public class AbstractSolver implements ISolver {
      *  so it is jSMTLIB's output that they redirect. */
     @Override
     public IResponse set_option(IKeyword key, IAttributeValue value) {
+        Utils.requireOptionValue(key, value);
         String option = key.value();
         if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option)) {
-            String name = (value instanceof IStringLiteral) ? ((IStringLiteral)value).value() : Utils.STDOUT;
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDOUT;
             try {
                 smtConfig.log.setRegularOutputChannel(name);
             } catch (IOException e) {
@@ -1519,7 +1520,7 @@ public class AbstractSolver implements ISolver {
             return successOrEmpty(smtConfig);
         }
         if (Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
-            String name = (value instanceof IStringLiteral) ? ((IStringLiteral)value).value() : Utils.STDERR;
+            String name = value instanceof IStringLiteral s ? s.value() : Utils.STDERR;
             try {
                 smtConfig.log.setDiagnosticOutputChannel(name);
             } catch (IOException e) {

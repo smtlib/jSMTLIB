@@ -3,7 +3,10 @@ package org.smtlib.test;
 import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -22,10 +25,12 @@ public class LeakCheckListenerTest {
         return Description.createTestDescription(className, "t");
     }
 
-    private static Process sleeper() throws Exception {
+    private static Process sleeper(String... more) throws Exception {
         String java = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
-        return new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
-                SleepProcess.class.getName(), "60").start();
+        List<String> cmd = new ArrayList<>(List.of(java, "-cp", System.getProperty("java.class.path"),
+                SleepProcess.class.getName(), "60"));
+        cmd.addAll(List.of(more));
+        return new ProcessBuilder(cmd).start();
     }
 
     @Test
@@ -40,8 +45,35 @@ public class LeakCheckListenerTest {
             Assert.assertTrue(text, text.startsWith("LEAK p.Leaky: process " + p.pid() + " "));
             Assert.assertTrue(text, text.contains("java")); // Windows gives the command, not its arguments
             listener.testRunFinished(new Result());
-            Assert.assertTrue(summary.toString(), summary.toString().contains("1 process"));
+            Assert.assertTrue(summary + text, summary.toString().contains("1 process"));
         } finally {
+            p.destroyForcibly();
+        }
+    }
+
+    /** A leftover process and the process it started (a wrapper script and its solver) are one leak, and both end */
+    @Test
+    public void leftoverProcessTreeIsOneLeakAndAllOfItEnds() throws Exception {
+        listener.testStarted(test("p.Leaky"));
+        Process p = sleeper("child");
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (p.descendants().findAny().isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(50);
+        List<ProcessHandle> child = p.descendants().collect(Collectors.toList());
+        Assert.assertFalse("the child process started", child.isEmpty());
+        listener.testFinished(test("p.Leaky"));
+        listener.testStarted(test("p.Next"));
+        try {
+            Assert.assertTrue("process ended", p.waitFor(10, TimeUnit.SECONDS));
+            for (ProcessHandle c : child) {
+                Assert.assertTrue("child " + c.pid() + " ended", c.onExit().get(10, TimeUnit.SECONDS) != null);
+            }
+            String text = log.toString();
+            Assert.assertTrue(text, text.startsWith("LEAK p.Leaky: process " + p.pid() + " "));
+            Assert.assertEquals(text, 1, text.lines().count());
+            listener.testRunFinished(new Result());
+            Assert.assertTrue(summary + text, summary.toString().contains("1 process"));
+        } finally {
+            child.forEach(ProcessHandle::destroyForcibly);
             p.destroyForcibly();
         }
     }

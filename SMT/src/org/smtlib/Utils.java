@@ -418,7 +418,14 @@ public class Utils {
     /** The reason value (null if there is none) is not a valid value for the option key, or null if it is
      *  valid. A standard option's value type is checked whatever the SMT-LIB version, so also for one that
      *  is not standard in the configured version (#174); any other option is solver-specific and takes
-     *  any value, or none. */
+     *  any value. */
+    /** Returns value; throws IllegalArgumentException if it is null: an option is an attribute with a value
+     *  (SMT-LIB 3.9), so set-option has none without one */
+    static public IAttributeValue requireOptionValue(IKeyword key, /*@Nullable*/ IAttributeValue value) {
+        if (value == null) throw new IllegalArgumentException("The value of the option " + key.value() + " may not be null");
+        return value;
+    }
+
     static public /*@Nullable*/ String invalidOptionValue(IKeyword key, /*@Nullable*/ IAttributeValue value) {
         String k = key.value();
         if (BOOL_OPTIONS.contains(k)) {

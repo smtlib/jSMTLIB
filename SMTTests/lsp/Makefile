@@ -80,11 +80,14 @@ $(RESULT_DIR)/.compiled: compile
 	@mkdir -p $(RESULT_DIR)
 	@touch $@
 
-## Per-class pattern rule — one JVM per test class
+## Per-class pattern rule — one JVM per test class.
+## With coverage (../runlsptests sources ../setup-coverage), the server JVMs the tests start get COV_AGENT
+## through lsp.server.javaagent (see ProtocolTestBase.coverageAgent); per test, the test JVM also gets
+## COV_MAIN_AGENT, which PerTestCoverageListener needs, and its index rows join the main suite's in cov/by-test.
 $(RESULT_DIR)/%.log: $(RESULT_DIR)/.compiled
 	@echo "[TEST] $*"
 	@_start=$$(date +%s); \
-	if ( $(JAVA) \
+	if ( $(JAVA) $${COV_MAIN_AGENT:+"$$COV_MAIN_AGENT"} $${COV_AGENT:+"-Dlsp.server.javaagent=$$COV_AGENT"} \
 	      -cp "$(CLASSES):$(LSP4J_CP):$(JUNIT_CP)" \
 	      -Dlsp.server.classpath="$(LSP_JAR)" \
 	      -Dlsp.tests.dir="$(TESTROOT)/tests" \

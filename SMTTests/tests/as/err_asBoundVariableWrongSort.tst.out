@@ -1,0 +1,3 @@
+success
+(error "x has sort (_ BitVec 8), expected Bool (from the `as` qualifier)")
+(error "y has sort Bool, expected (_ BitVec 8) (from the `as` qualifier)")
