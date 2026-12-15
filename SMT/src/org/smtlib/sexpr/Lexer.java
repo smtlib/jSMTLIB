@@ -115,7 +115,7 @@ public class Lexer implements ILexer {
         @Override
         public IPos pos() { return pos; }
         /** Creates a one-character token with text {@code s} at code-point position {@code cp}. */
-        public LexToken(String s, int cp) { // FIXME - factory? or Lexer.pos?
+        public LexToken(String s, int cp) { // FIXME - factory? or Lexer.pos? (#207)
             chars = s.intern();
             pos = tokenPos(cp,cp+1);
         }
@@ -799,7 +799,7 @@ public class Lexer implements ILexer {
                 token = setPos(new LexKeyword(matched),pos);
             } else if ((matched = matcher.group(k=10)) != null) { // decimal
                 pos = tokenPos(matcher.start(k),matcher.end(k));
-                // FIXME - use a factory everywhere?
+                // FIXME - use a factory everywhere? (#207)
                 token = setPos(new LexDecimal(new BigDecimal(matched)),pos);
                 end = matcher.end(k);
             } else if ((matched = matcher.group(k=11)) != null) {
