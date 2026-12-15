@@ -4,5 +4,5 @@ unsupported
 (error "No such sort symbol declared: A")
 (error "No such sort symbol declared: A")
 success
-(error "Unknown predicate symbol f with argument types Bool")
+(error "Unknown function symbol f with argument types Bool")
 unknown

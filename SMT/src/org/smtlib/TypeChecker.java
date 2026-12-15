@@ -29,15 +29,33 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
     // sort with no signal at all; this throws loudly instead, so the first thing that
     // actually reaches one of these node types fails immediately and points straight back
     // here, rather than surfacing later as a confusing downstream symptom.
-    @Override public ISort visit(IBinding e) throws VisitorException { throw IVisitor.internalError(e, "a let binding is checked only within its enclosing expression"); }
-    @Override public ISort visit(ISort.IDatatype e) throws VisitorException { throw IVisitor.internalError(e, "a datatype is checked only within its enclosing expression"); }
-    @Override public ISort visit(IExpr.ISortDeclaration e) throws VisitorException { throw IVisitor.internalError(e, "a sort declaration is checked only within its enclosing expression"); }
-    @Override public ISort visit(ISelector e) throws VisitorException { throw IVisitor.internalError(e, "a selector is checked only within its enclosing expression"); }
-    @Override public ISort visit(IConstructor e) throws VisitorException { throw IVisitor.internalError(e, "a constructor is checked only within its enclosing expression"); }
-    @Override public ISort visit(IDeclaration e) throws VisitorException { throw IVisitor.internalError(e, "a sorted-variable declaration is checked only within its enclosing expression"); }
-    @Override public ISort visit(IFunctionDeclaration e) throws VisitorException { throw IVisitor.internalError(e, "a function declaration is checked only within its enclosing expression"); }
-    @Override public ISort visit(IExpr.IMatchCase e) throws VisitorException { throw IVisitor.internalError(e, "a match case is checked only within its enclosing expression"); }
-    @Override public ISort visit(IExpr.IPattern e) throws VisitorException { throw IVisitor.internalError(e, "a pattern is checked only within its enclosing expression"); }
+    @Override public ISort visit(IBinding e) throws VisitorException {
+        throw IVisitor.internalError(e, "a let binding is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(ISort.IDatatype e) throws VisitorException {
+        throw IVisitor.internalError(e, "a datatype is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(IExpr.ISortDeclaration e) throws VisitorException {
+        throw IVisitor.internalError(e, "a sort declaration is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(ISelector e) throws VisitorException {
+        throw IVisitor.internalError(e, "a selector is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(IConstructor e) throws VisitorException {
+        throw IVisitor.internalError(e, "a constructor is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(IDeclaration e) throws VisitorException {
+        throw IVisitor.internalError(e, "a sorted-variable declaration is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(IFunctionDeclaration e) throws VisitorException {
+        throw IVisitor.internalError(e, "a function declaration is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(IExpr.IMatchCase e) throws VisitorException {
+        throw IVisitor.internalError(e, "a match case is checked only within its enclosing expression");
+    }
+    @Override public ISort visit(IExpr.IPattern e) throws VisitorException {
+        throw IVisitor.internalError(e, "a pattern is checked only within its enclosing expression");
+    }
 
     /** Compilation of errors */
     public List<IResponse> result = new LinkedList<IResponse>();
@@ -516,7 +534,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
                 // than a generic "unknown symbol" message could.
                 msg = reason.toString();
             } else {
-                msg = "Unknown predicate symbol " + name + " with argument types";
+                msg = "Unknown function symbol " + name + " with argument types";
                 for (ISort s: argSorts) {
                     msg = msg + " " + smtConfig.defaultPrinter.toString(s);
                 }
@@ -1540,8 +1558,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
 
     @Override
     public /*@Nullable*/ ISort visit(ISort.IAbbreviation s) throws IVisitor.VisitorException {
-        error(null, "INTERNAL ERROR - unexpected type-checking of a ISort.IAbbreviation " + s);
-        return null;
+        throw IVisitor.internalError(s, "a sort abbreviation is not type-checked");
     }
 
     @Override
