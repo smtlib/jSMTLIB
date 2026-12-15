@@ -759,27 +759,30 @@ public class Solver_test implements ISolver {
 
     /** Declares as much of a datatype group as is understood, for a tool that goes on checking after the
      *  group's command failed (the LSP, #262): each sort not already declared, with those of its constructors
-     *  whose sorts resolve. A sort without a datatype gets no constructors. Returns what was declared, or null
-     *  if nothing was. */
-    public /*@Nullable*/ Ideclare_datatypes declareDatatypesBestEffort(List<ISortDeclaration> sortDecls, List<ISort.IDatatype> datatypes) {
+     *  whose sorts resolve. A sort with no datatype, or none of whose constructors resolves, is a plain sort.
+     *  Returns the commands that declare what was declared: a declare-datatypes for the sorts with
+     *  constructors and a declare-sort for each plain sort; empty if nothing was declared. */
+    public List<ICommand> declareDatatypesBestEffort(List<ISortDeclaration> sortDecls, List<ISort.IDatatype> datatypes) {
         boolean global = isGlobal();
-        List<ISortDeclaration> declaredSorts = new ArrayList<>();
-        List<Integer> indices = new ArrayList<>();
+        List<ISortDeclaration> datatypeSorts = new ArrayList<>();
+        List<ISort.IDatatype> declared = new ArrayList<>();
+        List<ICommand> plainSorts = new ArrayList<>();
         for (int i = 0; i < sortDecls.size(); i++) {
-            if (symTable.addSortDefinition(sortDecls.get(i).symbol(), sortDecls.get(i).arity(), null, global)) {
-                declaredSorts.add(sortDecls.get(i));
-                indices.add(i);
+            ISortDeclaration sd = sortDecls.get(i);
+            if (!symTable.addSortDefinition(sd.symbol(), sd.arity(), null, global)) continue;
+            List<IConstructor> kept = new ArrayList<>();
+            if (i < datatypes.size()) addDatatypeConstructors(sd.symbol(), datatypes.get(i), global, kept);
+            if (kept.isEmpty()) {
+                plainSorts.add(new org.smtlib.command.C_declare_sort(sd.symbol(), sd.arity()));
+            } else {
+                datatypeSorts.add(sd);
+                declared.add(smtConfig.exprFactory.datatype(kept, datatypes.get(i).symbols()));
             }
         }
-        if (declaredSorts.isEmpty()) return null;
-        List<ISort.IDatatype> declared = new ArrayList<>();
-        for (int i : indices) {
-            ISort.IDatatype dt = i < datatypes.size() ? datatypes.get(i) : smtConfig.exprFactory.datatype(List.of(), null);
-            List<IConstructor> kept = new ArrayList<>();
-            addDatatypeConstructors(sortDecls.get(i).symbol(), dt, global, kept);
-            declared.add(smtConfig.exprFactory.datatype(kept, dt.symbols()));
-        }
-        return new org.smtlib.command.C_declare_datatypes(declaredSorts, declared);
+        List<ICommand> result = new ArrayList<>();
+        if (!datatypeSorts.isEmpty()) result.add(new org.smtlib.command.C_declare_datatypes(datatypeSorts, declared));
+        result.addAll(plainSorts);
+        return result;
     }
 
     /** Adds the constructors, selectors and testers of one datatype to the given frame; those of a
@@ -816,6 +819,8 @@ public class Solver_test implements ISolver {
         } finally {
             symTable.pop();
         }
+        // best effort with no constructor understood: the sort stays a plain sort, not a datatype
+        if (ctorList.isEmpty()) return null;
         for (SymbolTable.Entry entry : entries) symTable.add(entry, global, false);
         symTable.addDatatypeConstructors(sortName, ctorList, global);
         return null;
