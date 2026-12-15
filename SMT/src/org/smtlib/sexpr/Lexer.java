@@ -13,7 +13,6 @@ import java.util.regex.Pattern;
 
 import org.smtlib.IParser.AbortInputException;
 import org.smtlib.IParser.ParserException;
-import org.smtlib.IParser.SyntaxException;
 import org.smtlib.*;
 import org.smtlib.IPos.IPosable;
 import org.smtlib.impl.*;
@@ -826,10 +825,7 @@ public class Lexer implements ILexer {
             } else if ((matched = matcher.group(k=18)) != null) {
                 // This case no longer matches since we made a special case of string matching.
                 pos = tokenPos(matcher.start(k),matcher.end(k));
-                token = setPos(new LexError(matched),pos);
-                matcher.region(end,csr.length());
-                // FIXME - decide whether to throw exceptions or emit error messages and error tokens
-                throw new SyntaxException(token.pos(),("Invalid string: " + matched));
+                token = setPos(new LexError("Invalid string: " + matched),pos);
             } else if ((matched = matcher.group(k=19)) != null) {
                 pos = tokenPos(matcher.start(k),matcher.end(k));
                 if (matched.charAt(0) < ' ') matched = "(ASCII char " + (int)matched.charAt(0) + " (decimal))";

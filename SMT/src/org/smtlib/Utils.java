@@ -16,7 +16,6 @@ import org.smtlib.IExpr.IDecimal;
 import org.smtlib.IExpr.IKeyword;
 import org.smtlib.IExpr.INumeral;
 import org.smtlib.IExpr.ISymbol;
-import org.smtlib.IParser.ParserException;
 import org.smtlib.SMT.Configuration.SMTLIB;
 import org.smtlib.impl.Pos;
 import org.smtlib.impl.SMTExpr;
@@ -755,7 +754,7 @@ public class Utils {
             config.smtlib = SMTLIB.values()[SMTLIB.values().length - 1];
             ISource source = config.smtFactory.createSource(config, input, null);
             IParser p = config.smtFactory.createParser(config, source);
-            ILogic logic = p.parseLogic();
+            ILogic logic = parseDefinition(config, p, p::parseLogic, "Failed to parse the logic file for " + name + ": ");
             if (!name.equals(logic.logicName().value())) {
                 throw new SMTLIBException(smtConfig.responseFactory.error(
                         "Logic file for " + name + " declares logic name '"
@@ -764,15 +763,54 @@ public class Utils {
             IResponse.IError verErr = checkVersion("Logic", name, logic.value(SMTLIB_VERSION));
             if (verErr != null) throw new SMTLIBException(verErr);
             return new FoundLogic(logic, file.userSupplied());
-        } catch (IParser.ParserException e) {
-            throw new SMTLIBException(smtConfig.responseFactory.error(
-                    e.pos(), "Failed to parse the logic file for " + name + ": " + e.getMessage()));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {
             throw new SMTLIBException(smtConfig.responseFactory.error(
                     null, "Failed to read the logic file for " + name + ": " + e));
         }
+    }
+
+    /** A parse of a logic or theory file, by an entry point of a parser */
+    @FunctionalInterface
+    private interface DefinitionParse<T> {
+        /*@Nullable*/ T parse() throws IOException;
+    }
+
+    /** Parses a logic or theory file with an entry point of p, whose configuration is config (a clone of
+     *  smtConfig's). The error that ends the parse is not logged but thrown, its message after the given
+     *  prefix, so that it is reported once, by the caller; whatever else the parser logs (errors it recovers
+     *  from, warnings) is logged as usual. */
+    private <T> T parseDefinition(SMT.Configuration config, IParser p, DefinitionParse<T> parse, String failure)
+            throws IOException, SMTLIBException {
+        Log log = config.log;
+        List<IResponse.IError> errors = new ArrayList<>();
+        Log capturing = new Log(config);
+        capturing.clearListeners();
+        capturing.addListener(new Log.IListener() {
+            @Override public void logOut(String msg) { log.logOut(msg); }
+            @Override public void logOutNoln(String msg) { log.logOutNoln(msg); }
+            @Override public void logOut(IResponse result) { log.logOut(result); }
+            @Override public void logError(String msg) { log.logError(msg); }
+            @Override public void logError(IResponse.IError result) { errors.add(result); }
+            @Override public void logDiag(String msg) { log.logDiag(msg); }
+            @Override public void logWarning(IPos pos, String msg) { log.logWarning(pos, msg); }
+            @Override public void indent(String chars) { log.indent(chars); }
+        });
+        config.log = capturing;
+        T result;
+        try {
+            result = parse.parse();
+        } finally {
+            config.log = log;
+        }
+        IResponse.IError fatal = result == null ? p.lastError() : null;
+        for (IResponse.IError e : errors) if (e != fatal) log.logError(e);
+        if (result == null) {
+            throw new SMTLIBException(fatal == null ? smtConfig.responseFactory.error(failure + "a parse error")
+                    : smtConfig.responseFactory.error(fatal.pos(), failure + fatal.errorMsg()));
+        }
+        return result;
     }
 
     /**
@@ -823,7 +861,7 @@ public class Utils {
             config.smtlib = SMTLIB.values()[SMTLIB.values().length - 1];
             source = config.smtFactory.createSource(config, input, null);
             IParser p = config.smtFactory.createParser(config, source);
-            ITheory th = p.parseTheory();
+            ITheory th = parseDefinition(config, p, p::parseTheory, "Failed to parse the theory file " + name + ": ");
             if (!name.equals(th.theoryName().value())) {
                 throw new SMTLIBException(smtConfig.responseFactory.error(
                         "Theory file for " + name + " declares theory name '"
@@ -832,9 +870,6 @@ public class Utils {
             IResponse.IError verErr = checkVersion("Theory", name, th.value(SMTLIB_VERSION));
             if (verErr != null) throw new SMTLIBException(verErr);
             return th;
-        } catch (IParser.ParserException e) {
-            throw new SMTLIBException(smtConfig.responseFactory.error(
-                    e.pos(), "Failed to parse the theory file " + name + ": " + e.getMessage()));
         } catch (SMTLIBException e) {
             throw e;
         } catch (Exception e) {

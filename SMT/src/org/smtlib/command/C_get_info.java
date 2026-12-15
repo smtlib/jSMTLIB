@@ -40,7 +40,7 @@ public class C_get_info extends Command implements Iget_info {
 
     /** Creates a command instance by parsing the concrete S-expression syntax */
     static public C_get_info parse(Parser p) throws IOException, ParserException {
-        IKeyword key = p.parseKeyword();
+        IKeyword key = p.keyword();
         return new C_get_info(key);
     }
 

@@ -48,8 +48,8 @@ public class C_set_info extends Command implements Iset_info {
 
     /** Creates a command instance by parsing the concrete S-expression syntax */
     static public C_set_info parse(Parser p) throws IOException, ParserException {
-        IKeyword key = p.parseKeyword();
-        IAttributeValue value = p.parseAttributeValue();
+        IKeyword key = p.keyword();
+        IAttributeValue value = p.attributeValue();
         String msg = Utils.invalidSetInfoValue(key, value);
         if (msg != null) throw new ParserException(value.pos(), msg);
         return new C_set_info(key,value);

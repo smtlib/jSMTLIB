@@ -42,7 +42,7 @@ public class C_get_option extends Command implements Iget_option {
 
     /** Creates a command instance by parsing the concrete S-expression syntax */
     static public C_get_option parse(Parser p) throws IOException, ParserException {
-        IKeyword key = p.parseKeyword();
+        IKeyword key = p.keyword();
         return new C_get_option(key);
     }
 

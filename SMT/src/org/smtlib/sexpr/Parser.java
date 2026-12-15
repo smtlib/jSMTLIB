@@ -115,9 +115,7 @@ public class Parser extends Lexer implements IParser {
             }
             if (smtConfig.verbose != 0) smtConfig.log.logDiag("#Completed input");
         } catch (ParserException e) {
-            if (e.getMessage() != null) {
-                smtConfig.log.logError(smt().responseFactory.error(e.pos(), e.getMessage()));
-            }
+            report(e);
             return null;
         } finally {
             smtConfig.interactive = interactive;
@@ -434,8 +432,8 @@ public class Parser extends Lexer implements IParser {
     /** Parses an Sexpr
      * @return an Sexpr or null if no more input
      * @throws ParserException if a parsing problem occurred, such as an invalid token or mismatched parentheses
+     *  (a building block: see IParser)
      */
-    // FIXME - should this log errors and return null instead of throwing an exception?
     /*@Nullable*/
     public ISexpr parseSexpr() throws IOException, ParserException {
         if (isEOD()) return null;
@@ -498,7 +496,7 @@ public class Parser extends Lexer implements IParser {
     /** Parses and adds Sexpr to a list until parseSexpr returns null (indicating
      * a RightParen has been seen or end of input or an error)
      * @return a SExpr.Seq containing the sequence of SExpr seen
-     * @throws ParserException FIXME - no more of these?
+     * @throws ParserException if the list is not closed or holds an invalid token
      */
     public Sexpr.Seq parseSeq(ILexToken lp) throws IOException, ParserException {
         // Iterative, with explicit stacks of open lists and their left parentheses, since
@@ -614,11 +612,15 @@ public class Parser extends Lexer implements IParser {
         return setPos(smtConfig.exprFactory.id(name, indices), pos);
     }
 
-    /** Parses an expression, returning null with error messages if there is not a valid
-     * expression in the token stream.
-     */
+    // See the documentation in the interface
     @Override
-    public /*@Nullable*/IExpr parseExpr() throws IOException, ParserException {
+    public /*@Nullable*/IExpr parseExpr() throws IOException {
+        return reported(this::expr);
+    }
+
+    /** Parses an expression: the building-block form of {@link #parseExpr()}, which throws
+     *  a ParserException, unreported, if the next tokens are not a valid expression */
+    public IExpr expr() throws IOException, ParserException {
         // Here we suffer a bit for using a hand-written top-down parser.
         // An IExpr can be
         //        literal
@@ -651,30 +653,30 @@ public class Parser extends Lexer implements IParser {
             String s = ((ISymbol)head).value();
             if (Utils.FORALL.equals(s)) {
                 List<IDeclaration> decls = parseDeclarations();
-                IExpr expr = parseExpr();
+                IExpr expr = expr();
                 ILexToken rp = parseRP();
                 if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by forall");
                 return setPos(smtConfig.exprFactory.forall(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.EXISTS.equals(s)) {
                 List<IDeclaration> decls = parseDeclarations();
-                IExpr expr = parseExpr();
+                IExpr expr = expr();
                 ILexToken rp = parseRP();
                 if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by exists");
                 return setPos(smtConfig.exprFactory.exists(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.LAMBDA.equals(s)) {
                 List<IDeclaration> decls = parseDeclarations();
-                IExpr expr = parseExpr();
+                IExpr expr = expr();
                 ILexToken rp = parseRP();
                 if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by lambda");
                 return setPos(smtConfig.exprFactory.lambda(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.LET.equals(s)) {
                 List<IBinding> decls = parseBindings();
-                IExpr expr = parseExpr();
+                IExpr expr = expr();
                 ILexToken rp = parseRP();
                 if (decls.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "At least one variable must be bound by let");
                 return setPos(smtConfig.exprFactory.let(decls, expr), pos(lp.pos(), rp.pos()));
             } else if (Utils.MATCH.equals(s)) {
-                IExpr scrutinee = parseExpr();
+                IExpr scrutinee = expr();
                 List<IExpr.IMatchCase> cases = parseList(this::parseMatchCase, "match case", true);
                 ILexToken rp = parseRP();
                 if (cases.isEmpty()) throw new ParserException(pos(lp.pos(), rp.pos()), "A match expression must have at least one case");
@@ -684,7 +686,7 @@ public class Parser extends Lexer implements IParser {
             } else if (Utils.PARAM.equals(s)) {
                 return parseIdentifierRest(lp);
             } else if (Utils.ATTRIBUTE.equals(s)) {
-                IExpr expr = parseExpr();
+                IExpr expr = expr();
                 List<IAttribute<?>> list = parseTermAttributeSequence();
                 ILexToken rp = parseRP();
                 if (list.isEmpty()) {
@@ -698,7 +700,7 @@ public class Parser extends Lexer implements IParser {
             if (isEOD()) {
                 throw new ParserException(pos(lp.pos().charStart(),currentPos()), "Unexpected end of data while parsing a sequence of expressions");
             }
-            list.add(parseExpr());
+            list.add(expr());
         }
         ILexToken rp = parseRP();
         IPos pos = pos(lp.pos(), rp.pos());
@@ -796,7 +798,7 @@ public class Parser extends Lexer implements IParser {
     public IBinding parseBinding() throws IOException, ParserException {
         ILexToken lp = parseLP();
         ISymbol sym = parseSymbol();
-        IExpr expr = parseExpr();
+        IExpr expr = expr();
         ILexToken rp = parseRP();
         return setPos(smtConfig.exprFactory.binding(sym,expr), pos(lp.pos(), rp.pos()));
     }
@@ -907,10 +909,15 @@ public class Parser extends Lexer implements IParser {
         throw error(token, "Expected a string literal here, instead of a #");
     }
 
-    /** Parses a keyword, returning null with an error message if an error occurs; if
-     * the next token is not a keyword, the token is not consumed. */
+    // See the documentation in the interface
     @Override
-    public /*@Nullable*/Keyword parseKeyword() throws IOException, ParserException {
+    public /*@Nullable*/Keyword parseKeyword() throws IOException {
+        return reported(this::keyword);
+    }
+
+    /** Parses a keyword: the building-block form of {@link #parseKeyword()}, which throws a
+     *  ParserException, unreported, if the next token is not a keyword (the token is then not consumed) */
+    public Keyword keyword() throws IOException, ParserException {
         ILexToken token = getToken(Keyword.class);
         if (token instanceof Keyword) return (Keyword)token;
         throw error(token, "Expected a keyword (beginning with a colon) here, instead of a #");
@@ -1011,11 +1018,15 @@ public class Parser extends Lexer implements IParser {
         return list;
     }
 
-    /** Parse an attribute (keyword with optional value), returning null with error messages
-     * if an error occurs.
-     */
+    // See the documentation in the interface
     @Override
-    public /*@Nullable*/IAttributeValue parseAttributeValue() throws IOException, ParserException {
+    public /*@Nullable*/IAttributeValue parseAttributeValue() throws IOException {
+        return reported(this::attributeValue);
+    }
+
+    /** Parses an attribute value: the building-block form of {@link #parseAttributeValue()},
+     *  which throws a ParserException, unreported, if the next tokens are not a valid attribute value */
+    public IAttributeValue attributeValue() throws IOException, ParserException {
         if (!isLP()) {
             if (isRP()) {
                 throw new ParserException(pos(currentPos()-1,currentPos()),
@@ -1052,7 +1063,7 @@ public class Parser extends Lexer implements IParser {
      */
     @Override
     public /*@Nullable*/IExpr.IAttribute<?> parseAttribute() throws IOException, ParserException {
-        return parseAttributeRest(parseKeyword());
+        return parseAttributeRest(keyword());
     }
 
     /** Parses the (optional) value of an attribute whose keyword has already been parsed. */
@@ -1116,7 +1127,7 @@ public class Parser extends Lexer implements IParser {
                 list.add(parseAttribute());
                 continue;
             }
-            IKeyword keyword = parseKeyword();
+            IKeyword keyword = keyword();
             if (!isLP()) {
                 list.add(parseAttributeRest(keyword));
                 continue;
@@ -1128,7 +1139,7 @@ public class Parser extends Lexer implements IParser {
                     throw new ParserException(pos(currentPos()-1, currentPos()),
                             "Unexpected end of data while parsing a pattern");
                 }
-                terms.add(parseExpr());
+                terms.add(expr());
             }
             ILexToken rp = parseRP();
             IExpr.IPatternTerms value = setPos(smtConfig.exprFactory.patternTerms(terms), pos(lp.pos(), rp.pos()));
@@ -1142,7 +1153,12 @@ public class Parser extends Lexer implements IParser {
      * performed in this call (the rest is done in loadLogic).
      */
     @Override
-    public /*@Nullable*/ ILogic parseLogic() throws IOException, ParserException {
+    public /*@Nullable*/ ILogic parseLogic() throws IOException {
+        return reported(this::logic);
+    }
+
+    /** The body of {@link #parseLogic()}, which throws a ParserException, unreported */
+    private ILogic logic() throws IOException, ParserException {
         ILexToken lp = parseLP();
         ISymbol sym = parseSymbol();
         if (!Utils.LOGIC.equals(sym.value())) {
@@ -1189,7 +1205,12 @@ public class Parser extends Lexer implements IParser {
      * performed in this call (the rest is done in loadTheory).
      */
     @Override
-    public /*@Nullable*/ ITheory parseTheory() throws IOException, ParserException {
+    public /*@Nullable*/ ITheory parseTheory() throws IOException {
+        return reported(this::theory);
+    }
+
+    /** The body of {@link #parseTheory()}, which throws a ParserException, unreported */
+    private ITheory theory() throws IOException, ParserException {
         ILexToken lp = parseLP();
         ISymbol sym = parseSymbol();
         if (!Utils.THEORY.equals(sym.value())) {
@@ -1208,12 +1229,12 @@ public class Parser extends Lexer implements IParser {
 
     /** Parses a parenthesized list of terms, as returned by a get-assertions response. */
     public List<IExpr> parseAssertionList() throws IOException, ParserException {
-        return parseList(this::parseExpr, "assertion", true);
+        return parseList(this::expr, "assertion", true);
     }
 
     /** Parses a parenthesized list of terms, as returned by a get-unsat-assumptions response. */
     public List<IExpr> parseTermList() throws IOException, ParserException {
-        return parseList(this::parseExpr, "term", true);
+        return parseList(this::expr, "term", true);
     }
 
     /** Parses a parenthesized list of names, as returned by a get-unsat-core response. */
@@ -1224,8 +1245,8 @@ public class Parser extends Lexer implements IParser {
     /** Parses one {@code (term value)} pair, as found in a get-value response. */
     public IResponse.IPair<IExpr,IExpr> parseValuePair() throws IOException, ParserException {
         parseLP();
-        IExpr term = parseExpr();
-        IExpr value = parseExpr();
+        IExpr term = expr();
+        IExpr value = expr();
         parseRP();
         return smtConfig.responseFactory.pair(term, value);
     }
@@ -1259,7 +1280,7 @@ public class Parser extends Lexer implements IParser {
 
     /** Converts a solver's reply text into a response; text that is not SMT-LIB becomes an error response. */
     @Override
-    public IResponse parseResponse(String response) throws IOException, ParserException {
+    public IResponse parseResponse(String response) throws IOException {
         IResponse.IFactory f = smtConfig.responseFactory;
         response = response.trim();
         if ("".equals(response)) return f.empty();
@@ -1334,6 +1355,23 @@ public class Parser extends Lexer implements IParser {
         throw error(token, "Expected a right parenthesis here, instead of a #");
     }
 
+    /** Runs one parse for an entry point (see IParser): a ParserException is reported, once, through
+     *  the log and as lastError(), and the result is then null */
+    private /*@Nullable*/ <T> T reported(IParser.ElementParser<T> parse) throws IOException {
+        try {
+            return parse.parse();
+        } catch (ParserException e) {
+            report(e);
+            return null;
+        }
+    }
+
+    /** Reports a ParserException through the log and as lastError(); an exception without a message
+     *  stands for an error already reported */
+    private void report(ParserException e) {
+        if (e.getMessage() != null) lastError = smtConfig.log.logError(smtConfig.responseFactory.error(e.pos(), e.getMessage()));
+    }
+
     /** The message of a lexical error token (the Lexer reports nothing itself, #148) */
     static String lexMessage(ILexToken token) {
         return token instanceof org.smtlib.IExpr.IError ? ((org.smtlib.IExpr.IError)token).value() : "Invalid token";
@@ -1355,7 +1393,7 @@ public class Parser extends Lexer implements IParser {
     public IExpr.IMatchCase parseMatchCase() throws IOException, ParserException {
         ILexToken lp = parseLP();
         IExpr.IPattern pattern = parsePattern();
-        IExpr body = parseExpr();
+        IExpr body = expr();
         ILexToken rp = parseRP();
         return setPos(smtConfig.exprFactory.matchCase(pattern, body), pos(lp.pos(), rp.pos()));
     }

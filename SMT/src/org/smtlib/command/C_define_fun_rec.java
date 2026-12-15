@@ -48,7 +48,7 @@ public class C_define_fun_rec extends C_define_fun implements Idefine_fun_rec {
         ISymbol name = p.parseSymbol();
         List<IDeclaration> list = p.parseList(p::parseDeclaration, "declaration", true);
         ISort resultSort = p.parseSort(null);
-        IExpr expr = p.parseExpr();
+        IExpr expr = p.expr();
         return new C_define_fun_rec(name,list,resultSort,expr);
     }
 

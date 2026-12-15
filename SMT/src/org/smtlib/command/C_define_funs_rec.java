@@ -54,7 +54,7 @@ public class C_define_funs_rec extends Command implements Idefine_funs_rec {
     /** Parses the command arguments and creates a command instance */
     static public C_define_funs_rec parse(Parser p) throws IOException, ParserException {
         List<IFunctionDeclaration> decls = p.parseList(p::parseFunctionDeclaration, "function declaration", false);
-        List<IExpr> bodies = p.parseList(p::parseExpr, "term", false);
+        List<IExpr> bodies = p.parseList(p::expr, "term", false);
         String msg = countError(decls.size(), bodies.size());
         if (msg != null) {
             // at the first declaration without a body, or the first body without a declaration

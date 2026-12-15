@@ -1078,10 +1078,13 @@ A command is a class that extends {\tt org.smtlib.impl.Command}. It has
 \item a method {\tt commandName()}, returning the name of the command as it is written in a script;
 \item a public static method {\tt parse(org.smtlib.sexpr.Parser)}, which the parser calls, by reflection, once it
 has read the opening parenthesis and the command name. It parses the arguments, using the parser's methods
-({\tt parseExpr}, {\tt parseSort}, {\tt parseIdentifier}, {\tt parseSymbol}, {\tt parseStringLiteral},
+({\tt expr}, {\tt parseSort}, {\tt parseIdentifier}, {\tt parseSymbol}, {\tt parseStringLiteral},
 {\tt isRP}, and the like), and returns a new instance of the command. It does not read the closing
 parenthesis: the parser does that, and reports any extra material before it. If an argument does not parse,
-the parser's own method has already reported the error, and {\tt parse} returns {\tt null};
+the parser's method throws a {\tt ParserException}, which {\tt parse} lets pass: the parser reports it, once,
+and skips to the end of the command. The parser's entry points, {\tt parseExpr}, {\tt parseKeyword} and
+{\tt parseAttributeValue}, instead report the error themselves and return {\tt null}; a {\tt parse} method
+that uses them then returns {\tt null}. Their forms {\tt expr}, {\tt keyword} and {\tt attributeValue} throw;
 \item a method {\tt execute(ISolver)}, which carries out the command, usually through the solver's methods, and
 returns the response to be printed;
 \item a method {\tt writeArgs(Printer)}, which prints the arguments; {\tt Command.write} adds the command name and
