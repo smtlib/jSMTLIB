@@ -1,0 +1,5 @@
+success
+(error "declare-datatypes must have at least one sort declaration")
+(error "The number of sort declarations (2) must equal the number of datatype declarations (1)")
+(error "line 5 column 21: invalid sort parameter, symbol or ')' expected")
+(error "Expected a right parenthesis here, instead of a eod")
