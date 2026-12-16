@@ -4,6 +4,7 @@ import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.IPrinter;
@@ -179,6 +180,7 @@ final class Explore {
                 } else if (resp instanceof IResponse.IError err) {
                     v.put("error", err.errorMsg());
                 } else {
+                    Utils.jacocoNeverExecuted();   // get-value answers values or an error
                     v.put("error", r == null ? "the session ended" : RunReport.responses(r));
                 }
                 values.add(v);
@@ -233,6 +235,7 @@ final class Explore {
                 json.put("kind", "assumptions");
                 IResponse r = single(s.query("(get-unsat-assumptions)"), "get-unsat-assumptions");
                 if (!(r instanceof IResponse.IUnsatAssumptionsResponse ua)) {
+                    Utils.jacocoNeverExecuted();   // the solver answered the command (an error is handled first)
                     throw error("Unexpected get-unsat-assumptions response: " + printer.toString(r));
                 }
                 for (IExpr t : ua.assumptions()) {
@@ -241,7 +244,7 @@ final class Explore {
                     for (IExpr a : csa.terms()) {
                         if (printer.toString(a).equals(name) && a.pos() != null) range = PositionUtils.toRange(a.pos());
                     }
-                    core.add(entry(name, range, check.pos() == null ? null : PositionUtils.toRange(check.pos())));
+                    core.add(entry(name, range, !PositionUtils.positioned(check) ? null : PositionUtils.toRange(check.pos())));
                 }
                 json.put("core", core);
                 json.put("named", List.of());
@@ -250,6 +253,7 @@ final class Explore {
             json.put("kind", "names");
             IResponse r = single(s.query("(get-unsat-core)"), "get-unsat-core");
             if (!(r instanceof IResponse.IUnsatCoreResponse uc)) {
+                Utils.jacocoNeverExecuted();   // the solver answered the command (an error is handled first)
                 throw error("Unexpected get-unsat-core response: " + printer.toString(r));
             }
             List<Named> named = namedAssertions(doc, stale(uri, s) ? -1 : s.lastAnswerLine());
@@ -275,6 +279,7 @@ final class Explore {
             SolverRunner s = sessionAnswering(uri, "unsat");
             IResponse r = single(s.query("(get-unsat-core)"), "get-unsat-core");
             if (!(r instanceof IResponse.IUnsatCoreResponse uc)) {
+                Utils.jacocoNeverExecuted();   // the solver answered the command (an error is handled first)
                 throw error("Unexpected get-unsat-core response: " + printer.toString(r));
             }
             Set<String> core = new LinkedHashSet<>();
@@ -283,7 +288,7 @@ final class Explore {
             ParsedDocument doc = documents.parse(uri, text);
             int end = text.length();
             ICommand check = commandOnLine(doc, s.lastAnswerLine());
-            if (check != null && check.pos() != null) end = check.pos().charEnd();
+            if (check != null && PositionUtils.positioned(check)) end = check.pos().charEnd();
             Map<ICommand.Iassert, Boolean> keep = new LinkedHashMap<>();
             for (Named x : namedAssertions(doc, -1)) {
                 keep.merge(x.command(), core.contains(x.name()), Boolean::logicalOr);
@@ -314,9 +319,9 @@ final class Explore {
         List<Named> list = new ArrayList<>();
         if (doc == null) return list;
         for (ICommand cmd : doc.commands()) {
-            if (cmd.pos() != null && throughLine >= 0
+            if (PositionUtils.positioned(cmd) && throughLine >= 0
                     && PositionUtils.toRange(cmd.pos()).getStart().getLine() > throughLine) break;
-            if (!(cmd instanceof ICommand.Iassert a) || cmd.pos() == null) continue;
+            if (!(cmd instanceof ICommand.Iassert a) || !PositionUtils.positioned(cmd)) continue;
             Range assertion = PositionUtils.toRange(cmd.pos());
             try {
                 a.expr().accept(new IVisitor.TreeVisitor<Void>() {
@@ -332,6 +337,7 @@ final class Explore {
                     }
                 });
             } catch (IVisitor.VisitorException e) {
+                Utils.jacocoNeverExecuted();   // the visitor throws nothing
                 ServerLog.serverLog("walking an assertion: " + e);
             }
         }
@@ -364,7 +370,7 @@ final class Explore {
     private static ICommand commandOnLine(ParsedDocument doc, int line) {
         if (doc == null) return null;
         for (ICommand cmd : doc.commands()) {
-            if (SolverRunner.isCheckSat(cmd) && cmd.pos() != null
+            if (SolverRunner.isCheckSat(cmd) && PositionUtils.positioned(cmd)
                     && PositionUtils.toRange(cmd.pos()).getStart().getLine() == line) return cmd;
         }
         return null;

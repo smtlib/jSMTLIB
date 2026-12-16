@@ -3,7 +3,7 @@ The main routine of this Java executable is org.smtlib.SMT,
     using the command: java -jar jSMTLIB.jar 
 The command-line arguments are typical options and files.
 If no files are present, commands are read from standard input
-    until a control-D is read, indicating end of input.
+    until the end of input (control-D in a Unix terminal).
 If files are listed on the command-line they are processed
     after all options are read and in the order the files are listed.
 A file named - is standard input, read as a file: no prompts, and pipelined
@@ -35,12 +35,20 @@ The recognized options are these:
         may be repeated
     --seed <int> : seed for the solver's random number generator, if it has one (0, the default, sets none)
     --echo : if enabled, commands are echoed to diagnostic output when successfully parsed
-    --print : if enabled, each command is parsed, type-checked and printed with the default printer,
-        in place of its response; no solver is started (--solver, --exec and --pipeline are ignored)
+    --print [pretty|all|comments|notrivia][,width=N][,indent=N] : if enabled, commands are printed, not executed:
+        each is type-checked and printed in place of its response, or reported if it has a type error;
+        input that does not parse is reported, then printed;
+        no solver is started (--solver, --exec and --pipeline are ignored);
+        pretty (the default): canonical, one command per line, no comments; all: exactly as in the source;
+        comments: from the source, single-spaced, with comments; notrivia: likewise, without comments;
+        width (default 120, 0 for unlimited) and indent (default 2) apply to comments and notrivia
     --abort : if enabled, an error causes immediate exit (on interactive standard input, the rest of its line is skipped)
     --pipeline : if enabled, commands in file (including -) or --text input are sent to the solver without
         waiting for each response where possible; the output is the same
     --no-pipeline : each command waits for its response before the next is sent (the default)
+    --typecheck : if enabled, jSMTLIB checks each command as the test solver does (well-formedness for the chosen
+        SMT-LIB version, and sorts) before a real solver gets it; a command it rejects is reported and not sent
+    --no-typecheck : commands go to a real solver unchecked, and it reports their errors (the default)
     --noshow : if enabled, the location of an error or warning is not shown
     -q, --nosuccess : if enabled, 'success' responses are suppressed
     -r, --relax : if enabled, extensions to strict SMT-LIB are permitted

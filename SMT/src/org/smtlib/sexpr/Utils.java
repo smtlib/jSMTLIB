@@ -34,7 +34,7 @@ public class Utils {
     public static final String ATTRIBUTE = "!";
 
     /** The keyword for a quantifier trigger pattern attribute */
-    public static final String PATTERN = ":pattern";
+    public static final String PATTERN = org.smtlib.Utils.PATTERN;
 
     // SMT-LIB keyword strings used by the sexpr parser and printer; values
     // match org.smtlib.Utils but are held here so Parser/Printer need only one Utils import.
@@ -70,7 +70,10 @@ public class Utils {
         notCmds.add(STRING);
         reservedWordsNotCommands = Collections.unmodifiableSet(notCmds);
 
-        // When adding a new C_*.java command class, add its commandName here.
+        // When adding a standard command class (org.smtlib.command.C_*), add its commandName here.
+        // Extension commands (org.smtlib.ext) are deliberately not reserved words (#80): without
+        // --relax they do not exist, so SMT-LIB makes their names ordinary symbols, and with
+        // --relax no command name is reserved (see SMT.Configuration.isReservedWord).
         Set<String> all = new HashSet<>(notCmds);
         all.add(C_assert.commandName);
         all.add(C_check_sat.commandName);

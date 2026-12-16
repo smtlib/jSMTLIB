@@ -3,7 +3,7 @@ package org.smtlib.lsp;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.SelectionRange;
-import org.smtlib.sexpr.ScriptText;
+import org.smtlib.sexpr.ILexToken;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -15,22 +15,23 @@ final class Selections {
 
     private Selections() {}
 
-    /** The selection range at the position: the token there (if any), then the enclosing lists */
-    static SelectionRange at(ScriptText st, String text, Position p) {
+    /** The selection range at the position: the token there (if any), then the enclosing lists; for a
+     *  position outside the text, the empty range at it */
+    static SelectionRange at(List<ILexToken> tokens, String text, Position p) {
         int offset = TextPositions.offset(text, p);
+        // a position outside the text: just the position itself
+        if (offset < 0) return new SelectionRange(new Range(p, p), null);
         // spans [start, end) of the token at the offset and of every list containing it
         List<int[]> spans = new ArrayList<>();
         Deque<Integer> open = new ArrayDeque<>();
         List<int[]> lists = new ArrayList<>();
-        for (ScriptText.Token t : st.tokens()) {
-            int s = t.start();
-            int e = s + t.text().length();
-            switch (t.kind()) {
-                case LP -> open.push(s);
-                case RP -> { if (!open.isEmpty()) lists.add(new int[] { open.pop(), e }); }
-                case EOD -> { while (!open.isEmpty()) lists.add(new int[] { open.pop(), text.length() }); }
-                default -> { if (offset >= s && offset <= e && spans.isEmpty()) spans.add(new int[] { s, e }); }
-            }
+        for (ILexToken t : tokens) {
+            int s = t.pos().charStart();
+            int e = t.pos().charEnd();
+            if (t.isLP()) open.push(s);
+            else if (t.isRP()) { if (!open.isEmpty()) lists.add(new int[] { open.pop(), e }); }
+            else if (t.isEOD()) { while (!open.isEmpty()) lists.add(new int[] { open.pop(), text.length() }); }
+            else if (offset >= s && offset <= e && spans.isEmpty()) spans.add(new int[] { s, e });
         }
         lists.removeIf(l -> offset < l[0] || offset > l[1]);
         lists.sort((a, b) -> Integer.compare(a[1] - a[0], b[1] - b[0]));

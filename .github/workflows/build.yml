@@ -131,6 +131,17 @@ jobs:
     - name: Build and test the language server
       run: make -C jSMTLIB/SMTTests/lsp
 
+    ## Report only (#257): the LEAK lines of the language server tests' leak check
+    - name: Report processes left over by the language server tests
+      if: always()
+      shell: bash
+      run: |
+        logs=$(ls jSMTLIB/SMTTests/lsp/build/results/junit-logs/*/*.log 2>/dev/null || true)
+        if [ -n "$logs" ] && grep -q '^LEAK ' $logs; then
+          echo "::warning::processes or reader threads left over by the language server tests (#257)"
+          { echo "### Left over by the language server tests (#257)"; echo '```'; grep -h '^LEAK ' $logs | head -100; echo '```'; } >> $GITHUB_STEP_SUMMARY
+        fi
+
     - name: Save the jar cache
       if: always() && hashFiles('jar-cache/**') != '' && steps.jars.outputs.cache-matched-key != format('jars-{0}', hashFiles('jar-cache/**'))
       uses: actions/cache/save@v6
@@ -257,12 +268,39 @@ jobs:
         key: jars-${{ hashFiles('jar-cache/**') }}
         enableCrossOsArchive: true
 
+    ## Report only (#257): the LEAK lines of the leak check, as a warning and in the job summary
+    - name: Report leftover solver processes
+      if: always()
+      shell: bash
+      run: |
+        logs=$(ls jSMTLIB/SMTTests/junit-logs/*.log 2>/dev/null || true)
+        if [ -n "$logs" ] && grep -q '^LEAK ' $logs; then
+          n=$(grep -h -c '^LEAK ' $logs | awk '{ s += $1 } END { print s }')
+          echo "::warning::$n processes or reader threads left over by tests on ${{ matrix.label }} (#257)"
+          { echo "### Left over by tests on ${{ matrix.label }} (#257)"; echo '```'; grep -h '^LEAK ' $logs | head -100; echo '```'; } >> $GITHUB_STEP_SUMMARY
+        fi
+
     - name: Fail job if tests failed
       if: steps.test.outcome == 'failure'
       shell: bash
       run: |
         echo "### ⚠️ Tests failed on ${{ matrix.label }}" >> $GITHUB_STEP_SUMMARY
         echo "Review the **Test jSMTLIB** step above." >> $GITHUB_STEP_SUMMARY
+        # The failed tests, from the FAIL lines of junit-logs (#161)
+        logs=$(ls jSMTLIB/SMTTests/junit-logs/*.log 2>/dev/null || true)
+        if [ -n "$logs" ] && grep -q '^FAIL ' $logs; then
+          {
+            echo
+            echo "| Test | Failure |"
+            echo "|---|---|"
+            grep -h '^FAIL ' $logs | sed -e 's#^FAIL ##' -e 's#"[^"]*[/\\]SMTTests[/\\]#"#' | awk -v max=100 '
+              { i = index($0, "): "); t = substr($0, 1, i); m = substr($0, i + 3)
+                if (length(m) > 120) m = substr(m, 1, 120) "..."
+                gsub(/\|/, "\\|", t); gsub(/\|/, "\\|", m)
+                if (++n <= max) print "| `" t "` | " m " |" }
+              END { if (n > max) print "| ... | " n - max " more |" }'
+          } >> $GITHUB_STEP_SUMMARY
+        fi
         echo "::error::Tests failed on ${{ matrix.label }} — job is marked failed"
         exit 1
 

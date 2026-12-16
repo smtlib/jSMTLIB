@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.List;
@@ -49,18 +50,18 @@ public class C_define_fun extends Command implements Idefine_fun {
 
     // TypeChecker.checkFcn() already checks the body's sort against resultSort -- called
     // from Solver_test.define_fun()/Solver_simplify's override, not centralized in
-    // TypeChecker.validate() (the universal pre-dispatch pass every solver adapter goes
-    // through). That's deliberate: real solver adapters intentionally don't duplicate a
+    // TypeChecker.validate() (the pre-dispatch pass, run for the test solver and, with
+    // --typecheck, real solvers). That's deliberate: real solver adapters intentionally don't duplicate a
     // semantic check the real solver already performs and reports itself (see #46/#53),
     // so this check staying test/simplify-only, rather than moving into validate(), matches
     // that pattern instead of being a gap. See issue #40.
 
     /** Constructs a command instance */
     public C_define_fun(ISymbol id, List<IDeclaration> declarations, ISort resultSort, IExpr expr) {
-        this.fcnName = id;
-        this.args = declarations;
-        this.resultSort = resultSort;
-        this.expression = expr;
+        this.fcnName = Require.nonNull(id, "the function");
+        this.args = Require.elements(declarations, "the parameters");
+        this.resultSort = Require.nonNull(resultSort, "the result sort");
+        this.expression = Require.nonNull(expr, "the body");
     }
 
     /** Parses the command arguments and creates a command instance */
@@ -68,7 +69,7 @@ public class C_define_fun extends Command implements Idefine_fun {
         ISymbol name = p.parseSymbol();
         List<IDeclaration> list = p.parseList(p::parseDeclaration, "declaration", true);
         ISort resultSort = p.parseSort(null);
-        IExpr expr = p.parseExpr();
+        IExpr expr = p.expr();
         return new C_define_fun(name,list,resultSort,expr);
     }
 

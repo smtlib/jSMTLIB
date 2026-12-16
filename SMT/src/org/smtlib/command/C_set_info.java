@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 
@@ -35,17 +36,22 @@ public class C_set_info extends Command implements Iset_info {
     @Override
     public IAttributeValue value() { return value; }
 
-    /** Construct an instance of the command */
-    public C_set_info(IKeyword keyword, IAttributeValue value) {
+    /** Constructs an instance of the command; throws IllegalArgumentException if value is not of the
+     *  type a standard attribute requires (#174) */
+    public C_set_info(IKeyword keyword, /*@Nullable*/ IAttributeValue value) {
         super();
-        this.infoflag = keyword;
+        this.infoflag = Require.nonNull(keyword, "the keyword");
+        String msg = Utils.invalidSetInfoValue(keyword, value);
+        if (msg != null) throw new IllegalArgumentException(msg);
         this.value = value;
     }
 
     /** Creates a command instance by parsing the concrete S-expression syntax */
     static public C_set_info parse(Parser p) throws IOException, ParserException {
-        IKeyword key = p.parseKeyword();
-        IAttributeValue value = p.parseAttributeValue();
+        IKeyword key = p.keyword();
+        IAttributeValue value = p.attributeValue();
+        String msg = Utils.invalidSetInfoValue(key, value);
+        if (msg != null) throw new ParserException(value.pos(), msg);
         return new C_set_info(key,value);
     }
 

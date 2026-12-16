@@ -35,6 +35,9 @@
 (declare-fun f () Bool)
 (declare-fun g (Bool) Bool)
 (declare-fun h (Int Bool) Int)
+; experimental (--relax) declare-fun forms: trailing attributes, and par
+(declare-fun ladd (Int Int) Int :left-assoc)
+(declare-fun par (A) (pf A A Bool :chainable))
 
 ; declare-datatype: non-parametric (symbols null) and parametric (symbols non-null)
 ; Note: datatype body uses trailing space before ')' per printer convention

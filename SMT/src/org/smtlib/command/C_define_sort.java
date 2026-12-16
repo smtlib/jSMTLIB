@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.List;
@@ -44,9 +45,9 @@ public class C_define_sort extends Command implements Idefine_sort {
 
     /** Constructs a command instance */
     public C_define_sort(ISymbol id, List<IParameter> parameters, ISort expr) {
-        this.sortName = id;
-        this.args = parameters;
-        this.expression = expr;
+        this.sortName = Require.nonNull(id, "the sort");
+        this.args = Require.elements(parameters, "the sort parameters");
+        this.expression = Require.nonNull(expr, "the defining sort");
     }
 
     /** Parses the command arguments and creates a command instance */

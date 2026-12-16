@@ -1,0 +1,5 @@
+success
+success
+success
+(error "line 7 column 24: invalid function application for /, sort mismatch on argument at position 1, expected Real but given Int")
+success

@@ -43,7 +43,7 @@ public class APIExample {
             source = smt.smtConfig.smtFactory.createSource(new CharSequenceReader(new java.io.StringReader("(assert )")),null);
             parser = smt.smtConfig.smtFactory.createParser(smt.smtConfig,source);
             ICommand c = parser.parseCommand();
-            System.out.println(c == null ? "BAD COMMAND" : "NON_NULL COMMAND");
+            System.out.println(c instanceof ICommand.Ierror ? "BAD COMMAND" : "GOOD COMMAND");
             
             // Constructing ASTs directly
             IExpr.ISymbol p = efactory.symbol("p");

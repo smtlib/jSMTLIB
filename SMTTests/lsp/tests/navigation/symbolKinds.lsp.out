@@ -1,0 +1,9 @@
+> open symbolKinds.smt2
+  (no diagnostics)
+> symbols symbolKinds.smt2
+  set-logic QF_UF (kind 2) 1:1-1:18
+  c (kind 14) 2:1-2:23
+  f (kind 12) 3:1-3:28
+  S (kind 5) 4:1-4:19
+  T (kind 5) 5:1-5:21
+  g (kind 12) 6:1-6:25

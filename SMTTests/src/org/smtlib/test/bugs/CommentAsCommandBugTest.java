@@ -11,7 +11,6 @@ import org.smtlib.ICommand;
 import org.smtlib.ISource;
 import org.smtlib.SMT;
 import org.smtlib.command.C_comment;
-import org.smtlib.sexpr.Lexer;
 import org.smtlib.sexpr.Parser;
 
 /**
@@ -21,11 +20,9 @@ import org.smtlib.sexpr.Parser;
  * {@code C_set_option}), via a {@code prefixText} field each of those five checked in its own
  * {@code execute()} -- with no stated rule for why those five and not the other 27.
  * <p>
- * Fixed by forwarding the comments before each command as a {@link C_comment}: originally the
- * parser made one from the comment text before a command; since #92 the comments are the leading
- * white space and comments of the command's first token, and the command-line tool makes the
- * {@code C_comment} from them ({@code Lexer.commentsBefore}). A comment between a command's
- * arguments, or on the same line after the command before, is not forwarded.
+ * Fixed by forwarding each comment on its own line as a {@link C_comment}, which the parser
+ * returns as a command. A comment between a command's arguments, or on the same line after the
+ * command before, is trivia and is not forwarded.
  * <p>
  * See <a href="https://github.com/smtlib/jSMTLIB/issues/42">issue #42</a>.
  * <p>
@@ -35,8 +32,8 @@ import org.smtlib.sexpr.Parser;
  * {@code tests/bugs/comment_as_command.tst} (using {@code --echo} via its
  * {@code "; OPTIONS:"} directive).
  * <p>
- * The tests remaining here check which comments are forwarded, including those at the end of a
- * script (which the command-line tool does not forward, since it stops at the end of input), and
+ * The tests remaining here check which comments become commands, including those at the end of a
+ * script (which are the end of input's trivia, so not forwarded), and
  * the printing of a {@code C_comment}.
  */
 public class CommentAsCommandBugTest {
@@ -49,37 +46,44 @@ public class CommentAsCommandBugTest {
         return new Parser(config, source);
     }
 
-    /** The comments forwarded before the next token after the given text */
-    private String commentsBefore(String text) throws Exception {
+    /** The text of each C_comment the parser returns for the given text */
+    private java.util.List<String> comments(String text) throws Exception {
         Parser p = parserFor(text);
-        while (p.peekToken().pos().charStart() < text.indexOf('!')) p.getToken();
-        return Lexer.commentsBefore(p.peekToken());
+        p.smt().log.clearListeners();
+        java.util.List<String> list = new java.util.ArrayList<>();
+        ICommand c;
+        while ((c = p.parseCommand()) != null) {
+            if (c instanceof ICommand.Icomment comment) list.add(comment.text());
+        }
+        return list;
     }
 
     @Test
-    public void commentsOnTheirOwnLinesAreForwarded() throws Exception {
-        Assert.assertEquals("; one\n  ; two\n", commentsBefore("(a) ; same line\n; one\n  ; two\n!"));
-        Assert.assertEquals("; first\n", commentsBefore("; first\n!"));
-        Assert.assertEquals("  ; first\n", commentsBefore("  ; first\n!"));
-        Assert.assertNull(commentsBefore("(a) ; same line\n  \n!"));
-        Assert.assertNull(commentsBefore("(a)\n\n  !"));
-        Assert.assertNull(commentsBefore("(a)  !"));
+    public void commentsOnTheirOwnLinesAreCommands() throws Exception {
+        Assert.assertEquals(java.util.List.of("; one\n", "  ; two\n"), comments("(push 1) ; same line\n; one\n  ; two\n(pop 1)"));
+        Assert.assertEquals(java.util.List.of("; first\n"), comments("; first\n(pop 1)"));
+        Assert.assertEquals(java.util.List.of("  ; first\n"), comments("  ; first\n(pop 1)"));
+        Assert.assertEquals(java.util.List.of(), comments("(push 1) ; same line\n  \n(pop 1)"));
+        Assert.assertEquals(java.util.List.of(), comments("(push 1)\n\n  (pop 1)"));
+        Assert.assertEquals(java.util.List.of(), comments("(push 1)  (pop 1)"));
     }
 
     @Test
-    public void commentsAfterACommandsTrailingTriviaAreForwarded() throws Exception {
+    public void commentsAfterACommandsTrailingTriviaAreCommands() throws Exception {
         Parser p = parserFor("(check-sat) ; same line\n; one\n(exit)");
         Assert.assertTrue(p.parseCommand() instanceof ICommand.Icheck_sat);
-        Assert.assertEquals("; one\n", Lexer.commentsBefore(p.peekToken()));
+        Assert.assertEquals("; one\n", ((ICommand.Icomment) p.parseCommand()).text());
     }
 
     @Test
     public void trailingCommentAtEndOfScriptPrintsWithANewline() throws Exception {
         Parser p = parserFor("(exit)\n; trailing, nothing follows");
         Assert.assertTrue(p.parseCommand() instanceof ICommand.Iexit);
-        Assert.assertNull("a comment is not parsed as a command", p.parseCommand());
-        Assert.assertTrue(p.isEOD());
-        String text = Lexer.commentsBefore(p.peekToken());
+        // a comment after the last command is a command too: it is read without looking ahead
+        ICommand comment = p.parseCommand();
+        Assert.assertTrue(comment instanceof ICommand.Icomment);
+        Assert.assertNull(p.parseCommand());
+        String text = ((ICommand.Icomment) comment).text().strip();
         Assert.assertEquals("; trailing, nothing follows", text);
 
         // The source text has no trailing newline after "follows" -- write() must still

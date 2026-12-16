@@ -1,0 +1,5 @@
+success
+... sert (match v ((c true) (_ false))))(assert (match v ((c true) (x false))))(check-sat)
+...                          ^
+(error "The _ wildcard in match patterns requires SMT-LIB V2.7 or later")
+unknown

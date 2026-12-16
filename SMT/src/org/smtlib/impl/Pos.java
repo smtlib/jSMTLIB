@@ -31,6 +31,13 @@ public class Pos implements IPos {
         this.source = s;
     }
 
+    /** The range from the start of first through the end of last, in first's source (its charEnd, like every
+     *  IPos's, is one past the last character); null if either is null */
+    public static /*@Nullable*/ IPos span(/*@Nullable*/ IPos first, /*@Nullable*/ IPos last) {
+        if (first == null || last == null) return null;
+        return new Pos(first.charStart(), last.charEnd(), first.source());
+    }
+
     /** The starting character, beginning from 0 */
     @Override
     public int charStart() { return charStart; }
@@ -53,12 +60,19 @@ public class Pos implements IPos {
         @Override
         public void setPos(IPos pos) { this.pos = pos; }
 
-        /** The node's own tokens and child nodes, in source order (see IPosable.sourceElements) */
-        protected /*@Nullable*/ java.util.List<Object> sourceElements;
+        /** The node's own tokens, in source order (see IPosable.sourceTokens) */
+        protected /*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> sourceTokens;
         @Override
-        public /*@Nullable*/ java.util.List<Object> sourceElements() { return sourceElements; }
+        public /*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> sourceTokens() { return sourceTokens; }
         @Override
-        public void setSourceElements(/*@Nullable*/ java.util.List<Object> elements) { sourceElements = elements; }
+        public void setSourceTokens(/*@Nullable*/ java.util.List<org.smtlib.sexpr.ILexToken> tokens) { sourceTokens = tokens; }
+
+        /** See IPosable.givenTrivia */
+        protected /*@Nullable*/ String givenTrivia;
+        @Override
+        public /*@Nullable*/ String givenTrivia() { return givenTrivia; }
+        @Override
+        public void setGivenTrivia(/*@Nullable*/ String trivia) { givenTrivia = trivia; }
 
         /* Node equality is identity (#187), and these are final so that every node keeps it. Content equality
          * would need choices that differ by use: whether position, tokens and trivia count, whether |a| is a,
@@ -180,20 +194,20 @@ public class Pos implements IPos {
         public int lineBeginning(int pos) {
             int p = pos;
             char c;
-            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(p)) {
+            if (atOrAfterEnd(p)) {
                 // The end of input: its line begins after the last line terminator
                 p = chars().length();
                 while (p > 0 && (c=charAt(p-1)) != '\n' && c != '\r') --p;
                 return p;
             }
-            if (p >= chars().length()) p = chars().length()-1; // If the length is indeterminate, length() should be INT_MAX
             if (p > 0 && charAt(p) == '\n' && charAt(p-1) == '\r') --p;
             if (p >= 0 && (charAt(p) == '\n' || charAt(p) == '\r')) --p;
             while (p >= 0 && (c=charAt(p)) != '\n' && c != '\r') --p;
             return p+1;
         }
 
-        /** Whether pos is at or after the end of an unbounded input, whose end may not have been read yet */
+        /** Whether pos is at or after the end of the input (of an unbounded one, whose end may not have been read
+         *  yet, too) */
         private boolean atOrAfterEnd(int pos) {
             if (pos >= chars().length()) return true;
             try {
@@ -247,7 +261,7 @@ public class Pos implements IPos {
         @Override
         public int lineNumber(int pos) {
             // a position past the end (as an end-of-input error's span ends) is on the last line
-            if (chars() instanceof CharSequenceInfinite && atOrAfterEnd(pos)) pos = chars().length();
+            if (atOrAfterEnd(pos)) pos = chars().length();
             int line = 1;
             int i = 0;
             if (pos >= countedTo) {
@@ -266,6 +280,10 @@ public class Pos implements IPos {
             if (pos > 0 && charAt(pos-1) != '\r') {
                 countedTo = pos;
                 countedLine = line;
+            }
+            // the \n of a \r\n belongs, with the \r, to the line they end (#192)
+            if (pos > 0 && charAt(pos-1) == '\r' && !atOrAfterEnd(pos) && charAt(pos) == '\n') {
+                line--;
             }
             return line;
         }

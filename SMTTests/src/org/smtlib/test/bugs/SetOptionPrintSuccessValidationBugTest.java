@@ -16,8 +16,8 @@ import org.smtlib.solvers.Solver_bitwuzla;
 import org.smtlib.solvers.Solver_test;
 
 /**
- * Pins down issue #41's concrete, demonstrated gap: {@code C_set_option.checkOptionType()}
- * (parse-time) was the *only* place a bad {@code :print-success} value was ever rejected.
+ * Pins down issue #41's concrete, demonstrated gap: the parse-time check of C_set_option
+ * was the *only* place a bad {@code :print-success} value was ever rejected.
  * {@code smtConfig.commandFactory.set_option(key,value)} constructs a {@code C_set_option}
  * directly, bypassing that parse-time check -- and {@code AbstractSolver#set_option_impl()}
  * itself calls exactly that factory method -- yet both execute-time siblings had their own

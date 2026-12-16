@@ -150,7 +150,15 @@ public class GoldenTest extends ProtocolTestBase {
             initialize(null, capabilities);
         }
         switch (command) {
-            case "launch" -> launchServer(rest.isEmpty() ? new String[0] : rest.split("\\s+"));
+            case "launch" -> launchServer(rest.isEmpty() ? new String[0]
+                    : rest.replace("<dir>", script.getParentFile().getPath()).split("\\s+"));
+            case "changedOnDisk" -> {
+                // the client's file watcher reports that the real file f changed on disk
+                String[] w = rest.split("\\s+");
+                client.sendNotification("workspace/didChangeWatchedFiles",
+                        "{\"changes\":[{\"uri\":\"" + realUri(w[0]) + "\",\"type\":2}]}");
+                if (w[0].endsWith(".smt2")) printDiagnostics(w[0]);
+            }
             case "capabilities" -> capabilities = rest;
             case "configuration" -> configuration = rest;
             case "initialize" -> {

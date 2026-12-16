@@ -32,10 +32,12 @@ Usage: java org.smtlib.SMT [args] [file]
        --set-option "<keyword> <value>"
        --seed <int>
        --echo
-       --print
+       --print [pretty|all|comments|notrivia][,width=N][,indent=N]
        --abort
        --pipeline
        --no-pipeline
+       --typecheck
+       --no-typecheck
        --noshow
        --nosuccess [-q]
        --relax [-r]

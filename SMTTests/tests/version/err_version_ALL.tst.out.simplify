@@ -1,0 +1,2 @@
+success
+(error "Logic ALL requires SMT-LIB 2.5 but the configured version is older")

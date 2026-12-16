@@ -1,4 +1,0 @@
-success
-(error "line 3 column 20: invalied quantifier, list of sorted variables is empty")
-(error "line 4 column 20: invalied quantifier, list of sorted variables is empty")
-success

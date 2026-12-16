@@ -2,10 +2,12 @@ package org.smtlib.lsp;
 
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.SMT;
-import org.smtlib.sexpr.ScriptText;
+import org.smtlib.sexpr.ILexToken;
+import org.smtlib.sexpr.Lexer;
 
 import java.io.File;
 import java.util.ArrayDeque;
@@ -53,38 +55,35 @@ final class Completions {
     record Context(Deque<Open> open, String prefix) {}
 
     static Context context(SMT.Configuration config, String text, int offset) {
-        ScriptText st = ScriptText.of(config, text);
         Deque<Open> open = new ArrayDeque<>();
         String prefix = "";
-        for (ScriptText.Token t : st.tokens()) {
-            int s = t.start();
-            int e = s + t.text().length();
-            if (s >= offset) break;
-            if (e >= offset && t.kind() == ScriptText.Kind.ATOM) {
-                prefix = t.text().substring(0, offset - s);
+        for (ILexToken t : Lexer.tokens(config, text)) {
+            int s = t.pos().charStart();
+            int e = t.pos().charEnd();
+            if (s >= offset || t.isEOD()) break;
+            String txt = t.sourceText();
+            boolean atom = !t.isLP() && !t.isRP() && !t.isError();
+            if (e >= offset && atom) {
+                prefix = txt.substring(0, offset - s);
                 break;
             }
-            switch (t.kind()) {
-                case LP -> open.push(new Open());
-                case RP -> {
+            if (t.isLP()) {
+                open.push(new Open());
+            } else if (t.isRP()) {
+                if (!open.isEmpty()) {
+                    Open closed = open.pop();
                     if (!open.isEmpty()) {
-                        Open closed = open.pop();
-                        if (!open.isEmpty()) {
-                            Open parent = open.peek();
-                            parent.elements.add("(...)");
-                            parent.childHeads.add(closed.head);
-                            parent.childLists.add(closed.childHeads);
-                            parent.childElements.add(closed.elements);
-                        }
+                        Open parent = open.peek();
+                        parent.elements.add("(...)");
+                        parent.childHeads.add(closed.head);
+                        parent.childLists.add(closed.childHeads);
+                        parent.childElements.add(closed.elements);
                     }
                 }
-                default -> {
-                    if (!open.isEmpty()) {
-                        Open o = open.peek();
-                        if (o.elements.isEmpty()) o.head = t.text();
-                        o.elements.add(t.text());
-                    }
-                }
+            } else if (!open.isEmpty()) {
+                Open o = open.peek();
+                if (o.elements.isEmpty()) o.head = txt;
+                o.elements.add(txt);
             }
         }
         return new Context(open, prefix);
@@ -213,7 +212,7 @@ final class Completions {
                 case "match" -> index == 2 ? Role.CASES : Role.TERM;
                 case "as" -> index == 2 ? Role.SORT : Role.TERM;
                 case "!" -> index == 1 ? Role.TERM : Role.OTHER;
-                case "_" -> index == 0 ? Role.TERM : Role.OTHER;
+                case "_" -> Role.OTHER;   // an indexed identifier's symbol or index
                 default -> Role.TERM;
             };
             default -> Role.OTHER;
@@ -251,7 +250,7 @@ final class Completions {
         frames.push(new ArrayList<>());
         boolean global = false;
         for (ICommand cmd : doc.commands()) {
-            if (cmd.pos() == null || cmd.pos().charStart() >= offset) break;
+            if (!PositionUtils.positioned(cmd) || cmd.pos().charStart() >= offset) break;
             boolean inside = cmd.pos().charEnd() > offset;
             List<String[]> top = frames.peek();
             if (inside) {
@@ -268,10 +267,10 @@ final class Completions {
             if (cmd instanceof ICommand.Iset_option o && org.smtlib.Utils.GLOBAL_DECLARATIONS.equals(o.option().value())) {
                 global = o.value() != null && "true".equals(o.value().toString());
             } else if (cmd instanceof ICommand.Ipush push) {
-                int n = push.number() == null ? 1 : push.number().intValue();
+                int n = push.number().intValue();
                 if (!global) for (int i = 0; i < n; i++) frames.push(new ArrayList<>());
             } else if (cmd instanceof ICommand.Ipop pop) {
-                int n = pop.number() == null ? 1 : pop.number().intValue();
+                int n = pop.number().intValue();
                 if (!global) for (int i = 0; i < n && frames.size() > 1; i++) frames.pop();
             } else if (cmd instanceof ICommand.Ireset) {
                 frames.clear();
@@ -301,10 +300,9 @@ final class Completions {
 
     /** Adds the names a command declares to the frame: f(unction), c(onstructor), (se)l(ector), s(ort) */
     private static void declarations(ICommand cmd, org.smtlib.IPrinter p, List<String[]> frame) {
+        // declare-const is a declare-fun, and define-fun-rec a define-fun
         if (cmd instanceof ICommand.Ideclare_fun f) frame.add(new String[] {"f", p.toString(f.symbol())});
-        else if (cmd instanceof ICommand.Ideclare_const c) frame.add(new String[] {"f", p.toString(c.symbol())});
         else if (cmd instanceof ICommand.Idefine_fun f) frame.add(new String[] {"f", p.toString(f.symbol())});
-        else if (cmd instanceof ICommand.Idefine_fun_rec f) frame.add(new String[] {"f", p.toString(f.symbol())});
         else if (cmd instanceof ICommand.Idefine_funs_rec f) {
             for (var d : f.declarations()) frame.add(new String[] {"f", p.toString(d.symbol())});
         } else if (cmd instanceof ICommand.Ideclare_sort d) frame.add(new String[] {"s", p.toString(d.sortSymbol())});
@@ -353,6 +351,7 @@ final class Completions {
                 }
             }
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted();   // the jar the classes came from can be read
             ServerLog.serverLog("listing logics: " + e);
         }
         if (config.logicPath != null) {

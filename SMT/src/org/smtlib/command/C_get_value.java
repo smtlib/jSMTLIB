@@ -5,6 +5,7 @@
  */
 package org.smtlib.command;
 
+import org.smtlib.impl.Require;
 import java.io.IOException;
 
 import java.util.List;
@@ -34,8 +35,12 @@ public class C_get_value extends Command implements Iget_value {
     @Override
     public List<IExpr> exprs() { return terms; }
 
-    /** Constructs a command instance */
+    /** The error for a get-value with no terms, which the grammar forbids (#174) */
+    public static final String NO_TERMS = "A get-value command must have at least one term";
+
+    /** Constructs a command instance; throws IllegalArgumentException if terms is empty */
     public C_get_value(List<IExpr> terms) {
+        if (Require.elements(terms, "the terms").isEmpty()) throw new IllegalArgumentException(NO_TERMS);
         this.terms = terms;
     }
 

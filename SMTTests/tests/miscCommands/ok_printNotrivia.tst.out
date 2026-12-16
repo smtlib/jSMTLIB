@@ -1,0 +1,5 @@
+(set-logic QF_BV)
+(declare-const |a b| (_ BitVec 8))
+(assert (and (bvult |a b| #x0A) (bvugt |a b| #b00000001) (distinct |a b| #x05) (= (bvand |a b| #x01) #x01)))
+(assert (= |a b| #x03))
+(check-sat)

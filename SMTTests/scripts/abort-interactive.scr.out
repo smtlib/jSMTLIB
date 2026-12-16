@@ -52,6 +52,18 @@ success
 (error "The argument to a pop command is too large: 5 vs. a maximum of 0")
 success
 >  [exit 1]
+== execution error alone on its line: the next line is read
+success
+(error "The argument to a pop command is too large: 5 vs. a maximum of 0")
+success
+success
+>  [exit 1]
+== parse error alone on its line: the next line is read
+success
+(error "Expected a numeral here, instead of a symbol")
+success
+success
+>  [exit 1]
 == standard input as a file
 success
 success

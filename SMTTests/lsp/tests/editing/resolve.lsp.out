@@ -1,5 +1,5 @@
 > open resolve.smt2
-  4:1-4:2 error smtlib: Expected an identifier or reserved word here, not a eod
+  4:1-4:2 error smtlib: Expected an identifier or reserved word here, not the end of input
 > resolve resolve.smt2 3 15 -
   | *theory Ints*
   | 

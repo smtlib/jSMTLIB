@@ -1,10 +1,10 @@
 success
 success
 (error "The expression being named is not closed - this symbol is a variable: n")
-(error "Unknown predicate symbol g with argument types Bool")
+(error "Unknown function symbol g with argument types Bool")
 (error "Unknown constant symbol pn")
 (error "The expression being named is not closed - this symbol is a variable: n")
-(error "Unknown predicate symbol m1 with argument types Bool")
+(error "Unknown function symbol m1 with argument types Bool")
 (error "Unknown constant symbol b1")
 success
 success

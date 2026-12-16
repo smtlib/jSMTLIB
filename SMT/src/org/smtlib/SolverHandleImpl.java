@@ -7,6 +7,7 @@ package org.smtlib;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.smtlib.ICommand.*;
@@ -20,6 +21,8 @@ final class SolverHandleImpl implements SolverHandle {
     private final SessionImpl session;
     private final ISolver solver;
     private final SMT.Configuration config;
+    /** With --typecheck and a real solver, the test solver that checks each command first */
+    private final /*@Nullable*/ TypecheckShadow shadow;
     private final SolverInfo info;
     private volatile boolean cancelled = false;
     private volatile boolean closed = false;
@@ -35,6 +38,7 @@ final class SolverHandleImpl implements SolverHandle {
         this.solver = solver;
         this.config = config;
         this.info = info;
+        this.shadow = TypecheckShadow.forSolver(config, solver);
     }
 
     // Process
@@ -201,11 +205,22 @@ final class SolverHandleImpl implements SolverHandle {
         }
     }
 
+    /** Runs an operation on the adapter, as call does, unless the --typecheck shadow rejects it first */
+    private IResponse gated(Function<ISolver,IResponse> op) {
+        return call(() -> {
+            IResponse.IError refused = shadow == null ? null : shadow.gate(op);
+            return refused != null ? refused : op.apply(solver);
+        });
+    }
+
     // Commands
 
     @Override
     public IResponse execute(ICommand command) {
-        if (!(command instanceof Iexit)) return call(() -> solver.execute(command));
+        if (!(command instanceof Iexit)) return call(() -> {
+            IResponse.IError refused = shadow == null ? null : shadow.check(command);
+            return refused != null ? refused : solver.execute(command);
+        });
         doomed = descendants(solver);
         Process p = process(solver);
         IResponse r = call(() -> solver.execute(command));
@@ -220,11 +235,11 @@ final class SolverHandleImpl implements SolverHandle {
     public IResponse execute(ICommand.IScript script) {
         List<ICommand> commands = script.commands();
         if (commands == null || commands.stream().noneMatch(c -> c instanceof Iexit)) {
-            return call(() -> script.execute(solver));
+            return call(() -> script.execute(shadow == null ? solver : shadow.gating(solver)));
         }
         doomed = descendants(solver);
         Process p = process(solver);
-        IResponse r = call(() -> script.execute(solver));
+        IResponse r = call(() -> script.execute(shadow == null ? solver : shadow.gating(solver)));
         // The script stops at its first error, which may come before its exit
         boolean exitRan = solver instanceof AbstractSolver a && p != null ? a.solverProcess == null : !r.isError();
         if (exitRan && !cancelled && !finished) {
@@ -250,7 +265,7 @@ final class SolverHandleImpl implements SolverHandle {
                     break;
                 }
                 ICommand c = p.parseCommand();
-                if (c == null || p.commandHasError()) {
+                if (c == null || c instanceof ICommand.Ierror || p.commandHasError()) {
                     IResponse.IError e = p.lastError();
                     if (e == null) e = config.responseFactory.error("the command could not be parsed");
                     errors.add(e);
@@ -261,7 +276,7 @@ final class SolverHandleImpl implements SolverHandle {
                     }
                     continue;
                 }
-                List<IResponse> invalid = TypeChecker.validate(config, c);
+                List<IResponse> invalid = config.validates(solver) ? TypeChecker.validate(config, c) : List.of();
                 if (!invalid.isEmpty()) {
                     IResponse.IError e = (IResponse.IError) invalid.get(0);
                     errors.add(e);
@@ -297,35 +312,44 @@ final class SolverHandleImpl implements SolverHandle {
         return new RunResult(errors.isEmpty() ? 0 : 1, List.copyOf(executed), List.copyOf(errors), stopped, cancelled);
     }
 
-    @Override public IResponse reset() { return call(solver::reset); }
-    @Override public IResponse reset_assertions() { return call(solver::reset_assertions); }
+    @Override public IResponse reset() { return gated(ISolver::reset); }
+    @Override public IResponse reset_assertions() { return gated(ISolver::reset_assertions); }
     @Override public IResponse echo(IStringLiteral arg) { return call(() -> solver.echo(arg)); }
     @Override public void comment(String comment) { if (!(cancelled || closed || exited)) solver.comment(comment); }
-    @Override public IResponse set_logic(IPos pos, String logicName) { return call(() -> solver.set_logic(pos, logicName)); }
-    @Override public IResponse push(int number) { return call(() -> solver.push(number)); }
-    @Override public IResponse pop(int number) { return call(() -> solver.pop(number)); }
-    @Override public IResponse assertExpr(IExpr expr) { return call(() -> solver.assertExpr(expr)); }
+    @Override public IResponse set_logic(IPos pos, String logicName) { return gated(s -> s.set_logic(pos, logicName)); }
+    @Override public IResponse push(int number) { return gated(s -> s.push(number)); }
+    @Override public IResponse pop(int number) { return gated(s -> s.pop(number)); }
+    @Override public IResponse assertExpr(IExpr expr) { return gated(s -> s.assertExpr(expr)); }
     @Override public IResponse check_sat() { return call(solver::check_sat); }
-    @Override public IResponse check_sat_assuming(IExpr... exprs) { return call(() -> solver.check_sat_assuming(exprs)); }
-    @Override public IResponse declare_const(Ideclare_const cmd) { return call(() -> solver.declare_const(cmd)); }
-    @Override public IResponse declare_datatype(Ideclare_datatype cmd) { return call(() -> solver.declare_datatype(cmd)); }
-    @Override public IResponse declare_datatypes(Ideclare_datatypes cmd) { return call(() -> solver.declare_datatypes(cmd)); }
-    @Override public IResponse declare_fun(Ideclare_fun cmd) { return call(() -> solver.declare_fun(cmd)); }
-    @Override public IResponse declare_sort(Ideclare_sort cmd) { return call(() -> solver.declare_sort(cmd)); }
-    @Override public IResponse declare_sort_parameter(Ideclare_sort_parameter cmd) { return call(() -> solver.declare_sort_parameter(cmd)); }
-    @Override public IResponse define_const(Idefine_const cmd) { return call(() -> solver.define_const(cmd)); }
-    @Override public IResponse define_fun(Idefine_fun cmd) { return call(() -> solver.define_fun(cmd)); }
-    @Override public IResponse define_fun_rec(Idefine_fun_rec cmd) { return call(() -> solver.define_fun_rec(cmd)); }
-    @Override public IResponse define_funs_rec(Idefine_funs_rec cmd) { return call(() -> solver.define_funs_rec(cmd)); }
-    @Override public IResponse define_sort(Idefine_sort cmd) { return call(() -> solver.define_sort(cmd)); }
-    @Override public IResponse set_option(IKeyword option, IAttributeValue value) { return call(() -> solver.set_option(option, value)); }
+    @Override public IResponse check_sat_assuming(IExpr... exprs) { return call(() -> {
+        IResponse.IError refused = shadow == null ? null : shadow.literals(List.of(exprs));
+        return refused != null ? refused : solver.check_sat_assuming(exprs);
+    }); }
+    @Override public IResponse declare_const(Ideclare_const cmd) { return gated(s -> s.declare_const(cmd)); }
+    @Override public IResponse declare_datatype(Ideclare_datatype cmd) { return gated(s -> s.declare_datatype(cmd)); }
+    @Override public IResponse declare_datatypes(Ideclare_datatypes cmd) { return gated(s -> s.declare_datatypes(cmd)); }
+    @Override public IResponse declare_fun(Ideclare_fun cmd) { return gated(s -> s.declare_fun(cmd)); }
+    @Override public IResponse declare_sort(Ideclare_sort cmd) { return gated(s -> s.declare_sort(cmd)); }
+    @Override public IResponse declare_sort_parameter(Ideclare_sort_parameter cmd) { return gated(s -> s.declare_sort_parameter(cmd)); }
+    @Override public IResponse define_const(Idefine_const cmd) { return gated(s -> s.define_const(cmd)); }
+    @Override public IResponse define_fun(Idefine_fun cmd) { return gated(s -> s.define_fun(cmd)); }
+    @Override public IResponse define_fun_rec(Idefine_fun_rec cmd) { return gated(s -> s.define_fun_rec(cmd)); }
+    @Override public IResponse define_funs_rec(Idefine_funs_rec cmd) { return gated(s -> s.define_funs_rec(cmd)); }
+    @Override public IResponse define_sort(Idefine_sort cmd) { return gated(s -> s.define_sort(cmd)); }
+    @Override public IResponse set_option(IKeyword option, IAttributeValue value) { return call(() -> {
+        if (shadow != null && Utils.GLOBAL_DECLARATIONS.equals(option.value())) shadow.follow(s -> s.set_option(option, value));
+        return solver.set_option(option, value);
+    }); }
     @Override public IResponse set_info(IKeyword key, IAttributeValue value) { return call(() -> solver.set_info(key, value)); }
     @Override public IResponse get_assertions() { return call(solver::get_assertions); }
     @Override public IResponse get_proof() { return call(solver::get_proof); }
     @Override public IResponse get_model() { return call(solver::get_model); }
     @Override public IResponse get_unsat_assumptions() { return call(solver::get_unsat_assumptions); }
     @Override public IResponse get_unsat_core() { return call(solver::get_unsat_core); }
-    @Override public IResponse get_value(IExpr... terms) { return call(() -> solver.get_value(terms)); }
+    @Override public IResponse get_value(IExpr... terms) { return call(() -> {
+        IResponse.IError refused = shadow == null ? null : shadow.terms(List.of(terms));
+        return refused != null ? refused : solver.get_value(terms);
+    }); }
     @Override public IResponse get_assignment() { return call(solver::get_assignment); }
     @Override public IResponse get_option(IKeyword option) { return call(() -> solver.get_option(option)); }
     @Override public IResponse get_info(IKeyword option) { return call(() -> solver.get_info(option)); }

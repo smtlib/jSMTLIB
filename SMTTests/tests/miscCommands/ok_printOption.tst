@@ -1,6 +1,6 @@
 ; OPTIONS: --print
-; --print parses and type-checks each command, with no solver process, and prints it with the default
-; printer in place of its response (#205 item 46)
+; --print parses and type-checks each command, with no solver process, and prints it in place of its
+; response, canonically by default (#205 item 46, #92)
 (set-option :produce-models    true)
 (set-logic   QF_UFLIA)
 (declare-fun  f ( Int Int ) Int)

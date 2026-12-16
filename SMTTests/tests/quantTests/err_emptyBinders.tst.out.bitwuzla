@@ -1,5 +1,5 @@
 (error "Unexpected (non-SMT-LIB) response from bitwuzla: [error] <stdin>:2:12: unsupported logic 'AUFLIA'
 ")
-(error "The solver process has exited")
-(error "The solver process has exited")
-(error "The solver process has exited")
+(error "At least one variable must be bound by forall")
+(error "At least one variable must be bound by exists")
+(error "At least one variable must be bound by let")

@@ -12,7 +12,6 @@ import org.smtlib.IPos;
 import org.smtlib.IResponse;
 import org.smtlib.ISource;
 import org.smtlib.SMT;
-import org.smtlib.IParser.ParserException;
 
 /** Tests parsing invalid expressions, without invoking solvers */
 public class ParseExpressionErrors {
@@ -34,14 +33,8 @@ public class ParseExpressionErrors {
         config.log.addListener(listener);
         ISource source = config.smtFactory.createSource(input,null);
         IParser p = new org.smtlib.sexpr.Parser(config,source);
-        IExpr e = null;
-        try {
-            e = p.parseExpr();
-        } catch (ParserException ex) {
-            // Reported here, at the top level, as parseCommand() does; the lexer reports
-            // nothing itself (#148).
-            if (ex.getMessage() != null) config.log.logError(config.responseFactory.error(ex.pos(),ex.getMessage()));
-        }
+        // The entry point reports the error itself, once (#207); the lexer reports nothing (#148)
+        IExpr e = p.parseExpr();
         Assert.assertTrue("Response was not an error",listener.msgs.get(0) instanceof IResponse.IError);
         // Fails loudly rather than silently checking only the first of several errors, the
         // way this used to; no expression-level input currently produces more than one, but
@@ -63,14 +56,8 @@ public class ParseExpressionErrors {
         config.log.addListener(listener);
         ISource source = config.smtFactory.createSource(input,null);
         IParser p = new org.smtlib.sexpr.Parser(config,source);
-        IAttributeValue e = null;
-        try {
-            e = p.parseAttributeValue();
-        } catch (ParserException ex) {
-            // Reported here, at the top level, as parseCommand() does; the lexer reports
-            // nothing itself (#148).
-            if (ex.getMessage() != null) config.log.logError(config.responseFactory.error(ex.pos(),ex.getMessage()));
-        }
+        // The entry point reports the error itself, once (#207); the lexer reports nothing (#148)
+        IAttributeValue e = p.parseAttributeValue();
         StringWriter sw = new StringWriter();
         if (e != null) org.smtlib.sexpr.Printer.write(config,sw,e);
         for (IResponse r : listener.msgs) sw.append(config.defaultPrinter.toString(r));

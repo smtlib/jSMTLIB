@@ -32,12 +32,6 @@ public final class Checker {
     /** The diagnostics for the text, and the index of its symbols */
     public record Checked(List<Diagnostic> diagnostics, SymbolIndex index) {}
 
-    /** The diagnostics for the given text, checked with the given jSMTLIB arguments */
-    public static List<Diagnostic> check(String uri, String text, List<String> args)
-            throws ServerConfiguration.ConfigurationException {
-        return checkAndIndex(uri, text, args).diagnostics();
-    }
-
     /** The diagnostics for the given text, checked with the given jSMTLIB arguments, and its symbols */
     public static Checked checkAndIndex(String uri, String text, List<String> args)
             throws ServerConfiguration.ConfigurationException {
@@ -49,19 +43,22 @@ public final class Checker {
         c.executable = null;
         c.abort = false;
         c.pipeline = false;
-        c.print = false;
+        c.print = null;
         c.echo = false;
         c.verbose = 0;
+        // a failed declaration is read from the nodes its ErrorCommand keeps (FailedDeclarations)
+        c.sourceTokens = true;
         c.text = text;
         c.files = new ArrayList<>(List.of(uri));
         try {
             smt.exec();
         } catch (RuntimeException | StackOverflowError e) {
+            Utils.jacocoNeverExecuted();   // checking reports problems as diagnostics; it throws nothing
             ServerLog.serverLog("internal error checking " + uri + ": " + e);
             collector.add("jSMTLIB internal error while checking: " + e, DiagnosticSeverity.Error, null);
         }
         SymbolIndex index = smt.checker == null || smt.checker.index == null ? SymbolIndex.empty() : smt.checker.index;
-        if (smt.checker != null) index.addTheorySymbols(smt.checker.symTable);
+        if (smt.checker != null) index.addTheorySymbols(smt.checker.symbolTable());
         return new Checked(collector.diagnostics, index);
     }
 
@@ -74,10 +71,16 @@ public final class Checker {
             checker = new CheckingSolver(config);
             IResponse r = checker.start();
             if (r.isError()) {
+                Utils.jacocoNeverExecuted();   // the test solver always starts
                 error(solvername + " failed to start: " + ((IResponse.IError) r).errorMsg());
                 return null;
             }
             return checker;
+        }
+
+        @Override
+        protected void commandFailed(ICommand failed) {
+            if (checker != null) checker.declareHeader(failed);
         }
     }
 
@@ -98,7 +101,9 @@ public final class Checker {
             current = cmd;
             try {
                 IResponse r = super.execute(cmd);
-                if (cmd.pos() != null) {
+                if (r.isError()) {
+                    declareHeader(cmd);
+                } else if (cmd.pos() != null) {
                     if (index == null) index = new SymbolIndex(cmd.pos().source());
                     index.add(cmd);
                 }
@@ -108,8 +113,19 @@ public final class Checker {
             }
         }
 
+        /** A failed declaration declares as much of it as is understood (#262) */
+        void declareHeader(ICommand failed) {
+            for (ICommand declared : FailedDeclarations.declare(this, isGlobal(), failed)) {
+                if (failed.pos() != null) {
+                    if (index == null) index = new SymbolIndex(failed.pos().source());
+                    index.add(declared);
+                }
+            }
+        }
+
         @Override
         public IResponse set_option(IKeyword key, IAttributeValue value) {
+            Utils.requireOptionValue(key, value);
             String option = key.value();
             if (Utils.REGULAR_OUTPUT_CHANNEL.equals(option) || Utils.DIAGNOSTIC_OUTPUT_CHANNEL.equals(option)) {
                 return smtConfig.responseFactory.success();
@@ -141,6 +157,7 @@ public final class Checker {
 
         @Override
         public void logError(String msg) {
+            Utils.jacocoNeverExecuted();   // only reading a file logs a bare message, and the text is given
             add(msg, DiagnosticSeverity.Error, null);
         }
 

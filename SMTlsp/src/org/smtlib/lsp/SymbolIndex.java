@@ -2,6 +2,7 @@ package org.smtlib.lsp;
 
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.IPrinter;
@@ -77,16 +78,16 @@ public final class SymbolIndex {
     /** Records the identifiers of a command that has just been checked */
     void add(ICommand cmd) {
         if (source == null) return;
+        // declare-const is a declare-fun, and define-fun-rec a define-fun
         if (cmd instanceof ICommand.Ideclare_fun f) {
             site(f.symbol(), f.argSorts().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
             List<org.smtlib.ISort> args = f.argSorts();
             signature(f.symbol(), args, f.resultSort());
             for (org.smtlib.ISort a : args) sort(a);
             sort(f.resultSort());
-        } else if (cmd instanceof ICommand.Ideclare_const c) {
-            site(c.symbol(), Kind.CONSTANT, c.resultSort());
-            sort(c.resultSort());
         } else if (cmd instanceof ICommand.Ideclare_sort d) {
+            site(d.sortSymbol(), Kind.TYPE);
+        } else if (cmd instanceof ICommand.Ideclare_sort_parameter d) {
             site(d.sortSymbol(), Kind.TYPE);
         } else if (cmd instanceof ICommand.Idefine_sort d) {
             site(d.sortSymbol(), Kind.TYPE);
@@ -109,17 +110,19 @@ public final class SymbolIndex {
             signature(f.symbol(), args, f.resultSort());
             sort(f.resultSort());
             walk(f.expression());
-        } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
-            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
-            List<org.smtlib.ISort> args = new ArrayList<>();
-            for (IExpr.IDeclaration d : f.parameters()) {
-                site(d.parameter(), Kind.VARIABLE, d.sort());
-                args.add(d.sort());
+        } else if (cmd instanceof ICommand.Idefine_funs_rec f) {
+            for (IExpr.IFunctionDeclaration d : f.declarations()) {
+                site(d.symbol(), d.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, d.sort());
+                List<org.smtlib.ISort> args = new ArrayList<>();
+                for (IExpr.IDeclaration p : d.parameters()) {
+                    site(p.parameter(), Kind.VARIABLE, p.sort());
+                    args.add(p.sort());
+                    sort(p.sort());
+                }
+                signature(d.symbol(), args, d.sort());
                 sort(d.sort());
             }
-            signature(f.symbol(), args, f.resultSort());
-            sort(f.resultSort());
-            walk(f.expression());
+            for (IExpr body : f.bodies()) walk(body);
         } else if (cmd instanceof ICommand.Iassert a) {
             walk(a.expr());
         } else if (cmd instanceof ICommand.Icheck_sat_assuming c) {
@@ -310,6 +313,7 @@ public final class SymbolIndex {
                 }
             });
         } catch (IVisitor.VisitorException ex) {
+            Utils.jacocoNeverExecuted();   // the visitor throws nothing
             ServerLog.serverLog("indexing symbols: " + ex);
         }
     }

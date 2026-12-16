@@ -49,14 +49,26 @@ public class SourcePrinterFallbackTests {
                 sf.createFcnSort(new ISort[] { intSort }, boolSort),
                 f.logic(f.symbol("L"), List.of(attr)), f.theory(f.symbol("Th"), List.of(attr)),
                 rf.success(), rf.error("msg"), rf.get_info_response(attr),
-                rf.get_proof_response(new Sexpr.Seq(List.<org.smtlib.sexpr.ISexpr>of(new Sexpr.Token<>("a"), new Sexpr.Token<>("b")))),
+                rf.get_proof_response(new Sexpr.Seq(List.<org.smtlib.sexpr.ISexpr>of(f.symbol("a"), f.symbol("b")))),
                 rf.get_value_response(List.of(rf.pair(x, f.numeral(3)))),
                 rf.get_assignment_response(List.of(rf.pair(p, true))),
                 rf.get_unsat_assumptions_response(List.of(p)),
                 rf.get_unsat_core_response(List.of(p)),
                 rf.get_assertions_response(List.of(x)),
-                new Sexpr.Token<>("hello"), script, new C_exec(script)));
+                script, new C_exec(script)));
         for (INode n : nodes) check(n);
+    }
+
+    /** A code-built tree is laid out as parsed text is (#229) */
+    @Test
+    public void codeBuiltTreeIsLaidOut() throws Exception {
+        IExpr conj = f.fcn(f.symbol("and"), f.symbol("alpha"), f.symbol("beta"), f.symbol("gamma"), f.symbol("delta"));
+        ICommand c = new org.smtlib.command.C_assert(f.fcn(f.symbol("=>"), conj, f.symbol("epsilon")));
+        String text = "(assert (=> (and alpha beta gamma delta) epsilon))";
+        Assert.assertEquals(text, SourcePrinter.write(config, c, SourcePrinter.Trivia.NOTRIVIA, 0));
+        String laidOut = SourcePrinter.write(config, c, SourcePrinter.Trivia.NOTRIVIA, 30);
+        Assert.assertTrue(laidOut, laidOut.contains("\n"));
+        Assert.assertEquals(SourcePrinter.format(config, text, SourcePrinter.Trivia.NOTRIVIA, 30, 2), laidOut + "\n");
     }
 
     /** A response that is not IPosable reaches Printer's fallback, which reports it */
@@ -67,8 +79,23 @@ public class SourcePrinterFallbackTests {
             @Override public boolean isError() { return false; }
             @Override public <T> T accept(IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
         };
-        Assert.assertTrue(SourcePrinter.write(config, r).startsWith("<<ERROR: Undelegated IResponse"));
+        Assert.assertTrue(SourcePrinter.write(config, r).startsWith("(:error \"Undelegated IResponse"));
         check(r);
+    }
+
+    /** A command with no specific visit method that does not extend Command has no printed
+     *  form; Printer's fallback reports it (#79) */
+    @Test
+    public void commandNotExtendingCommandIsReportedByBoth() {
+        ICommand c = new ICommand() {
+            @Override public String commandName() { return "foreign"; }
+            @Override public org.smtlib.IPos pos() { return null; }
+            @Override public void setPos(org.smtlib.IPos p) {}
+            @Override public IResponse execute(org.smtlib.ISolver solver) { return rf.success(); }
+            @Override public <T> T accept(IVisitor<T> v) throws IVisitor.VisitorException { return v.visit(this); }
+        };
+        Assert.assertTrue(Printer.write(config, c), Printer.write(config, c).startsWith("(:error \"No printed form for "));
+        check(c);
     }
 
     /** A parsed leaf whose position is gone, or has no source, prints as Printer prints it */
@@ -85,6 +112,7 @@ public class SourcePrinterFallbackTests {
 
     @Test
     public void newPrinterAndToStringPrintSource() throws Exception {
+        config.sourceTokens = true;
         SourceTokens.Parsed parsed = SourceTokens.parse(config, "(assert  (and x  y))");
         ICommand c = parsed.commands().get(0);
         SourcePrinter sp = new SourcePrinter(config, new StringWriter());

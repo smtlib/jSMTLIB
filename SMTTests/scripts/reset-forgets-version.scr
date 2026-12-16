@@ -1,0 +1,15 @@
+##EXITCODE 1
+# (reset) forgets a script's :smt-lib-version: after it only the command-line settings hold,
+# and a new version may come only from the first command after the reset (#207).
+# A script, not a .tst: the version is jSMTLIB's own state, so the test solver suffices.
+# Expected: define-const (SMT-LIB 2.7) is accepted after the plain reset in a.smt2, and rejected
+# in b.smt2, whose first command after the reset sets 2.6.
+_tmpdir=$(mktemp -d)
+trap 'rm -rf "$_tmpdir"' EXIT
+cd "$_tmpdir" || exit 1
+printf '(set-info :smt-lib-version 2.6)\n(reset)\n(set-logic QF_UF)\n(define-const c Bool true)\n' > a.smt2
+printf '(set-info :smt-lib-version 2.7)\n(reset)\n(set-info :smt-lib-version 2.6)\n(set-logic QF_UF)\n(define-const c Bool true)\n' > b.smt2
+echo "== version from the script, forgotten at reset"
+$SMT_CMD --solver test a.smt2
+echo "== version from the first command after the reset"
+$SMT_CMD --solver test b.smt2 2>&1

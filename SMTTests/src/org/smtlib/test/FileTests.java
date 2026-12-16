@@ -2,6 +2,7 @@ package org.smtlib.test;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -145,6 +146,12 @@ public class FileTests extends LogicTests {
         // be test plumbing wearing a flag's clothing.
         smt.smtConfig.testing = true;
 
+        // The solver's transcript goes to one file, cleared for each test and kept (in
+        // solver-logs/) only if the test fails (#161). No CLI flag sets the log file.
+        SOLVER_LOGS.mkdirs();
+        CURRENT_LOG.delete();
+        smt.smtConfig.logfile = CURRENT_LOG.getPath();
+
         // Built as a real command-line argument vector and run through the actual
         // SMT.exec(String[]) / processCommandLine() parser -- every .tst test now exercises
         // the same entry point and flag-parsing a genuine CLI invocation would, not a
@@ -186,7 +193,28 @@ public class FileTests extends LogicTests {
         } catch (AssertionError e) {
             if (failure == null) failure = e;
         }
-        if (failure != null) throw failure;
+        File kept = keptLog();
+        if (failure == null) {
+            kept.delete();
+            return;
+        }
+        if (CURRENT_LOG.exists()) {
+            kept.getParentFile().mkdirs();
+            try {
+                Files.copy(CURRENT_LOG.toPath(), kept.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException ignored) {}
+        }
+        throw failure;
+    }
+
+    /** solver-logs/, beside tests/: the current test's solver transcript and those of failed tests */
+    private static final File SOLVER_LOGS = new File(findTestsFolder().getParentFile(), "solver-logs");
+    private static final File CURRENT_LOG = new File(SOLVER_LOGS, "current.log");
+
+    /** Where a failed test's transcript is kept: its path under tests/, plus the solver name */
+    private File keptLog() {
+        String rel = findTestsFolder().toPath().relativize(tstFile.getAbsoluteFile().toPath()).toString();
+        return new File(SOLVER_LOGS, rel + "." + solvername + ".log");
     }
 
     /** A leading "; OPTIONS: &lt;flags&gt;" line (an ordinary SMT-LIB comment, so the parser
@@ -310,22 +338,14 @@ public class FileTests extends LogicTests {
 
     /** The golden for ext (.out or .err): for the resolved name of a bare solver name (see
      *  resolvedName), then the solver name, then its family, the first of N.&lt;platform-arch&gt;.bad,
-     *  .lenient, N.&lt;platform-arch&gt;, N.&lt;platform&gt;.bad, .lenient, N.&lt;platform&gt;, N, N.bad,
-     *  N.lenient; then the plain .&lt;platform-arch&gt;, .&lt;platform&gt; and the bare file; or null */
+     *  .lenient, N.&lt;platform-arch&gt;, N.&lt;platform&gt;.bad, .lenient, N.&lt;platform&gt;, N.bad,
+     *  N.lenient, N; then the plain .&lt;platform-arch&gt;, .&lt;platform&gt; and the bare file; or null */
     private File findGoldenFile(String ext) {
         String base = tstFile.getAbsolutePath();
         String family = family(solvername);
-        // At the two platform-specific tiers, .bad is checked *before* the plain file --
-        // unlike the bare-solvername tier below it, where plain is deliberately checked
-        // before .bad (see feedback_family_golden_represents_newest /
-        // feedback_test_solver_default_golden_restructuring in memory: the bare file is
-        // the trusted, promoted golden there, with .bad only a last-resort fallback). At
-        // the platform tier there is no such promoted/default file to defer to -- a
-        // platform-specific .bad documents a real, solver-own bug specific to that
-        // platform's binary (e.g. a Windows-only miscompiled sort width), and should not
-        // be silently shadowed by a same-tier plain file that isn't expected to coexist
-        // with it for the same test/solver/platform anyway.
-        // A .lenient golden (the solver's only non-conformance is accepting a construct the
+        // At every tier a .bad or .lenient golden is checked before the plain one of the same name: a
+        // golden that records a solver's non-conformance is never shadowed by a plain golden of the same
+        // name. A .lenient golden (the solver's only non-conformance is accepting a construct the
         // standard does not include) is looked up exactly where .bad is.
         List<String> candidates = new ArrayList<String>();
         String resolved = resolvedName(solvername);
@@ -351,9 +371,9 @@ public class FileTests extends LogicTests {
             prefix + "." + PLATFORM + ".bad",
             prefix + "." + PLATFORM + ".lenient",
             prefix + "." + PLATFORM,
-            prefix,
             prefix + ".bad",
-            prefix + ".lenient"
+            prefix + ".lenient",
+            prefix
         ));
     }
 

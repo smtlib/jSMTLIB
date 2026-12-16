@@ -1,0 +1,2 @@
+success
+(error "The logic must be set before a define-const command is issued")

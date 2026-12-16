@@ -281,7 +281,7 @@ jSMTLIB's own type checker" above.
 | Class | Covers |
 |---|---|
 | **UnitTests** | `Log` listener add/remove/clear lifecycle; `Utils.quote`/`Utils.unescape` string-escaping rules (V2.0 vs V2.5), called directly as Java methods. |
-| **PrinterCoverageTest** | Directly constructs internal objects that can never arise from parsing SMT-LIB text (`ISort.IFamily`/`IAbbreviation`/`IFcnSort`, structured `IResponse` subtypes built via factory calls, `Sexpr.Token`/`Expr`) and checks their `toString()`. |
+| **PrinterCoverageTest** | Directly constructs internal objects that can never arise from parsing SMT-LIB text (`ISort.IFamily`/`IAbbreviation`/`IFcnSort`, structured `IResponse` subtypes built via factory calls, API-built `Sexpr.Seq`) and checks their `toString()`. |
 | **LogicsCoverageTest** | Infrastructure self-check: every logic `SMT/logics/*.smt2` ships (searched recursively, but deliberately excluding the `V2.0/` subfolder — those logics have no `tests/logics/` coverage yet, a known, self-acknowledged gap) must have matching `(set-logic ...)` coverage somewhere under `tests/logics/` (including its per-logic subfolders). |
 
 ### Infrastructure / base classes (no `@Test` methods, not run directly)
@@ -304,8 +304,8 @@ foo.tst.out.<name>.<platform-arch>.bad, .lenient
 foo.tst.out.<name>.<platform-arch>
 foo.tst.out.<name>.<platform>.bad, .lenient
 foo.tst.out.<name>.<platform>
-foo.tst.out.<name>
 foo.tst.out.<name>.bad, .lenient
+foo.tst.out.<name>
     ... for <name> = the exact solver name (e.g. z3-4.16.0), then its family (z3)
 foo.tst.out.<platform-arch>
 foo.tst.out.<platform>
@@ -329,8 +329,7 @@ itself. Rules of thumb:
 - A trailing `.bad` variant (e.g. `foo.tst.out.z3-4.3.bad`) documents solver
   output that is genuinely non-conforming (not just differently-worded) --
   e.g. a claimed success that silently didn't take effect. `findGoldenFile`
-  consults it in the order above (before the same name's platform file, after
-  its plain one), so the test still passes deterministically against the
+  consults it in the order above (before the plain file of the same name), so the test still passes deterministically against the
   known-bad output instead of failing every run; promote real conforming
   output to a normal golden instead of `.bad`.
 - A trailing `.lenient` variant, looked up exactly where `.bad` is, records a

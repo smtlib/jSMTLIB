@@ -101,11 +101,12 @@ public class DocumentSymbolProvider {
     }
 
     private static DocumentSymbol toSymbol(ICommand cmd, ISource source) {
-        if (cmd instanceof ICommand.Ideclare_fun f) {
-            return symbol(f.symbol().value(), SymbolKind.Function, posOf(cmd), source);
-        }
+        // before declare-fun: a declare-const is a declare-fun
         if (cmd instanceof ICommand.Ideclare_const c) {
             return symbol(c.symbol().value(), SymbolKind.Constant, posOf(cmd), source);
+        }
+        if (cmd instanceof ICommand.Ideclare_fun f) {
+            return symbol(f.symbol().value(), SymbolKind.Function, posOf(cmd), source);
         }
         if (cmd instanceof ICommand.Ideclare_sort s) {
             return symbol(s.sortSymbol().value(), SymbolKind.Class, posOf(cmd), source);

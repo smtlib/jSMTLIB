@@ -1,0 +1,8 @@
+)  ; stray
+^
+(declare-fun f (Int) Int 5)   ; extra
+                         ^
+(assert (> y 0))
+           ^
+(check-sat
+^

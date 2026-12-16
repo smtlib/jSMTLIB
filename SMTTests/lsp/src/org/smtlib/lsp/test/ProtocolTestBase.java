@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 
 /**
@@ -72,6 +73,9 @@ public abstract class ProtocolTestBase {
             }
             assertEquals("protocol violations on the server's stdout; server stderr:\n" + stderr(),
                     List.of(), client.violations());
+            // code marked with Utils.jacocoNeverExecuted() ran in the server: a mark (or the code) is wrong
+            assertFalse("code marked as never executed ran; server stderr:\n" + stderr(),
+                    stderr().contains("Utils.jacocoNeverExecuted is unexpectedly called"));
         } finally {
             client.stop();
             server.destroyForcibly();
@@ -89,11 +93,32 @@ public abstract class ProtocolTestBase {
         assertNotNull("system property lsp.server.classpath must be set", cp);
         List<String> cmd = new ArrayList<>();
         cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+        String agent = coverageAgent();
+        if (agent != null) cmd.add(agent);
         cmd.add("-cp");
         cmd.add(cp);
         cmd.add("org.smtlib.lsp.ServerLauncher");
         cmd.addAll(List.of(args));
         return cmd;
+    }
+
+    /** With coverage on (the Makefile sets lsp.server.javaagent from SMTTests/setup-coverage), the JaCoCo agent
+     *  option for the server's JVM, else null. Per test (COV_BY_TEST_DIR set), its @COV_TEST@ becomes the current
+     *  test's file stem, which PerTestCoverageListener writes to .current-test, so the server's coverage goes to
+     *  that test's .exec file, as runscript does for the main suite's child JVMs. */
+    static /*@Nullable*/ String coverageAgent() {
+        String agent = System.getProperty("lsp.server.javaagent");
+        if (agent == null || agent.isBlank()) return null;
+        String byTestDir = System.getenv("COV_BY_TEST_DIR");
+        if (byTestDir != null && agent.contains("@COV_TEST@")) {
+            try {
+                String stem = java.nio.file.Files.readString(new File(byTestDir, ".current-test").toPath()).trim();
+                agent = agent.replace("@COV_TEST@", stem);
+            } catch (IOException e) {
+                throw new IllegalStateException("per-test coverage: cannot read " + byTestDir + "/.current-test", e);
+            }
+        }
+        return agent;
     }
 
     /** Launches the server process with the given arguments, without initializing it */

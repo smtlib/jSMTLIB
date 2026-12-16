@@ -1,0 +1,20 @@
+> open lineEndsCrlf.smt2
+  (no diagnostics)
+> selection lineEndsCrlf.smt2 3 12
+  3:12-3:13
+  3:9-3:16
+  3:1-3:17
+> complete lineEndsCrlf.smt2 3 13
+  a abs and
+> open lineEndsCr.smt2
+  (no diagnostics)
+> selection lineEndsCr.smt2 3 12
+  3:12-3:13
+  3:9-3:16
+  3:1-3:17
+> complete lineEndsCr.smt2 3 13
+  a abs and
+> complete lineEndsCr.smt2 3 60
+  (none)
+> selection lineEndsCr.smt2 7 1
+  7:1-7:1

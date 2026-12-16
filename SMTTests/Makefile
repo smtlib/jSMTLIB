@@ -120,7 +120,7 @@ clean:
 	rm -f bin/org/smtlib/test/UnitTests.class bin/org/smtlib/test/UnitTests\$$*.class
 	rm -f reports/*.md
 	rm -rf time-solvers-logs
-	rm -rf junit-logs
+	rm -rf junit-logs solver-logs
 
 ## Regenerate the solver capability/options/logics reports (SMTTests/reports/*.md)
 ## by probing every discovered solver binary directly. Slow (the ALL-logic
@@ -138,9 +138,12 @@ build:
 ## FileTests and the pure JUnit classes are instrumented via the agent on the
 ## main JVM; ScriptTests' spawned SMT processes are instrumented because
 ## runjunits sources setup-coverage before setup, so SMT_CMD carries the agent.
-## All coverage is written to cov/junits.exec.
+## All coverage is written to cov/junits.exec. Then the language server's tests (lsp/, see
+## runlsptests) run with the server JVMs they start instrumented: cov/lsp.exec, and the server's
+## classes in cov/lsp-classes. The target fails if either run does.
 cov-test:
-	COV_CLASSES=$(COV_CLASSES) COV= bash ./runjunits
+	COV_CLASSES=$(COV_CLASSES) COV= bash ./runjunits; status=$$?; \
+	COV= bash ./runlsptests || { [ $$status -ne 0 ] || status=1; }; exit $$status
 
 ## Like cov-test, but split by test case: each JUnit test's coverage (including that of any
 ## child JVM it spawns) goes to its own cov/by-test/<TestClass>.<method>.exec, with
@@ -150,11 +153,13 @@ cov-test:
 ## PerTestCoverageListener.java and setup-coverage for the mechanism. cov-test and
 ## cov/junits.exec are untouched. The directory is cleared first: per-test files are
 ## appended to during a run, so stale ones from an earlier run would silently mix in.
-## The analysis (cov-analyze-by-test) then runs on the result, even if some tests failed;
-## the target still fails if the tests did.
+## The language server's tests follow (runlsptests), one class at a time, each test with its own
+## file and index row, as for the main suite. The analysis (cov-analyze-by-test) then runs on the
+## result, even if some tests failed; the target still fails if the tests did.
 cov-test-by-test:
 	rm -rf cov/by-test
 	COV_CLASSES=$(COV_CLASSES) COV= COV_BY_TEST= bash ./runjunits; status=$$?; \
+	COV= COV_BY_TEST= bash ./runlsptests || { [ $$status -ne 0 ] || status=1; }; \
 	$(MAKE) cov-analyze-by-test COV_CLASSES=$(COV_CLASSES); exit $$status
 
 ## coverage-analyzer (~/projects/jacoco/coverage-analyzer): finds tests that add nothing to
@@ -180,7 +185,8 @@ COV_ANALYZER_CP := $(subst $(COV_SPACE),$(COV_CP_SEP),$(patsubst %,jacoco/lib/%.
 ## different external solver, so the analysis is about test cases, not solver runs. ($$ is a
 ## literal $ in make.) Override to analyze differently, e.g.
 ##   make cov-analyze-by-test COV_ANALYZER_ARGS="--include 'org.smtlib.**' --granularity line"
-COV_ANALYZER_ARGS ?= --include 'org.smtlib.**' --exclude 'org.smtlib.test.**' --exclude-status SKIP \
+COV_ANALYZER_ARGS ?= --include 'org.smtlib.**' --exclude 'org.smtlib.test.**' --exclude 'org.smtlib.lsp.test.**' \
+	--exclude-status SKIP \
 	--variants '^((?:checkFile|testLogic)\[)"[^"]*",(.*)$$'
 
 ## Analyze the data from the last cov-test-by-test run (without re-running the tests):
@@ -189,7 +195,7 @@ COV_ANALYZER_ARGS ?= --include 'org.smtlib.**' --exclude 'org.smtlib.test.**' --
 ## and FileTests' display names carry, from the test names in the report.
 cov-analyze-by-test:
 	set -o pipefail; java -cp "$(COV_ANALYZER_CP)" com.sigillogic.coverage.analyzer.Main \
-		--index cov/by-test/index.tsv --classfiles $(COV_CLASSES) --strip "$(CURDIR)/" \
+		--index cov/by-test/index.tsv --classfiles $(COV_CLASSES) $(LSP_COV_CLASSFILES) --strip "$(CURDIR)/" \
 		$(COV_ANALYZER_ARGS) --out cov/by-test-report | tee cov/by-test-report.txt
 
 ## Merge every per-test file back into one data set and report it, exactly like
@@ -206,9 +212,9 @@ cov-report-by-test: cov/report-classes
 	java -jar jacoco/lib/jacococli.jar merge --quiet $$parts/part-* --destfile $$parts/merged.exec && \
 	mv -f $$parts/merged.exec cov/by-test-merged.exec
 	java -jar jacoco/lib/jacococli.jar report cov/by-test-merged.exec \
-		--classfiles $(COV_CLASSES) \
+		--classfiles $(COV_CLASSES) $(LSP_COV_CLASSFILES) \
 		--classfiles cov/report-classes \
-		--sourcefiles ../SMT/src \
+		--sourcefiles ../SMT/src $(LSP_COV_SOURCEFILES) \
 		--sourcefiles src \
 		--html cov/html-by-test \
 		--xml cov/coverage-by-test.xml
@@ -228,7 +234,7 @@ CI_BY_TEST_JAR ?= $(CI_BY_TEST_DIR)/jar/jSMTLIB.jar
 cov-analyze-ci-by-test:
 	bash ./cov-combine-by-test $(CI_BY_TEST_DIR)
 	set -o pipefail; java -cp "$(COV_ANALYZER_CP)" com.sigillogic.coverage.analyzer.Main \
-		--index $(CI_BY_TEST_DIR)/index.tsv --classfiles $(CI_BY_TEST_JAR) \
+		--index $(CI_BY_TEST_DIR)/index.tsv --classfiles $(CI_BY_TEST_JAR) $(CI_LSP_COV_CLASSFILES) \
 		$(COV_ANALYZER_ARGS) --out $(CI_BY_TEST_DIR)/report | tee $(CI_BY_TEST_DIR)/report.txt
 	for d in $(CI_BY_TEST_DIR)/coverage-*/cov/by-test; do \
 		parts=$$(mktemp -d) && \
@@ -243,10 +249,17 @@ cov-analyze-ci-by-test:
 		--destfile $$parts/merged.exec && \
 	mv -f $$parts/merged.exec $(CI_BY_TEST_DIR)/merged.exec
 	java -jar jacoco/lib/jacococli.jar report $(CI_BY_TEST_DIR)/merged.exec \
-		--classfiles $(CI_BY_TEST_JAR) \
-		--sourcefiles ../SMT/src \
+		--classfiles $(CI_BY_TEST_JAR) $(CI_LSP_COV_CLASSFILES) \
+		--sourcefiles ../SMT/src $(LSP_COV_SOURCEFILES) \
 		--html $(CI_BY_TEST_DIR)/html \
 		--xml $(CI_BY_TEST_DIR)/coverage.xml
+
+## The language server's classes (org.smtlib.lsp), when runlsptests has run with coverage: in this
+## directory's cov/lsp-classes, or, for a CI run's data, in a platform's artifact (they are the same
+## on every platform). Expanded when a recipe runs, so after the tests that write them.
+LSP_COV_CLASSFILES = $(if $(wildcard cov/lsp-classes),--classfiles cov/lsp-classes)
+CI_LSP_COV_CLASSFILES = $(addprefix --classfiles ,$(firstword $(wildcard $(CI_BY_TEST_DIR)/coverage-*/cov/lsp-classes)))
+LSP_COV_SOURCEFILES = --sourcefiles ../SMTlsp/src
 
 ## The helper processes that tests launch as stand-in solvers run in their own JVMs, without
 ## the JaCoCo agent, so they would always show 0%; reports leave them out by reading the test
@@ -274,10 +287,10 @@ cov-clean:
 ## visibility as anything under SMT/src (e.g. a change to FileTests/LogicTests should
 ## show up here too, not just in whether the suite as a whole still passes).
 cov-report: cov/report-classes
-	java -jar jacoco/lib/jacococli.jar report cov/junits.exec \
-		--classfiles $(COV_CLASSES) \
+	java -jar jacoco/lib/jacococli.jar report cov/junits.exec $(wildcard cov/lsp.exec) \
+		--classfiles $(COV_CLASSES) $(LSP_COV_CLASSFILES) \
 		--classfiles cov/report-classes \
-		--sourcefiles ../SMT/src \
+		--sourcefiles ../SMT/src $(LSP_COV_SOURCEFILES) \
 		--sourcefiles src \
 		--html cov/html \
 		--xml cov/coverage.xml
@@ -362,7 +375,7 @@ ci-cov:
 	gh run download "$$run_id" -p 'coverage-*' -D cov/ci; \
 	echo "Downloading the jSMTLIB.jar CI built and instrumented for this run..."; \
 	gh run download "$$run_id" -n "jsmtlib-release-$$run_id" -D cov/ci/jar; \
-	execs=$$(find cov/ci -name junits.exec); \
+	execs=$$(find cov/ci -name junits.exec -o -name lsp.exec); \
 	classjar=$$(find cov/ci/jar -name jSMTLIB.jar | head -1); \
 	testbin=$$(find cov/ci -type d -name bin | head -1); \
 	if [ -z "$$execs" ]; then \
@@ -373,7 +386,9 @@ ci-cov:
 		echo "Merging $$(echo "$$execs" | wc -l | tr -d ' ') per-platform .exec files into one report..."; \
 		java -jar jacoco/lib/jacococli.jar merge $$execs --destfile cov/ci/merged.exec; \
 		classfiles_args="--classfiles $$classjar"; \
-		sourcefiles_args="--sourcefiles ../SMT/src"; \
+		sourcefiles_args="--sourcefiles ../SMT/src --sourcefiles ../SMTlsp/src"; \
+		lspclasses=$$(find cov/ci -type d -name lsp-classes | head -1); \
+		if [ -n "$$lspclasses" ]; then classfiles_args="$$classfiles_args --classfiles $$lspclasses"; fi; \
 		if [ -n "$$testbin" ]; then \
 			rm -rf cov/ci/report-classes; mkdir -p cov/ci/report-classes; \
 			tar -C "$$testbin" -cf - $(COV_FIXTURE_EXCLUDES) . | tar -C cov/ci/report-classes -xf -; \
