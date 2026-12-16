@@ -23,3 +23,7 @@
 > pull error.smt2
   report full
   2:9-2:10 smtlib: Unknown constant symbol q
+> edit error.smt2 error.smt2
+> pull error.smt2
+  report full
+  2:9-2:10 smtlib: Unknown constant symbol q

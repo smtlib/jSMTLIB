@@ -27,3 +27,12 @@
   |     (> (+ x x x x x x x x x x x x) 0)
   |     (< (* x x x x x x x x x x x x) 1000000)))
   | (check-sat)
+> rangeFormat messy.smt2 2 1 2 5
+  edit 2:1-2:22:
+  | (set-logic QF_NIA)
+  | 
+> open unclosed.smt2
+  4:1-4:2 error smtlib: Too many arguments or extraneous material after the command or missing right parenthesis
+> rangeFormat unclosed.smt2 2 1 2 3
+  edit 2:1-3:9:
+  | (assert (> 1 0)

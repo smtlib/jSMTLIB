@@ -11,3 +11,6 @@ requests
 pull error.smt2
 change error.smt2 errorEdited.smt2
 pull error.smt2
+# a pull right after an edit, before its recheck: the new text is checked at once
+edit error.smt2 error.smt2
+pull error.smt2

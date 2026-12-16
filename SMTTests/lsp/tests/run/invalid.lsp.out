@@ -10,3 +10,7 @@
   error -32602: Unknown command: jsmtlib.noSuchCommand
 > request workspace/executeCommand {"command":"jsmtlib.cancelRun","arguments":[{"uri":"file:///lsp-tests/sat.smt2"}]}
   false
+> command jsmtlib.query sat.smt2
+  error -32602: jsmtlib.query expects { "uri": <document URI>, "command": <SMT-LIB commands> }
+> compare sat.smt2 {"solvers":["z3-4.16.0"],"args":["--timeout","abc"]}
+  error -32602: The --timeout option expects a numeric value, in seconds: abc

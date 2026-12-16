@@ -23,3 +23,7 @@ hover failedSorts.smt2 18 14
 # a failed datatype none of whose constructors is understood, and a sort of a failed group with no datatype,
 # still declare the sort, without constructors (#262)
 open failedDatatypeNoConstructor.smt2
+# failed sort declarations still declare the sort: a declare-sort the logic does not allow (S), one with an
+# extra numeral, which did not parse (R, of arity 1); a sort parameter the logic does not allow, declared
+# twice (once); a define-fun whose parameter list holds a sort, which did not parse, declares nothing
+open failedMore.smt2

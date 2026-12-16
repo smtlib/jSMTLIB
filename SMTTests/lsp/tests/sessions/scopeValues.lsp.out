@@ -1,0 +1,37 @@
+> requires z3-4.16.0
+> settings {"jsmtlib":{"args":["--solver","z3-4.16.0","--set-option",":produce-models true"]}}
+> open scopes.smt2
+  (no diagnostics)
+> run scopes.smt2
+  solver z3-4.16.0, exit 0, status sat
+  1 response success
+  2 response success
+  3 response success
+  4 response success
+  5 response success
+  6 response success
+  7 response success
+  8 response sat
+> hover scopes.smt2 2 16
+  | `q`, declared here
+  | 
+  | ```smt2
+  | (declare-const q Int)
+  | ```
+> hover scopes.smt2 6 12
+  | `r` : `Int`, declared on line 5
+  | 
+  | ```smt2
+  | (assert (> r 1))
+  | ```
+  | 
+  | In the model of the last run (z3-4.16.0):
+  | ```smt2
+  | 2
+  | ```
+> hover scopes.smt2 7 30
+  | `y` : `Int`, declared on line 7
+  | 
+  | ```smt2
+  | (assert (exists ((y Int)) (> y r)))
+  | ```

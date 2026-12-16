@@ -1,0 +1,8 @@
+(set-logic LIA)
+(declare-const q Int)
+(assert (> q 5))
+(reset-assertions)
+(declare-const r Int)
+(assert (> r 1))
+(assert (exists ((y Int)) (> y r)))
+(check-sat)
