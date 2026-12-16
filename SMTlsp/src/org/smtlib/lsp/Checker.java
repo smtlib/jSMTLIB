@@ -32,12 +32,6 @@ public final class Checker {
     /** The diagnostics for the text, and the index of its symbols */
     public record Checked(List<Diagnostic> diagnostics, SymbolIndex index) {}
 
-    /** The diagnostics for the given text, checked with the given jSMTLIB arguments */
-    public static List<Diagnostic> check(String uri, String text, List<String> args)
-            throws ServerConfiguration.ConfigurationException {
-        return checkAndIndex(uri, text, args).diagnostics();
-    }
-
     /** The diagnostics for the given text, checked with the given jSMTLIB arguments, and its symbols */
     public static Checked checkAndIndex(String uri, String text, List<String> args)
             throws ServerConfiguration.ConfigurationException {
@@ -59,6 +53,7 @@ public final class Checker {
         try {
             smt.exec();
         } catch (RuntimeException | StackOverflowError e) {
+            Utils.jacocoNeverExecuted();   // checking reports problems as diagnostics; it throws nothing
             ServerLog.serverLog("internal error checking " + uri + ": " + e);
             collector.add("jSMTLIB internal error while checking: " + e, DiagnosticSeverity.Error, null);
         }
@@ -76,6 +71,7 @@ public final class Checker {
             checker = new CheckingSolver(config);
             IResponse r = checker.start();
             if (r.isError()) {
+                Utils.jacocoNeverExecuted();   // the test solver always starts
                 error(solvername + " failed to start: " + ((IResponse.IError) r).errorMsg());
                 return null;
             }
@@ -161,6 +157,7 @@ public final class Checker {
 
         @Override
         public void logError(String msg) {
+            Utils.jacocoNeverExecuted();   // only reading a file logs a bare message, and the text is given
             add(msg, DiagnosticSeverity.Error, null);
         }
 

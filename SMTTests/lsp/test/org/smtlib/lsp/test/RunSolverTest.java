@@ -174,6 +174,30 @@ public class RunSolverTest extends ProtocolTestBase {
         assertNoSolverProcesses();
     }
 
+    /** Cancelling a comparison's progress (window/workDoneProgress/cancel) stops it: it answers, cancelled */
+    @Test
+    public void progressCancelStopsAComparison() throws Exception {
+        String silent = silentSolver();
+        launch();
+        initialize(null, "{\"window\":{\"workDoneProgress\":true}}");
+        openAndCheck(URI, SAT);
+        int id = client.sendRequest("workspace/executeCommand",
+                "{\"command\":\"jsmtlib.compareSolvers\",\"arguments\":[{\"uri\":\"" + URI
+                + "\",\"solvers\":[\"z3-4.16.0\",\"z3-4.16.0\"],\"parallel\":1,"
+                + "\"args\":[\"--solver\",\"z3-4.16.0\",\"--exec\",\"" + silent + "\"]}]}");
+        JsonObject create = client.nextRequest("window/workDoneProgress/create", SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull(create);
+        client.respond(create.get("id"), "null");
+        String token = create.getAsJsonObject("params").get("token").toString();
+        assertNotNull(client.nextNotification("$/progress", SHORT_TIMEOUT, TimeUnit.SECONDS));   // begin
+        assertSolverProcesses(1);
+        client.sendNotification("window/workDoneProgress/cancel", "{\"token\":" + token + "}");
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("the cancelled comparison must answer; stderr:\n" + stderr(), resp);
+        assertTrue(resp.toString(), resp.getAsJsonObject("result").get("cancelled").getAsBoolean());
+        assertNoSolverProcesses();
+    }
+
     /** jsmtlib.listSolvers: what it finds depends on the machine (its properties files and SMT_SOLVER_DIR),
      *  so only the form of the answer is checked: each solver with a name, its executable (or null) and
      *  whether it is available (an executable that is null is left out); the configured solver among

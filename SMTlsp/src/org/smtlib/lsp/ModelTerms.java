@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.List;
 
 import org.eclipse.lsp4j.Position;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.IPos;
@@ -24,7 +25,7 @@ final class ModelTerms {
         this.doc = doc;
         Deque<Integer> marks = new ArrayDeque<>();
         for (ICommand c : doc.commands()) {
-            if (c.pos() == null) continue;
+            if (!PositionUtils.positioned(c)) continue;
             if (c.pos().charEnd() > runEnd) break;
             if (c instanceof ICommand.Ipush p) {
                 for (int k = 0; k < p.number().intValue(); k++) marks.push(live.size());
@@ -86,6 +87,7 @@ final class ModelTerms {
                 }
             });
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted();   // the visitor throws nothing
             return false;
         }
         return ok[0];

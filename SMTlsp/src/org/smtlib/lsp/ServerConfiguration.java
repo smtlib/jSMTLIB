@@ -3,6 +3,7 @@ package org.smtlib.lsp;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import org.smtlib.Utils;
 import org.smtlib.IResponse;
 import org.smtlib.Log;
 import org.smtlib.SMT;
@@ -71,6 +72,7 @@ public final class ServerConfiguration {
         try {
             configure(smt, args(List.of()), null);
         } catch (ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             // not reached: the configuration was checked when set; the values are then the defaults
         }
         List<java.util.Map<String, Object>> list = new ArrayList<>();
@@ -95,6 +97,7 @@ public final class ServerConfiguration {
         try {
             configure(smt, args(List.of()), null);
         } catch (ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             return "solver";   // not reached: the configuration was checked when set
         }
         return smt.smtConfig.solvername;
@@ -189,6 +192,7 @@ public final class ServerConfiguration {
                 if (d >= 0 && d == Math.rint(d) && d <= Integer.MAX_VALUE) return (int) d;
             }
         } catch (NumberFormatException e) {
+            Utils.jacocoNeverExecuted();   // a JSON number reads as a double
             // reported below
         }
         throw new ConfigurationException("jsmtlib.maxSessions must be a non-negative integer: " + m);
@@ -200,6 +204,7 @@ public final class ServerConfiguration {
 
         @Override
         public void logError(String msg) {
+            Utils.jacocoNeverExecuted();   // option errors are reported as error responses (the overload below)
             if (first == null) first = msg;
         }
 

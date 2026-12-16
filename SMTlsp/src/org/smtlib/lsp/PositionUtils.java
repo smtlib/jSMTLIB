@@ -31,9 +31,10 @@ public class PositionUtils {
         return new Range(start, end);
     }
 
-    /** Returns a zero-width range at a given character offset (useful for errors without extent). */
-    public static Range pointRange(ISource source, int charOffset) {
-        Position p = toPosition(source, charOffset);
-        return new Range(p, p);
+    /** Whether the command, parsed from a document's text, has a position: it always has */
+    public static boolean positioned(org.smtlib.ICommand cmd) {
+        if (cmd.pos() != null) return true;
+        org.smtlib.Utils.jacocoNeverExecuted();   // the parser gives every command its position
+        return false;
     }
 }

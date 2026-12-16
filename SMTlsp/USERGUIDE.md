@@ -307,7 +307,7 @@ implemented; **No** is not planned. LSP 3.17 is the reference.
 | `workspace/executeCommand` | Yes | The custom commands above. |
 | `workspace/didChangeConfiguration` | Yes | With a client that answers `workspace/configuration`, a signal to ask for the setting again; otherwise `jsmtlib.args` is read from it (in a `jsmtlib` section, or at the top level; settings without `args` are ignored). Either way the open documents are rechecked. |
 | `workspace/configuration` (server to client) | Yes | Asks for the `jsmtlib` section after startup and on each change notification, from clients that support it. One value for all documents; no per-folder settings yet. |
-| `workspace/didChangeWatchedFiles` | Partial | Rechecks an open `.smt2` or `.smt` document whose file changed on disk. |
+| `workspace/didChangeWatchedFiles` | Ignored | The server registers no file watchers; an open document's text is the editor's, whose changes come by `didChange`. |
 | `workspace/workspaceFolders`, `didChangeWorkspaceFolders` | No | The server works per document. |
 | `workspace/willCreateFiles`, `didCreateFiles`, `willRenameFiles`, `didRenameFiles`, `willDeleteFiles`, `didDeleteFiles` | No | |
 | `workspace/applyEdit` (server to client) | No | Rename returns its edits directly. |

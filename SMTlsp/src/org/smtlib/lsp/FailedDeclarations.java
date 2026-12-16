@@ -7,6 +7,7 @@ import org.smtlib.IVisitor;
 import org.smtlib.SMT;
 import org.smtlib.SymbolTable;
 import org.smtlib.TypeChecker;
+import org.smtlib.Utils;
 import org.smtlib.command.C_declare_fun;
 import org.smtlib.command.C_declare_sort;
 import org.smtlib.command.C_declare_sort_parameter;
@@ -62,13 +63,10 @@ final class FailedDeclarations {
     /** The header of a declare-fun, declare-const, define-fun, define-fun-rec or define-const, as a
      *  declare-fun of the same name and signature (holding the command's own nodes); null if there is none */
     private static C_declare_fun header(ICommand cmd) {
+        // declare-const is a declare-fun, and define-fun-rec a define-fun
         if (cmd instanceof ICommand.Ideclare_fun f) {
             return new C_declare_fun(f.symbol(), f.argSorts(), f.resultSort(), f.attributes(), f.parameters());
-        } else if (cmd instanceof ICommand.Ideclare_const c) {
-            return new C_declare_fun(c.symbol(), List.of(), c.resultSort());
         } else if (cmd instanceof ICommand.Idefine_fun f) {
-            return new C_declare_fun(f.symbol(), sorts(f.parameters()), f.resultSort());
-        } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
             return new C_declare_fun(f.symbol(), sorts(f.parameters()), f.resultSort());
         }
         return null;
@@ -107,6 +105,7 @@ final class FailedDeclarations {
             SymbolTable.Entry entry = new SymbolTable.Entry(header.symbol(), sort, header.attributes(), params);
             return symTable.checkAttributes(entry) == null ? entry : new SymbolTable.Entry(header.symbol(), sort, null, params);
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted();   // the type checker reports errors in its result; it throws nothing
             return null;
         } finally {
             symTable.pop();

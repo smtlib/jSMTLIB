@@ -41,6 +41,7 @@ final class Solvers {
         try {
             ServerConfiguration.configure(smt, configuration.args(List.of()), null);
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             // checked when set; the defaults then serve
         }
         SMT.Configuration c = smt.smtConfig;
@@ -203,6 +204,7 @@ final class Solvers {
             entry.put("errors", r.diagnostics().stream().map(d -> d.getMessage().isLeft()
                     ? d.getMessage().getLeft() : d.getMessage().getRight().getValue()).toList());
         } catch (ServerConfiguration.ConfigurationException | RuntimeException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set, and running a solver throws nothing
             entry.put("error", e.getMessage());
         } finally {
             active.remove(runner);

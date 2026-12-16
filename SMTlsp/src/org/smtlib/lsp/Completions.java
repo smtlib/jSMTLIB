@@ -2,6 +2,7 @@ package org.smtlib.lsp;
 
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.SMT;
@@ -249,7 +250,7 @@ final class Completions {
         frames.push(new ArrayList<>());
         boolean global = false;
         for (ICommand cmd : doc.commands()) {
-            if (cmd.pos() == null || cmd.pos().charStart() >= offset) break;
+            if (!PositionUtils.positioned(cmd) || cmd.pos().charStart() >= offset) break;
             boolean inside = cmd.pos().charEnd() > offset;
             List<String[]> top = frames.peek();
             if (inside) {
@@ -266,10 +267,10 @@ final class Completions {
             if (cmd instanceof ICommand.Iset_option o && org.smtlib.Utils.GLOBAL_DECLARATIONS.equals(o.option().value())) {
                 global = o.value() != null && "true".equals(o.value().toString());
             } else if (cmd instanceof ICommand.Ipush push) {
-                int n = push.number() == null ? 1 : push.number().intValue();
+                int n = push.number().intValue();
                 if (!global) for (int i = 0; i < n; i++) frames.push(new ArrayList<>());
             } else if (cmd instanceof ICommand.Ipop pop) {
-                int n = pop.number() == null ? 1 : pop.number().intValue();
+                int n = pop.number().intValue();
                 if (!global) for (int i = 0; i < n && frames.size() > 1; i++) frames.pop();
             } else if (cmd instanceof ICommand.Ireset) {
                 frames.clear();
@@ -350,6 +351,7 @@ final class Completions {
                 }
             }
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted();   // the jar the classes came from can be read
             ServerLog.serverLog("listing logics: " + e);
         }
         if (config.logicPath != null) {

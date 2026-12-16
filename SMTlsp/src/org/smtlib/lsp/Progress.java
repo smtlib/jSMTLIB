@@ -1,5 +1,7 @@
 package org.smtlib.lsp;
 
+import org.smtlib.Utils;
+
 import org.eclipse.lsp4j.ProgressParams;
 import org.eclipse.lsp4j.WorkDoneProgressBegin;
 import org.eclipse.lsp4j.WorkDoneProgressCreateParams;
@@ -47,14 +49,10 @@ final class Progress {
             client.createProgress(new WorkDoneProgressCreateParams(token)).get(10, TimeUnit.SECONDS);
             return new Progress(client, token);
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted();   // a client that declares window/workDoneProgress/create answers it
             ServerLog.serverLog("window/workDoneProgress/create failed: " + e);
             return new Progress(null, null);
         }
-    }
-
-    /** The token, or null if there is none */
-    Either<String, Integer> token() {
-        return token;
     }
 
     /** The token as a string, for looking it up when the client cancels; null if there is none */

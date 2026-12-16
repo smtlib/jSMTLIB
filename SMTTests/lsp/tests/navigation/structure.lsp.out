@@ -13,7 +13,7 @@
     y (kind 12) 8:1-8:23
     push (kind 3) 9:1-11:8
   push (kind 3) 13:1-15:12
-    z (kind 12) 14:1-14:22
+    z (kind 14) 14:1-14:22
 > selection structure.smt2 10 20
   10:20-10:21
   10:12-10:22

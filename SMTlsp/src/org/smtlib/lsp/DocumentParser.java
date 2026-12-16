@@ -1,5 +1,6 @@
 package org.smtlib.lsp;
 
+import org.smtlib.Utils;
 import org.smtlib.*;
 
 import java.io.StringReader;
@@ -33,6 +34,7 @@ public class DocumentParser {
             source = smtConfig.smtFactory.createSource(
                     new CharSequenceReader(new StringReader(text)), null);
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted();   // a source over a string is always created
             ServerLog.serverLog("Failed to create source for " + uri + ": " + e);
             return new ParsedDocument(uri, text, null, List.of(), diagnostics, index);
         }
@@ -45,8 +47,10 @@ public class DocumentParser {
                 if (cmd != null && !(cmd instanceof ICommand.Ierror)) commands.add(cmd);
             }
         } catch (IParser.ParserException e) {
-            // unrecoverable: the commands so far are kept; Checker reports the error
+            Utils.jacocoNeverExecuted();   // the parser recovers from errors in commands
+            // were it not to: the commands so far are kept; Checker reports the error
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted();   // parsing throws nothing else
             ServerLog.serverLog("Unexpected parse error for " + uri + ": " + e);
         }
 

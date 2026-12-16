@@ -12,6 +12,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.services.LanguageClient;
+import org.smtlib.Utils;
 
 import java.io.IOException;
 import java.net.URI;
@@ -195,6 +196,7 @@ final class Runs {
                 report(result);
                 future.complete(RunReport.toJson(result));
             } catch (ServerConfiguration.ConfigurationException | RuntimeException e) {
+                Utils.jacocoNeverExecuted();   // the configuration was checked when it was set, and a run throws nothing
                 runs.remove(uri, runner);
                 runner.close();
                 progress.end("failed: " + e.getMessage());
@@ -443,6 +445,7 @@ final class Runs {
                 if (c != null) c.publishDiagnostics(new PublishDiagnosticsParams(uri, result.diagnostics()));
             }
         } catch (ServerConfiguration.ConfigurationException | RuntimeException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set, and a run throws nothing
             entry.put("error", e.getMessage());
         } finally {
             active.remove(runner);

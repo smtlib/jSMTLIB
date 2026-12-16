@@ -2,6 +2,7 @@ package org.smtlib.lsp;
 
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.IPrinter;
@@ -312,6 +313,7 @@ public final class SymbolIndex {
                 }
             });
         } catch (IVisitor.VisitorException ex) {
+            Utils.jacocoNeverExecuted();   // the visitor throws nothing
             ServerLog.serverLog("indexing symbols: " + ex);
         }
     }
