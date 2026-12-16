@@ -276,6 +276,7 @@ public class AbstractSolver implements ISolver {
             SMT.Configuration c = new SMT.Configuration();
             printSuccess = new Parser(c,c.smtFactory.createSource(":print-success",null)).parseKeyword();
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted(); // parsing a fixed keyword
             throw new RuntimeException("Failed to create an AbstractSolver: " + e);
         }
     }
@@ -348,6 +349,7 @@ public class AbstractSolver implements ISolver {
         try {
             return responseParser(response).parseResponse(response);
         } catch (java.io.IOException e) {
+            Utils.jacocoNeverExecuted(); // the response is read from a string
             return smtConfig.responseFactory.error("Failed to read the response: " + response + " " + e);
         }
     }

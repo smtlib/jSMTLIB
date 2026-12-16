@@ -1,0 +1,2 @@
+##EXITCODE 1
+$SMT_CMD --solver test --text '(set-info :smt-lib-version 2.6)(set-option :print-success false)(set-logic ALL)(declare-datatypes ((D 0)) (((c) (d))))(declare-const v D)(assert (match v ((c true) (_ false))))(assert (match v ((c true) (x false))))(check-sat)'

@@ -17,6 +17,7 @@ import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.IParser;
 import org.smtlib.IResponse;
+import org.smtlib.ISort;
 import org.smtlib.Log;
 import org.smtlib.SMT;
 import org.smtlib.sexpr.Printer;
@@ -61,6 +62,25 @@ public class UserReachableApiTests {
         java.util.List<ICommand> commands = new java.util.ArrayList<>();
         while (!p.isEOD()) commands.add(p.parseCommand());
         return config.commandFactory.script(null, commands);
+    }
+
+    /** A sort written in parentheses with no parameters, (U), which API code can build (the parser reports
+     *  the text first), is the type checker's error */
+    @Test
+    public void aParenthesizedSortWithoutParametersIsAnError() throws Exception {
+        SMT.Configuration config = new SMT.Configuration();
+        IExpr.IFactory f = config.exprFactory;
+        Solver_test solver = new Solver_test(config, "test");
+        solver.start();
+        Assert.assertTrue(script(config, "(set-logic ALL)(declare-sort U 0)").execute(solver).isOK());
+        ISort u = new org.smtlib.impl.Sort.Application(f.symbol("U"), java.util.List.of(), true);
+        Assert.assertEquals("(U)", config.defaultPrinter.toString(u));
+        IResponse r = config.commandFactory.declare_fun(f.symbol("c"), java.util.List.of(), u).execute(solver);
+        Assert.assertEquals("(error \"The sort symbol U takes no parameters, so it is written without parentheses\")",
+                config.defaultPrinter.toString(r));
+        // without the parentheses, the same declaration is fine
+        ISort plain = new org.smtlib.impl.Sort.Application(f.symbol("U"), java.util.List.of(), false);
+        Assert.assertTrue(config.commandFactory.declare_fun(f.symbol("c"), java.util.List.of(), plain).execute(solver).isOK());
     }
 
     /** The printers write to a PrintStream as they do to a Writer */
