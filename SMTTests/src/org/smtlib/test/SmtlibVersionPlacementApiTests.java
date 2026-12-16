@@ -105,6 +105,39 @@ public class SmtlibVersionPlacementApiTests {
         }
     }
 
+    /** sendPipelined, called directly: a command's response is pending until read, and a misplaced
+     *  :smt-lib-version is refused at once, as it is unpipelined */
+    @Test
+    public void pipelinedResponsesAndAMisplacedVersion() throws Exception {
+        SMT.Configuration config = config();
+        Solver_smt solver = processSolver(config);
+        Assert.assertTrue(solver.start().isOK());
+        try {
+            IResponse r = solver.sendPipelined(parse(config, "(set-logic QF_UF)"));
+            Assert.assertTrue(String.valueOf(r), r instanceof AbstractSolver.Pending);
+            AbstractSolver.Pending p = (AbstractSolver.Pending) r;
+            // nothing has read the solver's output since the command was sent
+            Assert.assertFalse(p.isReady());
+            Assert.assertFalse(p.isOK());
+            Assert.assertFalse(p.isError());
+            Assert.assertNull(p.response());
+            Assert.assertEquals("<pending>", p.toString());
+            try {
+                p.accept(new org.smtlib.IVisitor.TreeVisitor<Void>());
+                Assert.fail("a pending response was visited");
+            } catch (org.smtlib.IVisitor.VisitorException e) {
+                Assert.assertEquals("A pipelined response has not been read yet", e.getMessage());
+            }
+            assertMisplaced(solver.sendPipelined(parse(config, "(set-info :smt-lib-version 2.6)")));
+            solver.readPipelined(true);
+            Assert.assertTrue(p.isReady());
+            Assert.assertTrue(String.valueOf(p.response()), p.response().isOK());
+            Assert.assertEquals("success", p.toString());
+        } finally {
+            solver.exit();
+        }
+    }
+
     @Test
     public void solverHandle() throws Exception {
         try (SmtSession session = SmtSession.open(); SolverHandle h = session.start("test")) {

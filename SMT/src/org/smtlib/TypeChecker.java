@@ -186,6 +186,7 @@ public class TypeChecker implements IVisitor.IExprVisitor</*@Nullable*/ ISort> {
             // expr is null for declare-sort (and declare-sort-parameter), which is not an abbreviation
             f.error(id.pos(), expr == null ? e.getMessage() : "Error while checking sort abbreviation: " + e.getMessage());
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted(); // only a defect in the checks above throws
             f.error(id.pos(),"INTERNAL ERROR: Exception while checking a sort abbreviation: " + e);
         } finally {
             symTable.pop();

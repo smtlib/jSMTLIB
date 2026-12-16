@@ -1,0 +1,3 @@
+success
+sat
+(error "Unexpected output from the solver: sat")

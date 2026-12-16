@@ -1,0 +1,2 @@
+... sert (match v ((c true) (_ false))))(assert (match v ((c true) (x false))))(check-sat)
+...                          ^
