@@ -1,0 +1,7 @@
+(set-logic QF_UF)
+(declare-const c Bool)
+(declare-fun f (Bool) Bool)
+(declare-sort S 0)
+(define-sort T () S)
+(define-fun g () Bool c)
+(assert (f c))
