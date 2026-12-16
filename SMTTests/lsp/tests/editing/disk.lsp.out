@@ -1,0 +1,11 @@
+> openAs diskFile.smt2 diskEdited.smt2
+  2:12-2:13 error smtlib: Unknown constant symbol d
+> changedOnDisk diskFile.smt2
+  (no diagnostics published)
+> openAs diskSame.smt2 diskSame.smt2
+  (no diagnostics)
+> changedOnDisk diskSame.smt2
+  (no diagnostics)
+> changedOnDisk noSuchFile.smt2
+  (no diagnostics published)
+> changedOnDisk notes.txt

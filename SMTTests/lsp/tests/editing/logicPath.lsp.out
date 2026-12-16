@@ -1,0 +1,5 @@
+> launch --logics <dir>/logics
+> open logicPath.smt2
+  1:16-1:17 error smtlib: Too many arguments or extraneous material after the command or missing right parenthesis
+> complete logicPath.smt2 1 15
+  QF_ABV QF_AUFBV QF_AUFLIA QF_AX QF_BV QF_EIA QF_FP QF_IDL QF_LIA QF_LRA QF_NIA QF_NRA QF_RDL QF_UF QF_UFBV QF_UFIDL QF_UFLIA QF_UFLRA QF_UFNRA QF_ZZTEST

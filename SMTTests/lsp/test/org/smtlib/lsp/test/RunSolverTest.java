@@ -156,6 +156,52 @@ public class RunSolverTest extends ProtocolTestBase {
         assertNoSolverProcesses();
     }
 
+    /** Cancelling a comparison stops the solver running and starts none of those waiting (parallel 1) */
+    @Test
+    public void cancelRequestStopsAComparison() throws Exception {
+        String silent = silentSolver();
+        startServer();
+        didOpen(URI, SAT);
+        int id = client.sendRequest("workspace/executeCommand",
+                "{\"command\":\"jsmtlib.compareSolvers\",\"arguments\":[{\"uri\":\"" + URI
+                + "\",\"solvers\":[\"z3-4.16.0\",\"z3-4.16.0\",\"z3-4.16.0\"],\"parallel\":1,"
+                + "\"args\":[\"--solver\",\"z3-4.16.0\",\"--exec\",\"" + silent + "\"]}]}");
+        assertSolverProcesses(1);
+        client.sendNotification("$/cancelRequest", "{\"id\":" + id + "}");
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("the cancelled comparison must answer; stderr:\n" + stderr(), resp);
+        assertEquals(resp.toString(), -32800, resp.getAsJsonObject("error").get("code").getAsInt());
+        assertNoSolverProcesses();
+    }
+
+    /** jsmtlib.listSolvers: what it finds depends on the machine (its properties files and SMT_SOLVER_DIR),
+     *  so only the form of the answer is checked: each solver with a name, its executable (or null) and
+     *  whether it is available (an executable that is null is left out); the configured solver among
+     *  them, here not available; the built-in test solver never */
+    @Test
+    public void listSolversDescribesEachSolver() throws Exception {
+        startServer();
+        client.sendNotification("workspace/didChangeConfiguration",
+                "{\"settings\":{\"jsmtlib\":{\"args\":[\"--solver\",\"zz-configured\",\"--exec\",\"/no/such/zz\"]}}}");
+        int id = client.sendRequest("workspace/executeCommand", "{\"command\":\"jsmtlib.listSolvers\",\"arguments\":[]}");
+        JsonObject resp = client.responseTo(id, SHORT_TIMEOUT, TimeUnit.SECONDS);
+        assertNotNull("no answer; stderr:\n" + stderr(), resp);
+        com.google.gson.JsonArray list = resp.getAsJsonArray("result");
+        assertNotNull(resp.toString(), list);
+        java.util.Set<String> names = new java.util.HashSet<>();
+        JsonObject configured = null;
+        for (var e : list) {
+            JsonObject o = e.getAsJsonObject();
+            assertTrue(o.toString(), o.get("name").isJsonPrimitive());
+            assertTrue(o.toString(), o.get("available").getAsJsonPrimitive().isBoolean());
+            names.add(o.get("name").getAsString());
+            if (o.get("name").getAsString().equals("zz-configured")) configured = o;
+        }
+        assertFalse(names.toString(), names.contains("test"));
+        assertNotNull(names.toString(), configured);
+        assertFalse(configured.toString(), configured.get("available").getAsBoolean());
+    }
+
     /** Within a few seconds the server has (at least) n child processes: the solvers are running */
     private void assertSolverProcesses(int n) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SHORT_TIMEOUT);

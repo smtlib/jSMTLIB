@@ -77,15 +77,13 @@ public final class SymbolIndex {
     /** Records the identifiers of a command that has just been checked */
     void add(ICommand cmd) {
         if (source == null) return;
+        // declare-const is a declare-fun, and define-fun-rec a define-fun
         if (cmd instanceof ICommand.Ideclare_fun f) {
             site(f.symbol(), f.argSorts().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
             List<org.smtlib.ISort> args = f.argSorts();
             signature(f.symbol(), args, f.resultSort());
             for (org.smtlib.ISort a : args) sort(a);
             sort(f.resultSort());
-        } else if (cmd instanceof ICommand.Ideclare_const c) {
-            site(c.symbol(), Kind.CONSTANT, c.resultSort());
-            sort(c.resultSort());
         } else if (cmd instanceof ICommand.Ideclare_sort d) {
             site(d.sortSymbol(), Kind.TYPE);
         } else if (cmd instanceof ICommand.Ideclare_sort_parameter d) {
@@ -101,17 +99,6 @@ public final class SymbolIndex {
             site(d.sortDeclaration().symbol(), Kind.TYPE);
             datatype(d.datatype());
         } else if (cmd instanceof ICommand.Idefine_fun f) {
-            site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
-            List<org.smtlib.ISort> args = new ArrayList<>();
-            for (IExpr.IDeclaration d : f.parameters()) {
-                site(d.parameter(), Kind.VARIABLE, d.sort());
-                args.add(d.sort());
-                sort(d.sort());
-            }
-            signature(f.symbol(), args, f.resultSort());
-            sort(f.resultSort());
-            walk(f.expression());
-        } else if (cmd instanceof ICommand.Idefine_fun_rec f) {
             site(f.symbol(), f.parameters().isEmpty() ? Kind.CONSTANT : Kind.FUNCTION, f.resultSort());
             List<org.smtlib.ISort> args = new ArrayList<>();
             for (IExpr.IDeclaration d : f.parameters()) {

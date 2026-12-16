@@ -1,0 +1,30 @@
+> open compRoles.smt2
+  5:43-5:44 error smtlib: Unknown constant symbol z
+  6:25-6:26 error smtlib: Unknown constant symbol z
+  7:13-7:14 error smtlib: Unknown constant symbol z
+  8:21-8:22 error smtlib: Unknown constant symbol z
+  9:53-9:54 error smtlib: Unknown constant symbol z
+  10:15-10:16 error smtlib: Unknown constant symbol z
+  11:17-11:25 error smtlib: A :pattern may only annotate the body of a forall or exists
+  12:9-12:22 error smtlib: Unknown function symbol (_ z 1) with argument types Int
+  16:12-16:13 error smtlib: Unknown constant symbol z
+> complete compRoles.smt2 5 44
+  zf zzA zzCons zzNil zzHead zzTail
+> complete compRoles.smt2 6 26
+  zf zzA zzCons zzNil zzHead zzTail
+> complete compRoles.smt2 7 14
+  zf zzA zzCons zzNil zzHead zzTail
+> complete compRoles.smt2 8 22
+  zf zzA zzCons zzNil zzHead zzTail
+> complete compRoles.smt2 9 54
+  zf zzA zzCons zzNil zzHead zzTail
+> complete compRoles.smt2 10 16
+  zf zzA zzCons zzNil zzHead zzTail
+> complete compRoles.smt2 11 28
+  (none)
+> complete compRoles.smt2 12 14
+  (none)
+> complete compRoles.smt2 13 20
+  (none)
+> complete compRoles.smt2 16 13
+  (none)
