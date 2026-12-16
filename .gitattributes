@@ -4,3 +4,6 @@
 
 # The pretty-printing corpus tests line ends and other white space: keep its inputs byte for byte (#222)
 SMTTests/tests/prettyprint/*.smt2 -text
+
+# Documents with CRLF and CR line ends, for the language server's position tests: keep them byte for byte
+SMTTests/lsp/tests/navigation/lineEnds*.smt2 -text
