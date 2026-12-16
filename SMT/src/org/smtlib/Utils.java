@@ -1261,11 +1261,12 @@ public class Utils {
     }
 
     /** Called at branches that should never be executed in a correct program;
-     *  prints a stack trace so that JaCoCo coverage failures are immediately visible at runtime. */
+     *  prints a stack trace so that JaCoCo coverage failures are immediately visible at runtime.
+     *  It prints to stderr: stdout may be a protocol channel (the language server's). */
     public static void jacocoNeverExecuted() {
         RuntimeException e = new RuntimeException("Utils.jacocoNeverExecuted is unexpectedly called");
-        System.out.println(e.getMessage());
-        e.printStackTrace(System.out);
+        System.err.println(e.getMessage());
+        e.printStackTrace(System.err);
     }
 
     /** An error message if the numeral, used as an index, is too large for an int (#188); else null */

@@ -2,6 +2,7 @@ package org.smtlib.lsp;
 
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.SMT;
@@ -350,6 +351,7 @@ final class Completions {
                 }
             }
         } catch (Exception e) {
+            Utils.jacocoNeverExecuted();   // the jar the classes came from can be read
             ServerLog.serverLog("listing logics: " + e);
         }
         if (config.logicPath != null) {

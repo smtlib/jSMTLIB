@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 
 /**
@@ -72,6 +73,9 @@ public abstract class ProtocolTestBase {
             }
             assertEquals("protocol violations on the server's stdout; server stderr:\n" + stderr(),
                     List.of(), client.violations());
+            // code marked with Utils.jacocoNeverExecuted() ran in the server: a mark (or the code) is wrong
+            assertFalse("code marked as never executed ran; server stderr:\n" + stderr(),
+                    stderr().contains("Utils.jacocoNeverExecuted is unexpectedly called"));
         } finally {
             client.stop();
             server.destroyForcibly();

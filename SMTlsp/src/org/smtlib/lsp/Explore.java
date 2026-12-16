@@ -4,6 +4,7 @@ import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.IPrinter;
@@ -179,6 +180,7 @@ final class Explore {
                 } else if (resp instanceof IResponse.IError err) {
                     v.put("error", err.errorMsg());
                 } else {
+                    Utils.jacocoNeverExecuted();   // get-value answers values or an error
                     v.put("error", r == null ? "the session ended" : RunReport.responses(r));
                 }
                 values.add(v);
@@ -233,6 +235,7 @@ final class Explore {
                 json.put("kind", "assumptions");
                 IResponse r = single(s.query("(get-unsat-assumptions)"), "get-unsat-assumptions");
                 if (!(r instanceof IResponse.IUnsatAssumptionsResponse ua)) {
+                    Utils.jacocoNeverExecuted();   // the solver answered the command (an error is handled first)
                     throw error("Unexpected get-unsat-assumptions response: " + printer.toString(r));
                 }
                 for (IExpr t : ua.assumptions()) {
@@ -250,6 +253,7 @@ final class Explore {
             json.put("kind", "names");
             IResponse r = single(s.query("(get-unsat-core)"), "get-unsat-core");
             if (!(r instanceof IResponse.IUnsatCoreResponse uc)) {
+                Utils.jacocoNeverExecuted();   // the solver answered the command (an error is handled first)
                 throw error("Unexpected get-unsat-core response: " + printer.toString(r));
             }
             List<Named> named = namedAssertions(doc, stale(uri, s) ? -1 : s.lastAnswerLine());
@@ -275,6 +279,7 @@ final class Explore {
             SolverRunner s = sessionAnswering(uri, "unsat");
             IResponse r = single(s.query("(get-unsat-core)"), "get-unsat-core");
             if (!(r instanceof IResponse.IUnsatCoreResponse uc)) {
+                Utils.jacocoNeverExecuted();   // the solver answered the command (an error is handled first)
                 throw error("Unexpected get-unsat-core response: " + printer.toString(r));
             }
             Set<String> core = new LinkedHashSet<>();
@@ -332,6 +337,7 @@ final class Explore {
                     }
                 });
             } catch (IVisitor.VisitorException e) {
+                Utils.jacocoNeverExecuted();   // the visitor throws nothing
                 ServerLog.serverLog("walking an assertion: " + e);
             }
         }

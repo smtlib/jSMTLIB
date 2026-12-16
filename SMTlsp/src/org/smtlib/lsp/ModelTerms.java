@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.List;
 
 import org.eclipse.lsp4j.Position;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IExpr;
 import org.smtlib.IPos;
@@ -86,6 +87,7 @@ final class ModelTerms {
                 }
             });
         } catch (IVisitor.VisitorException e) {
+            Utils.jacocoNeverExecuted();   // the visitor throws nothing
             return false;
         }
         return ok[0];

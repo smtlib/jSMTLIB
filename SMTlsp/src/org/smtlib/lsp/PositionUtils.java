@@ -30,10 +30,4 @@ public class PositionUtils {
         Position end   = toPosition(src, pos.charEnd());
         return new Range(start, end);
     }
-
-    /** Returns a zero-width range at a given character offset (useful for errors without extent). */
-    public static Range pointRange(ISource source, int charOffset) {
-        Position p = toPosition(source, charOffset);
-        return new Range(p, p);
-    }
 }
