@@ -1,0 +1,46 @@
+> open compOther.smt2
+  4:16-4:17 error smtlib: Symbol z is already defined
+  5:13-5:14 error smtlib: Symbol z is already defined
+  7:19-7:20 error smtlib: The sort is already declared: z
+  8:18-8:19 error smtlib: Expected a parenthesized list of function declarations beginning here
+  9:14-9:15 error smtlib: Too many arguments or extraneous material after the command or missing right parenthesis
+  10:12-10:13 error smtlib: Expected a parenthesized list of terms beginning here
+  13:16-13:19 error smtlib: The scrutinee of a match expression must be of a datatype sort, but has sort Int
+  15:24-15:25 error smtlib: Constructor z is already defined
+  16:24-16:26 error smtlib: Constructor zc is already defined
+  17:29-17:30 error smtlib: A bit-vector sort must have exactly one numeral
+  18:16-18:17 error smtlib: The scrutinee of a match expression must be of a datatype sort, but has sort Int
+> complete compOther.smt2 3 15
+  (none)
+> complete compOther.smt2 4 17
+  (none)
+> complete compOther.smt2 5 14
+  (none)
+> complete compOther.smt2 6 15
+  (none)
+> complete compOther.smt2 7 20
+  (none)
+> complete compOther.smt2 8 19
+  (none)
+> complete compOther.smt2 9 15
+  (none)
+> complete compOther.smt2 10 13
+  (none)
+> complete compOther.smt2 11 19
+  (none)
+> complete compOther.smt2 12 17
+  (none)
+> complete compOther.smt2 13 23
+  (none)
+> complete compOther.smt2 14 29
+  (none)
+> complete compOther.smt2 15 25
+  (none)
+> complete compOther.smt2 16 29
+  (none)
+> complete compOther.smt2 17 30
+  (none)
+> complete compOther.smt2 18 17
+  z zb zf zzA zc
+> complete compOther.smt2 19 17
+  z zb zf zzA zc

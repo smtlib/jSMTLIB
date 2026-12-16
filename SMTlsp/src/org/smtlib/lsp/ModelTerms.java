@@ -25,7 +25,7 @@ final class ModelTerms {
         this.doc = doc;
         Deque<Integer> marks = new ArrayDeque<>();
         for (ICommand c : doc.commands()) {
-            if (c.pos() == null) continue;
+            if (!PositionUtils.positioned(c)) continue;
             if (c.pos().charEnd() > runEnd) break;
             if (c instanceof ICommand.Ipush p) {
                 for (int k = 0; k < p.number().intValue(); k++) marks.push(live.size());

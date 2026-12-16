@@ -261,7 +261,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
             int previousEnd = 0;
             for (ICommand cmd : doc.commands()) {
                 // comment lines are folded by the scan of the text between other commands
-                if (cmd.pos() == null || cmd instanceof ICommand.Icomment) continue;
+                if (!PositionUtils.positioned(cmd) || cmd instanceof ICommand.Icomment) continue;
                 addCommentFolds(doc.source(), previousEnd, cmd.pos().charStart(), list);
                 previousEnd = cmd.pos().charEnd();
                 Range r = PositionUtils.toRange(cmd.pos());
@@ -557,7 +557,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
             return -1;   // the configuration was checked when it was set
         }
         for (ICommand cmd : commands) {
-            if (SolverRunner.isCheckSat(cmd) && cmd.pos() != null
+            if (SolverRunner.isCheckSat(cmd) && PositionUtils.positioned(cmd)
                     && PositionUtils.toRange(cmd.pos()).getStart().getLine() == line) {
                 return cmd.pos().charEnd();
             }
@@ -617,7 +617,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
                 for (ICommand cmd : doc.commands()) {
                     org.smtlib.IExpr.ISymbol sym = cmd instanceof ICommand.Ideclare_const c ? c.symbol()
                             : cmd instanceof ICommand.Ideclare_fun f && f.argSorts().isEmpty() ? f.symbol() : null;
-                    if (sym == null || cmd.pos() == null || !scope.visible(sym)) continue;
+                    if (sym == null || !PositionUtils.positioned(cmd) || !scope.visible(sym)) continue;
                     Range r = PositionUtils.toRange(cmd.pos());
                     if (!overlaps(r, params.getRange())) continue;
                     String value = explore.constantValue(session, printer.toString(sym));
@@ -650,7 +650,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         if (doc == null) return CompletableFuture.completedFuture(actions);
         List<ICommand.Iassert> unnamed = new ArrayList<>();
         for (ICommand cmd : doc.commands()) {
-            if (cmd instanceof ICommand.Iassert a && a.pos() != null && a.expr().pos() != null && !isNamed(a.expr())) {
+            if (cmd instanceof ICommand.Iassert a && PositionUtils.positioned(a) && a.expr().pos() != null && !isNamed(a.expr())) {
                 unnamed.add(a);
             }
         }
@@ -717,7 +717,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
             // the session's last answer still applies, and the text it ran is unchanged
             boolean live = session != null && session.lastAnswer() != null && doc.text().startsWith(session.runText());
             List<ICommand> checks = doc.commands().stream()
-                    .filter(c -> SolverRunner.isCheckSat(c) && c.pos() != null).toList();
+                    .filter(c -> SolverRunner.isCheckSat(c) && PositionUtils.positioned(c)).toList();
             for (int k = 0; k < checks.size(); k++) {
                 Range range = PositionUtils.toRange(checks.get(k).pos());
                 int line = range.getStart().getLine();
