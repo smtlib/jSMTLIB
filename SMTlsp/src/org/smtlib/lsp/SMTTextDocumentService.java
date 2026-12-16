@@ -8,13 +8,10 @@ import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.TextDocumentService;
+import org.smtlib.Utils;
 import org.smtlib.ICommand;
 import org.smtlib.IPos;
 
-import java.io.IOException;
-import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -84,11 +81,6 @@ public final class SMTTextDocumentService implements TextDocumentService {
         return texts.get(uri);
     }
 
-    /** The document as last parsed, or null if it is not open */
-    ParsedDocument parsed(String uri) {
-        return documents.get(uri);
-    }
-
     /** The text parsed as the document's (unchecked), under the configuration */
     ParsedDocument parse(String uri, String text) {
         ParsedDocument doc = documents.get(uri);
@@ -96,6 +88,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         try {
             return DocumentParser.parse(uri, text, configuration.args(List.of()), List.of());
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             throw new IllegalStateException(e);   // the configuration was checked when it was set
         }
     }
@@ -110,6 +103,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
             try {
                 commands = DocumentParser.parse(uri, text, configuration.args(List.of()), List.of()).commands();
             } catch (ServerConfiguration.ConfigurationException e) {
+                Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
                 return 0;   // the configuration was checked when it was set
             }
         }
@@ -367,6 +361,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         try {
             ServerConfiguration.configure(smt, configuration.args(List.of()), null);
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             // not reached: the configuration was checked when it was set
         }
         return smt.smtConfig;
@@ -382,6 +377,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         try {
             ServerConfiguration.configure(smt, configuration.args(List.of()), null);
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             // not reached: the configuration was checked when it was set
         }
         int offset = TextPositions.offset(text, params.getPosition());
@@ -413,6 +409,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         try {
             ServerConfiguration.configure(smt, configuration.args(List.of()), null);
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             // not reached: the configuration was checked when it was set
         }
         return CompletableFuture.completedFuture(SignatureHelps.at(smt.smtConfig, text, offset, documents.get(uri)));
@@ -428,6 +425,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
         try {
             ServerConfiguration.configure(smt, configuration.args(List.of()), null);
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             // not reached: the configuration was checked when it was set
         }
         return CompletableFuture.completedFuture(SemanticTokensProvider.of(smt.smtConfig, text, documents.get(uri)));
@@ -555,6 +553,7 @@ public final class SMTTextDocumentService implements TextDocumentService {
             commands = doc != null && doc.text().equals(text) ? doc.commands()
                     : DocumentParser.parse(uri, text, configuration.args(List.of()), List.of()).commands();
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             return -1;   // the configuration was checked when it was set
         }
         for (ICommand cmd : commands) {
@@ -584,20 +583,6 @@ public final class SMTTextDocumentService implements TextDocumentService {
             }
         }
         return result;
-    }
-
-    // -----------------------------------------------------------------------
-    // Reparse from disk (for watched-file changes)
-    // -----------------------------------------------------------------------
-
-    void reparseFromDisk(String uri) {
-        try {
-            Path path = Path.of(URI.create(uri));
-            String text = Files.readString(path);
-            scheduleReparse(uri, text);
-        } catch (IOException e) {
-            ServerLog.serverLog("Failed to read " + uri + " from disk: " + e.getMessage());
-        }
     }
 
     // -----------------------------------------------------------------------
@@ -787,10 +772,12 @@ public final class SMTTextDocumentService implements TextDocumentService {
             Checker.Checked checked = Checker.checkAndIndex(uri, text, args);
             doc = DocumentParser.parse(uri, text, args, checked.diagnostics(), checked.index());
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             // the configuration was checked when it was set
             ServerLog.serverLog("configuration rejected while checking " + uri + ": " + e.getMessage());
             return false;
         } catch (RuntimeException e) {
+            Utils.jacocoNeverExecuted();   // checking reports problems as diagnostics; it throws nothing
             ServerLog.serverLog("failed to check " + uri + ": " + e);
             return false;
         }

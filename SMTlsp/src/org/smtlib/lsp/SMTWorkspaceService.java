@@ -1,5 +1,7 @@
 package org.smtlib.lsp;
 
+import org.smtlib.Utils;
+
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -99,6 +101,7 @@ public class SMTWorkspaceService implements WorkspaceService {
                 SMTLanguageServer.reportConfigurationError(c, "jsmtlib.args", e);
             }
         }).exceptionally(e -> {
+            Utils.jacocoNeverExecuted();   // a client that declares workspace/configuration answers it
             ServerLog.serverLog("workspace/configuration failed: " + e);
             return null;
         });
@@ -110,15 +113,11 @@ public class SMTWorkspaceService implements WorkspaceService {
         textDocumentService.recheckAll();
     }
 
+    /** Ignored: the server registers no file watchers, and the text of an open document is the editor's,
+     *  whose changes come by textDocument/didChange; a closed document is not checked */
     @Override
     public void didChangeWatchedFiles(DidChangeWatchedFilesParams params) {
-        ServerLog.serverLog("[workspace/didChangeWatchedFiles]");
-        for (var event : params.getChanges()) {
-            String uri = event.getUri();
-            if (uri != null && (uri.endsWith(".smt2") || uri.endsWith(".smt"))) {
-                textDocumentService.reparseFromDisk(uri);
-            }
-        }
+        ServerLog.serverLog("[workspace/didChangeWatchedFiles] ignored");
     }
 
     @Override
@@ -194,6 +193,7 @@ public class SMTWorkspaceService implements WorkspaceService {
                     return invalid("Unknown command: " + command);
             }
         } catch (ServerConfiguration.ConfigurationException e) {
+            Utils.jacocoNeverExecuted();   // the configuration was checked when it was set
             return invalid(e.getMessage());
         }
     }
