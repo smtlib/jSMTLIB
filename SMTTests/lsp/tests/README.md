@@ -13,7 +13,7 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | Step | Effect |
 | --- | --- |
 | `# ...` | A comment; also used to state what the script tests. |
-| `launch <args>` | Launches the server with the given arguments; must come before `initialize`. Without it the server is launched with no arguments. |
+| `launch <args>` | Launches the server with the given arguments, `<dir>` in them standing for the folder of the script; must come before `initialize`. Without it the server is launched with no arguments. |
 | `initialize [<json>]` | Sends `initialize`, with the JSON as `initializationOptions`. Without it the first other step initializes with none. |
 | `open <f>` | Opens `f` and prints the diagnostics published for it. |
 | `change <f> <g>` | Replaces the text of open document `f` with the content of file `g`, and prints the diagnostics. |
@@ -29,6 +29,7 @@ real files (`openAs`, `batch`, `batchUris`). In the transcript the folder of the
 | `configuration <json>` | What the client answers `workspace/configuration` with, for each item (default `null`). |
 | `requests` | Prints the requests the server has sent the client since the last `requests` step, once none has arrived for a moment. Every server request is answered at once: `workspace/configuration` as set by `configuration`, others with `null`. |
 | `progress` | Prints the `$/progress` notifications received so far: kind, then title, message, percentage, cancellable. |
+| `changedOnDisk <f>` | Sends `workspace/didChangeWatchedFiles` for the real file `f` beside the script, and for an `.smt2` file prints the diagnostics published. |
 | `openAs <f> <g>` | Opens the real file `f` (beside the script, with its real URI) with the content of file `g`, and prints its diagnostics. |
 | `batch <folder> [<json>]` | Runs `jsmtlib.runSolverBatch` on the folder beside the script, with the JSON object's members added to the argument, and prints the result: per document, its file name and outcome (not its time). |
 | `batchUris <f>...` | Runs `jsmtlib.runSolverBatch` on the listed files beside the script. |

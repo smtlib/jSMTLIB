@@ -15,9 +15,12 @@ final class Selections {
 
     private Selections() {}
 
-    /** The selection range at the position: the token there (if any), then the enclosing lists */
+    /** The selection range at the position: the token there (if any), then the enclosing lists; for a
+     *  position outside the text, the empty range at it */
     static SelectionRange at(List<ILexToken> tokens, String text, Position p) {
         int offset = TextPositions.offset(text, p);
+        // a position outside the text: just the position itself
+        if (offset < 0) return new SelectionRange(new Range(p, p), null);
         // spans [start, end) of the token at the offset and of every list containing it
         List<int[]> spans = new ArrayList<>();
         Deque<Integer> open = new ArrayDeque<>();

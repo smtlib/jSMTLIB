@@ -1,0 +1,38 @@
+> open hoverTerms.smt2
+  (no diagnostics)
+> hover hoverTerms.smt2 5 9
+  | `(and ...)` : `Bool`
+  | 
+  | ```smt2
+  | (assert (and (> a 1000000) (> b 2000000) (< a 3000000) (< b 4000000) (distinct a b)))
+  | ```
+> hover hoverTerms.smt2 6 9
+  | `(exists ((y Int)) (> y a))` : `Bool`
+  | 
+  | ```smt2
+  | (assert (exists ((y Int)) (> y a)))
+  | ```
+> hover hoverTerms.smt2 8 14
+  | `(lambda ((z Int)) (+ z 1))` : `(-> Int Int)`
+  | 
+  | ```smt2
+  | (assert (= g (lambda ((z Int)) (+ z 1))))
+  | ```
+> hover hoverTerms.smt2 11 31
+  | `other`, declared here
+  | 
+  | ```smt2
+  | (assert (match l ((nil true) (other false))))
+  | ```
+> hover hoverTerms.smt2 13 15
+  | `(+ a b)` : `Int`
+  | 
+  | ```smt2
+  | (get-value (a (+ a b)))
+  | ```
+> request textDocument/declaration {"textDocument":{"uri":"file:///lsp-tests/hoverTerms.smt2"},"position":{"line":5,"character":30}}
+  [{"uri":"file:///lsp-tests/hoverTerms.smt2","range":{"start":{"line":5,"character":18},"end":{"line":5,"character":19}}}]
+> rename hoverTerms.smt2 13 16 plus
+  error -32600: Only a symbol declared in this document can be renamed
+> request textDocument/codeAction {"textDocument":{"uri":"file:///lsp-tests/hoverTerms.smt2"},"range":{"start":{"line":13,"character":2},"end":{"line":13,"character":2}},"context":{"diagnostics":[],"only":["refactor"]}}
+  [{"title":"Name this assertion","kind":"refactor.rewrite","edit":{"changes":{"file:///lsp-tests/hoverTerms.smt2":[{"range":{"start":{"line":13,"character":8},"end":{"line":13,"character":8}},"newText":"(! "},{"range":{"start":{"line":13,"character":29},"end":{"line":13,"character":29}},"newText":" :named a14)"}]}}}]

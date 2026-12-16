@@ -211,7 +211,7 @@ final class Completions {
                 case "match" -> index == 2 ? Role.CASES : Role.TERM;
                 case "as" -> index == 2 ? Role.SORT : Role.TERM;
                 case "!" -> index == 1 ? Role.TERM : Role.OTHER;
-                case "_" -> index == 0 ? Role.TERM : Role.OTHER;
+                case "_" -> Role.OTHER;   // an indexed identifier's symbol or index
                 default -> Role.TERM;
             };
             default -> Role.OTHER;
@@ -299,10 +299,9 @@ final class Completions {
 
     /** Adds the names a command declares to the frame: f(unction), c(onstructor), (se)l(ector), s(ort) */
     private static void declarations(ICommand cmd, org.smtlib.IPrinter p, List<String[]> frame) {
+        // declare-const is a declare-fun, and define-fun-rec a define-fun
         if (cmd instanceof ICommand.Ideclare_fun f) frame.add(new String[] {"f", p.toString(f.symbol())});
-        else if (cmd instanceof ICommand.Ideclare_const c) frame.add(new String[] {"f", p.toString(c.symbol())});
         else if (cmd instanceof ICommand.Idefine_fun f) frame.add(new String[] {"f", p.toString(f.symbol())});
-        else if (cmd instanceof ICommand.Idefine_fun_rec f) frame.add(new String[] {"f", p.toString(f.symbol())});
         else if (cmd instanceof ICommand.Idefine_funs_rec f) {
             for (var d : f.declarations()) frame.add(new String[] {"f", p.toString(d.symbol())});
         } else if (cmd instanceof ICommand.Ideclare_sort d) frame.add(new String[] {"s", p.toString(d.sortSymbol())});
